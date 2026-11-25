@@ -1,0 +1,179 @@
+import { DEFAULTS } from './defaults';
+
+export type ParserType = 'jackett' | 'prowlarr';
+
+export interface Settings {
+  tmdbKey: string;
+  tmdbApi: string;
+  tmdbImg: string;
+  lang: string;
+  parserType: ParserType;
+  parserUrl: string;
+  parserKey: string;
+  tsUrl: string;
+  tsUser: string;
+  tsPass: string;
+  playerPkg: string;
+  /** macOS player id: '' (auto) | iina | vlc | infuse | mpv */
+  desktopPlayer: string;
+  /** Second torrent source (Jackett API, e.g. jac.red): '1' on / '0' off */
+  src2On: string;
+  src2Url: string;
+  src2Key: string;
+  /** URL of a JSON file with settings that override the built-in defaults */
+  configUrl: string;
+}
+
+export interface Card {
+  id: number;
+  type: 'movie' | 'tv';
+  title: string;
+  original: string;
+  year: string;
+  poster: string | null;
+  vote: number;
+}
+
+function read<T>(key: string, def: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : def;
+  } catch {
+    return def;
+  }
+}
+
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full / unavailable */
+  }
+}
+
+let cache: Settings | null = null;
+
+export type Source = 'user' | 'remote' | 'default';
+
+function layers() {
+  return {
+    remote: read<Partial<Settings>>('remote-settings', {}),
+    user: read<Partial<Settings>>('user-settings', {}),
+  };
+}
+
+export function settings(): Settings {
+  if (!cache) {
+    const { remote, user } = layers();
+    cache = { ...DEFAULTS, ...clean(remote), ...clean(user) };
+  }
+  return cache;
+}
+
+/** Where the current value of a setting comes from. */
+export function sourceOf(key: keyof Settings): Source {
+  const { remote, user } = layers();
+  if (key in user) return 'user';
+  if (key in remote) return 'remote';
+  return 'default';
+}
+
+/** Explicit edit on the TV: wins over remote config and defaults. */
+export function saveSettings(patch: Partial<Settings>) {
+  const user = read<Partial<Settings>>('user-settings', {});
+  write('user-settings', { ...user, ...patch });
+  cache = null;
+}
+
+/** Forget all edits made on the TV (back to remote config / defaults). */
+export function resetUserSettings() {
+  write('user-settings', {});
+  cache = null;
+}
+
+export function setRemote(remote: Partial<Settings>, force: boolean): string[] {
+  const before = settings();
+  write('remote-settings', clean(remote));
+  if (force) {
+    const user = read<Partial<Settings>>('user-settings', {});
+    for (const k in remote) delete (user as any)[k];
+    write('user-settings', user);
+  }
+  cache = null;
+  const after = settings();
+  return (Object.keys(after) as (keyof Settings)[]).filter((k) => after[k] !== before[k]);
+}
+
+/** Keep only known keys with string values. */
+function clean(p: Partial<Settings>): Partial<Settings> {
+  const out: Record<string, string> = {};
+  if (!p || typeof p !== 'object') return out;
+  for (const k in DEFAULTS) {
+    const v = (p as any)[k];
+    if (typeof v === 'string') out[k] = v;
+  }
+  return out as Partial<Settings>;
+}
+
+// Old versions stored the full merged settings under "settings": drop it so
+// built-in / remote values take effect.
+try {
+  localStorage.removeItem('settings');
+} catch {
+  /* ignore */
+}
+
+/* ---------- bookmarks & history ---------- */
+
+const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
+
+export function favorites(): Card[] {
+  return read<Card[]>('favorites', []);
+}
+
+export function isFavorite(c: Card) {
+  return favorites().some((x) => key(x) === key(c));
+}
+
+export function toggleFavorite(c: Card): boolean {
+  const list = favorites();
+  const i = list.findIndex((x) => key(x) === key(c));
+  if (i >= 0) list.splice(i, 1);
+  else list.unshift(c);
+  write('favorites', list);
+  return i < 0;
+}
+
+export function history(): Card[] {
+  return read<Card[]>('history', []);
+}
+
+export function addHistory(c: Card) {
+  const list = history().filter((x) => key(x) !== key(c));
+  list.unshift(c);
+  write('history', list.slice(0, 200));
+}
+
+/* ---------- watched files (by torrent hash + file index) ---------- */
+
+export function isWatched(hash: string, index: number) {
+  return !!read<Record<string, number>>('watched', {})[hash + ':' + index];
+}
+
+export function markWatched(hash: string, index: number) {
+  const w = read<Record<string, number>>('watched', {});
+  w[hash + ':' + index] = Date.now();
+  write('watched', w);
+}
+
+/* ---------- last torrent query per title ---------- */
+
+export function lastQuery(c: Card): string | null {
+  return read<Record<string, string>>('queries', {})[key(c)] || null;
+}
+
+export function saveQuery(c: Card, q: string) {
+  const all = read<Record<string, string>>('queries', {});
+  all[key(c)] = q;
+  write('queries', all);
+}

@@ -1,0 +1,194 @@
+// Torrent search across several sources, queried in parallel:
+//   1) main parser: Prowlarr or Jackett (user's own)
+//   2) extra Jackett-compatible source, e.g. jac.red
+import { request, normalizeUrl } from './http';
+import { settings, type ParserType } from '../store';
+
+export interface TorrentResult {
+  title: string;
+  tracker: string; // display: "Kinozal, RuTor"
+  trackers: string[]; // canonical names, one per tracker
+  size: number;
+  seeders: number;
+  peers: number;
+  link: string; // magnet or .torrent URL
+  date: number; // ms
+  quality: string;
+  source: string; // which search source returned it
+}
+
+export interface SearchOutcome {
+  results: TorrentResult[];
+  errors: string[]; // "jac.red: …" for sources that failed
+}
+
+interface Source {
+  name: string;
+  type: ParserType;
+  url: string;
+  key: string;
+}
+
+export function detectQuality(title: string): string {
+  const t = title.toLowerCase();
+  // explicit resolution wins: "1080p.UHD.BluRay" is 1080p, not 4K
+  if (/2160p|\b4k\b/.test(t)) return '4K';
+  if (/1080[pi]/.test(t)) return '1080p';
+  if (/720p/.test(t)) return '720p';
+  if (/\buhd\b/.test(t)) return '4K';
+  if (/480p|dvdrip|\bsd\b/.test(t)) return 'SD';
+  return '';
+}
+
+export function extraTags(title: string): string[] {
+  const t = title.toLowerCase();
+  const tags: string[] = [];
+  if (/dolby ?vision|\bdv\b|\bdovi\b/.test(t)) tags.push('DV');
+  if (/hdr10\+?|\bhdr\b/.test(t)) tags.push('HDR');
+  if (/remux/.test(t)) tags.push('REMUX');
+  if (/hevc|x265|h\.?265/.test(t)) tags.push('HEVC');
+  if (/\bukr\b|укр|ukrainian/.test(t)) tags.push('UKR');
+  return tags;
+}
+
+// Same tracker is named differently by Prowlarr ("Toloka.to") and jac.red ("toloka").
+const TRACKER_NAMES: Record<string, string> = {
+  toloka: 'Toloka', tolokato: 'Toloka',
+  rutor: 'RuTor', rutorinfo: 'RuTor',
+  rutracker: 'RuTracker', rutrackerorg: 'RuTracker',
+  nnmclub: 'NNM-Club', nonameclub: 'NNM-Club',
+  kinozal: 'Kinozal', kinozaltv: 'Kinozal',
+  ncore: 'nCore', huntorrent: 'HunTorrent',
+  bitru: 'BitRu', megapeer: 'MegaPeer', torrentby: 'Torrent.by',
+  korsars: 'Korsars', selezen: 'Selezen', mazepa: 'Mazepa', ultradox: 'Ultradox',
+  anilibria: 'AniLibria', anifilm: 'AniFilm', animelayer: 'AnimeLayer',
+  nyaasi: 'Nyaa', nyaa: 'Nyaa', torrentmasters: 'TorrentMasters', lostfilm: 'LostFilm',
+};
+
+/** "nnmclub, bitru" → ["NNM-Club", "BitRu"] */
+function parseTrackers(raw: string): string[] {
+  const out: string[] = [];
+  for (const part of String(raw || '').split(/[,;|]/)) {
+    const p = part.trim();
+    if (!p) continue;
+    const key = p.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = TRACKER_NAMES[key] || (p === p.toLowerCase() ? p.charAt(0).toUpperCase() + p.slice(1) : p);
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+function withTrackers<T extends { trackers: string[] }>(r: T): T & { tracker: string } {
+  return { ...r, tracker: r.trackers.join(', ') };
+}
+
+function hostName(url: string) {
+  try {
+    return new URL(normalizeUrl(url)).host;
+  } catch {
+    return url;
+  }
+}
+
+export function sources(): Source[] {
+  const s = settings();
+  const list: Source[] = [];
+  if (s.parserUrl.trim())
+    list.push({ name: s.parserType === 'prowlarr' ? 'Prowlarr' : 'Jackett', type: s.parserType, url: s.parserUrl, key: s.parserKey });
+  if (s.src2On === '1' && s.src2Url.trim())
+    list.push({ name: hostName(s.src2Url), type: 'jackett', url: s.src2Url, key: s.src2Key });
+  return list;
+}
+
+async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
+  const base = normalizeUrl(src.url);
+  if (src.type === 'prowlarr') {
+    const url = `${base}/api/v1/search?type=search&limit=200&query=${encodeURIComponent(query)}`;
+    const data = await request<any[]>(url, { headers: { 'X-Api-Key': src.key.trim() }, timeout: 60000 });
+    return (Array.isArray(data) ? data : []).map((r) => withTrackers({
+      title: r.title || '',
+      trackers: parseTrackers(r.indexer || ''),
+      size: r.size || 0,
+      seeders: r.seeders || 0,
+      peers: r.leechers || 0,
+      link: r.magnetUrl || r.downloadUrl || '',
+      date: r.publishDate ? Date.parse(r.publishDate) : 0,
+      quality: detectQuality(r.title || ''),
+      source: src.name,
+    }));
+  }
+  const url =
+    `${base}/api/v2.0/indexers/all/results?apikey=${encodeURIComponent(src.key.trim())}` +
+    `&Query=${encodeURIComponent(query)}`;
+  const data = await request<any>(url, { timeout: 60000 });
+  return ((data && data.Results) || []).map((r: any) => withTrackers({
+    title: r.Title || '',
+    trackers: parseTrackers(r.Tracker || r.TrackerId || ''),
+    size: r.Size || 0,
+    seeders: r.Seeders || 0,
+    peers: r.Peers || 0,
+    link: r.MagnetUri || r.Link || '',
+    date: r.PublishDate ? Date.parse(r.PublishDate) : 0,
+    quality: detectQuality(r.Title || ''),
+    source: src.name,
+  }));
+}
+
+function infoHash(link: string): string | null {
+  const m = link.match(/xt=urn:btih:([a-z0-9]+)/i);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** Same torrent from two sources → keep the one with more seeders, merge tracker lists. */
+function dedupe(list: TorrentResult[]): TorrentResult[] {
+  const byKey = new Map<string, TorrentResult>();
+  for (const r of list) {
+    const key = infoHash(r.link) || (r.title.toLowerCase() + '|' + Math.round(r.size / 1e6));
+    const prev = byKey.get(key);
+    if (!prev) {
+      byKey.set(key, r);
+      continue;
+    }
+    const best = r.seeders > prev.seeders ? r : prev;
+    const trackers = Array.from(new Set(prev.trackers.concat(r.trackers)));
+    byKey.set(key, withTrackers({ ...best, trackers }));
+  }
+  return Array.from(byKey.values());
+}
+
+export async function searchTorrents(query: string): Promise<SearchOutcome> {
+  const list = sources();
+  if (!list.length) throw new Error('Не налаштовано жодного джерела торрентів (Налаштування → Парсер)');
+  const settled = await Promise.all(
+    list.map((src) =>
+      searchOne(src, query).then(
+        (r) => ({ ok: true as const, r }),
+        (e) => ({ ok: false as const, err: `${src.name}: ${e?.message || e}` }),
+      ),
+    ),
+  );
+  const errors = settled.filter((x) => !x.ok).map((x) => (x as any).err as string);
+  const all = settled.flatMap((x) => (x.ok ? x.r : []));
+  if (!all.length && errors.length === list.length) throw new Error(errors.join('\n'));
+  return { results: dedupe(all.filter((r) => r.link)), errors };
+}
+
+/** Check one configured source (index in sources()). */
+export async function testSource(which: 'main' | 'extra'): Promise<string> {
+  const s = settings();
+  if (which === 'main') {
+    if (!s.parserUrl.trim()) throw new Error('Адресу парсера не вказано');
+    const base = normalizeUrl(s.parserUrl);
+    if (s.parserType === 'prowlarr') {
+      const st = await request<any>(`${base}/api/v1/system/status`, { headers: { 'X-Api-Key': s.parserKey.trim() } });
+      return 'Prowlarr ' + (st?.version || 'OK');
+    }
+  }
+  const src: Source =
+    which === 'main'
+      ? { name: 'Jackett', type: 'jackett', url: s.parserUrl, key: s.parserKey }
+      : { name: hostName(s.src2Url), type: 'jackett', url: s.src2Url, key: s.src2Key };
+  if (!src.url.trim()) throw new Error('Адресу не вказано');
+  const r = await searchOne(src, 'Matrix 1999');
+  return `${src.name} OK, тестовий пошук: ${r.length} результатів`;
+}

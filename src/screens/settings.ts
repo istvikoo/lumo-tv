@@ -1,0 +1,195 @@
+import { h, toast } from '../ui/dom';
+import { withMenu } from '../ui/layout';
+import { textField, chips } from '../ui/field';
+import { settings, saveSettings, sourceOf, resetUserSettings, type Settings, type ParserType } from '../store';
+import { tmdb } from '../api/tmdb';
+import { testSource } from '../api/parser';
+import { echo } from '../api/torrserver';
+import { refreshRemote, remoteUpdatedAt } from '../remote';
+import { PLAYERS, MAC_PLAYERS } from '../player';
+import { isDesktop, isTV } from '../platform';
+import { focusables, focusEl } from '../nav';
+import type { Screen } from '../router';
+
+const SOURCE_LABEL = { user: 'змінено на ТВ', remote: 'віддалено', default: '' } as const;
+
+export function settingsScreen(): Screen {
+  const content = h('div', { class: 'page settings' });
+  const el = withMenu('settings', content);
+
+  /** Rebuild after a change, keeping focus on the same control. */
+  const rerender = () => {
+    const list = focusables(el);
+    const idx = list.indexOf(document.activeElement as HTMLElement);
+    const scroll = content.scrollTop;
+    content.innerHTML = '';
+    build();
+    content.scrollTop = scroll;
+    const after = focusables(el);
+    if (idx >= 0 && after[idx]) focusEl(after[idx]);
+  };
+
+  const source = (key: keyof Settings) => {
+    const s = SOURCE_LABEL[sourceOf(key)];
+    return s ? h('span', { class: 'src ' + sourceOf(key) }, s) : null;
+  };
+
+  const field = (label: string, key: keyof Settings, extra: { placeholder?: string; secret?: boolean } = {}) => {
+    const f = textField({
+      label,
+      value: () => String(settings()[key] ?? ''),
+      onChange: (v) => {
+        saveSettings({ [key]: v } as Partial<Settings>);
+        rerender();
+      },
+      ...extra,
+    });
+    const src = source(key);
+    if (src) f.appendChild(src);
+    return f;
+  };
+
+  const choice = <T extends string>(label: string, key: keyof Settings, items: { id: T; label: string }[]) =>
+    h(
+      'div',
+      { class: 'setting-row' },
+      h('span', { class: 'field-label' }, label),
+      chips<T>(items, () => settings()[key] as T, (v) => {
+        saveSettings({ [key]: v } as Partial<Settings>);
+        rerender();
+      }),
+      source(key),
+    );
+
+  const testBtn = (label: string, fn: () => Promise<string>) => {
+    const btn = h('button', { f: true, class: 'btn small' }, label);
+    btn.onclick = async () => {
+      btn.textContent = 'Перевіряю…';
+      try {
+        toast('✓ ' + (await fn()), 4000);
+      } catch (e: any) {
+        toast('✗ ' + (e?.message || e), 6000);
+      }
+      btn.textContent = label;
+    };
+    return btn;
+  };
+
+  function build() {
+    const playerIdx = Math.max(0, PLAYERS.findIndex((p) => p.pkg === settings().playerPkg));
+    const at = remoteUpdatedAt();
+
+    content.appendChild(h('h1', null, 'Налаштування'));
+
+    content.appendChild(h('h2', null, 'Каталог (TMDB)'));
+    content.appendChild(field('Ключ TMDB (v3 або токен v4)', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
+    content.appendChild(field('API адреса (для проксі)', 'tmdbApi'));
+    content.appendChild(field('Адреса картинок', 'tmdbImg'));
+    content.appendChild(
+      choice('Мова', 'lang', [
+        { id: 'uk-UA', label: 'Українська' },
+        { id: 'ru-RU', label: 'Русский' },
+        { id: 'en-US', label: 'English' },
+      ]),
+    );
+    content.appendChild(
+      h('div', { class: 'buttons' }, testBtn('Перевірити TMDB', async () => {
+        await tmdb('/configuration');
+        return 'TMDB працює';
+      })),
+    );
+
+    content.appendChild(h('h2', null, 'Парсер торрентів'));
+    content.appendChild(
+      choice<ParserType>('Тип', 'parserType', [
+        { id: 'prowlarr', label: 'Prowlarr' },
+        { id: 'jackett', label: 'Jackett' },
+      ]),
+    );
+    content.appendChild(field('Адреса', 'parserUrl', { placeholder: 'напр. 192.168.1.10:9696' }));
+    content.appendChild(field('API ключ', 'parserKey', { secret: true, placeholder: 'не вказано' }));
+    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити парсер', () => testSource('main'))));
+
+    content.appendChild(h('h2', null, 'Додаткове джерело (Jackett API)'));
+    content.appendChild(
+      choice('Увімкнено', 'src2On', [
+        { id: '1', label: 'Так' },
+        { id: '0', label: 'Ні' },
+      ]),
+    );
+    content.appendChild(field('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
+    content.appendChild(field('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
+    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити джерело', () => testSource('extra'))));
+
+    content.appendChild(h('h2', null, 'TorrServer'));
+    content.appendChild(field('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
+    content.appendChild(field('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
+    content.appendChild(field('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
+    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo)));
+
+    content.appendChild(h('h2', null, 'Зовнішній плеєр'));
+    if (isDesktop) {
+      content.appendChild(
+        choice(
+          'Плеєр на Mac',
+          'desktopPlayer',
+          MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name })),
+        ),
+      );
+      content.appendChild(
+        h('p', { class: 'muted' }, '«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'),
+      );
+    } else {
+      content.appendChild(
+        h(
+          'div',
+          { class: 'setting-row' },
+          chips(
+            PLAYERS.map((p, i) => ({ id: String(i), label: p.name })),
+            () => String(playerIdx),
+            (i) => {
+              saveSettings({ playerPkg: PLAYERS[+i].pkg });
+              rerender();
+            },
+          ),
+        ),
+      );
+      content.appendChild(field('Інший плеєр (package name)', 'playerPkg', { placeholder: 'напр. org.videolan.vlc' }));
+      if (isTV) content.appendChild(h('p', { class: 'muted' }, 'Якщо плеєр не встановлено, Android запропонує вибрати інший.'));
+    }
+
+    content.appendChild(h('h2', null, 'Віддалений конфіг'));
+    content.appendChild(field('Адреса конфігу (JSON)', 'configUrl', { placeholder: 'не вказано' }));
+    content.appendChild(
+      h(
+        'p',
+        { class: 'muted' },
+        at ? 'Останнє оновлення: ' + new Date(at).toLocaleString('uk-UA') : 'Ще не завантажувався.',
+        ' Оновлюється при кожному запуску.',
+      ),
+    );
+    const refreshBtn = h('button', { f: true, class: 'btn small' }, 'Оновити зараз');
+    refreshBtn.onclick = async () => {
+      refreshBtn.textContent = 'Завантажую…';
+      try {
+        const r = await refreshRemote();
+        toast(r.changed.length ? `✓ Оновлено: ${r.changed.join(', ')}` : '✓ Конфіг актуальний, змін немає', 5000);
+        rerender();
+      } catch (e: any) {
+        toast('✗ ' + (e?.message || e), 6000);
+        refreshBtn.textContent = 'Оновити зараз';
+      }
+    };
+    const resetBtn = h('button', { f: true, class: 'btn small' }, 'Скинути мої зміни');
+    resetBtn.onclick = () => {
+      if (!window.confirm('Скинути всі зміни, зроблені на ТВ, і повернути стандартні / віддалені значення?')) return;
+      resetUserSettings();
+      toast('Зміни скинуто');
+      rerender();
+    };
+    content.appendChild(h('div', { class: 'buttons' }, refreshBtn, resetBtn));
+  }
+
+  build();
+  return { el };
+}

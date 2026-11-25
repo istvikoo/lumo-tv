@@ -1,0 +1,99 @@
+import { request, trimSlash } from './http';
+import { settings, type Card } from '../store';
+
+const cache = new Map<string, { t: number; data: any }>();
+const TTL = 10 * 60 * 1000;
+
+export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}): Promise<T> {
+  const s = settings();
+  const key = s.tmdbKey.trim();
+  if (!key) throw new Error('Вкажи ключ TMDB у налаштуваннях');
+  const q: Record<string, string> = { language: s.lang };
+  for (const k in params) q[k] = String(params[k]);
+  const headers: Record<string, string> = {};
+  // v4 "API Read Access Token" is a long JWT, v3 key is 32 hex chars
+  if (key.length > 40) headers.Authorization = 'Bearer ' + key;
+  else q.api_key = key;
+  const qs = Object.keys(q)
+    .map((k) => k + '=' + encodeURIComponent(q[k]))
+    .join('&');
+  const url = trimSlash(s.tmdbApi) + path + '?' + qs;
+
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.t < TTL) return hit.data;
+  const data = await request<T>(url, { headers });
+  cache.set(url, { t: Date.now(), data });
+  return data;
+}
+
+export function img(path: string | null | undefined, size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original') {
+  if (!path) return '';
+  return trimSlash(settings().tmdbImg) + '/' + size + path;
+}
+
+export function toCard(r: any, forceType?: 'movie' | 'tv'): Card | null {
+  const type = forceType || r.media_type;
+  if (type !== 'movie' && type !== 'tv') return null;
+  const date: string = r.release_date || r.first_air_date || '';
+  return {
+    id: r.id,
+    type,
+    title: r.title || r.name || '',
+    original: r.original_title || r.original_name || '',
+    year: date.slice(0, 4),
+    poster: r.poster_path || null,
+    vote: r.vote_average || 0,
+  };
+}
+
+export function cards(list: any[] | undefined, forceType?: 'movie' | 'tv'): Card[] {
+  return (list || []).map((r) => toCard(r, forceType)).filter((c): c is Card => !!c);
+}
+
+export interface Row {
+  title: string;
+  load: (page?: number) => Promise<Card[]>;
+}
+
+const list = (path: string, type?: 'movie' | 'tv', extra: Record<string, string | number> = {}) =>
+  async (page = 1) => cards((await tmdb(path, { page, ...extra })).results, type);
+
+export const homeRows: Row[] = [
+  { title: 'У тренді', load: list('/trending/all/week') },
+  { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
+  { title: 'Популярні фільми', load: list('/movie/popular', 'movie') },
+  { title: 'Популярні серіали', load: list('/tv/popular', 'tv') },
+  { title: 'Найкращі фільми', load: list('/movie/top_rated', 'movie') },
+  { title: 'Найкращі серіали', load: list('/tv/top_rated', 'tv') },
+];
+
+export const movieRows: Row[] = [
+  { title: 'Популярні', load: list('/movie/popular', 'movie') },
+  { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
+  { title: 'Скоро', load: list('/movie/upcoming', 'movie') },
+  { title: 'Найкращі', load: list('/movie/top_rated', 'movie') },
+  { title: 'Бойовики', load: list('/discover/movie', 'movie', { with_genres: 28, sort_by: 'popularity.desc' }) },
+  { title: 'Комедії', load: list('/discover/movie', 'movie', { with_genres: 35, sort_by: 'popularity.desc' }) },
+  { title: 'Жахи', load: list('/discover/movie', 'movie', { with_genres: 27, sort_by: 'popularity.desc' }) },
+  { title: 'Фантастика', load: list('/discover/movie', 'movie', { with_genres: 878, sort_by: 'popularity.desc' }) },
+  { title: 'Мультфільми', load: list('/discover/movie', 'movie', { with_genres: 16, sort_by: 'popularity.desc' }) },
+];
+
+export const tvRows: Row[] = [
+  { title: 'Популярні', load: list('/tv/popular', 'tv') },
+  { title: 'Зараз в ефірі', load: list('/tv/on_the_air', 'tv') },
+  { title: 'Найкращі', load: list('/tv/top_rated', 'tv') },
+  { title: 'Драми', load: list('/discover/tv', 'tv', { with_genres: 18, sort_by: 'popularity.desc' }) },
+  { title: 'Кримінал', load: list('/discover/tv', 'tv', { with_genres: 80, sort_by: 'popularity.desc' }) },
+  { title: 'Фантастика', load: list('/discover/tv', 'tv', { with_genres: 10765, sort_by: 'popularity.desc' }) },
+  { title: 'Анімація', load: list('/discover/tv', 'tv', { with_genres: 16, sort_by: 'popularity.desc' }) },
+];
+
+export function details(type: 'movie' | 'tv', id: number) {
+  return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' });
+}
+
+export async function search(query: string): Promise<Card[]> {
+  const r = await tmdb('/search/multi', { query, include_adult: 'false' });
+  return cards(r.results);
+}

@@ -1,0 +1,18 @@
+# dependencies & build output
+node_modules/
+dist/
+release/
+*.apk
+*.dmg
+
+# Android
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/app/src/main/assets/public/
+
+# macOS / editors
+.DS_Store
+.idea/

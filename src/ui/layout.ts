@@ -1,0 +1,53 @@
+import { h } from './dom';
+import { openSection, type Section } from '../screens/sections';
+
+const ICONS: Record<Section, string> = {
+  home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
+  movies: '<path d="M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
+  tv: '<path d="M3 6h18v12H3zM8 21h8M12 3l-3 3h6z"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',
+  favorites: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
+  settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+};
+
+const MENU: [Section, string][] = [
+  ['home', 'Головна'],
+  ['movies', 'Фільми'],
+  ['tv', 'Серіали'],
+  ['search', 'Пошук'],
+  ['favorites', 'Закладки'],
+  ['history', 'Історія'],
+  ['settings', 'Налаштування'],
+];
+
+function icon(s: Section) {
+  return h('span', {
+    class: 'icon',
+    html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[s]}</svg>`,
+  });
+}
+
+/** Root screens: side menu + scrollable content. */
+export function withMenu(active: Section, content: HTMLElement): HTMLElement {
+  const menu = h(
+    'nav',
+    { class: 'menu' },
+    h('div', { class: 'logo' }, 'Lumo'),
+    MENU.map(([id, label]) =>
+      h(
+        'div',
+        {
+          f: true,
+          class: 'menu-item' + (id === active ? ' active' : ''),
+          onclick: () => openSection(id),
+        },
+        icon(id),
+        h('span', { class: 'label' }, label),
+      ),
+    ),
+  );
+  content.classList.add('content');
+  return h('div', { class: 'with-menu' }, menu, content);
+}

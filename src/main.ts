@@ -1,0 +1,128 @@
+import './styles.css';
+import { Capacitor } from '@capacitor/core';
+import { App } from '@capacitor/app';
+import { move, focusFirst, mark, type Dir } from './nav';
+import { back, current, depth } from './router';
+import { openSection } from './screens/sections';
+import { toast } from './ui/dom';
+import { refreshRemote } from './remote';
+import { isDesktop } from './platform';
+import { h } from './ui/dom';
+
+const DIRS: Record<string, Dir> = {
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  Left: 'left',
+  Right: 'right',
+  Up: 'up',
+  Down: 'down',
+};
+const KEYCODE_DIRS: Record<number, Dir> = { 37: 'left', 38: 'up', 39: 'right', 40: 'down' };
+
+let lastBack = 0;
+function goBack() {
+  if (back()) return;
+  // root screen: first press → go to Home, second press → exit
+  const onHome = current()?.el.querySelector('.menu-item.active')?.textContent?.includes('Головна');
+  if (!onHome) return openSection('home');
+  if (isDesktop) return; // on Mac quit with ⌘Q
+  if (Date.now() - lastBack < 2000) {
+    if (Capacitor.isNativePlatform()) App.exitApp();
+    return;
+  }
+  lastBack = Date.now();
+  toast('Натисни «Назад» ще раз, щоб вийти', 2000);
+}
+
+document.addEventListener('keydown', (e) => {
+  const screen = current();
+  if (!screen) return;
+  const tag = (e.target as HTMLElement).tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return; // typing in a dialog
+  if (e.metaKey && e.key === '[') {
+    e.preventDefault();
+    return goBack();
+  }
+  if (e.metaKey && (e.key === 'f' || e.key === 'k')) {
+    e.preventDefault();
+    return openSection('search');
+  }
+  const dir = DIRS[e.key] || KEYCODE_DIRS[e.keyCode];
+  if (dir) {
+    e.preventDefault();
+    move(screen.el, dir);
+    return;
+  }
+  if (e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23) {
+    const t = document.activeElement as HTMLElement | null;
+    if (t && t.classList.contains('f')) {
+      e.preventDefault();
+      t.click();
+    } else {
+      focusFirst(screen.el);
+    }
+    return;
+  }
+  if (e.key === 'Escape' || e.key === 'Backspace' || e.key === 'GoBack' || e.keyCode === 27 || e.keyCode === 8) {
+    e.preventDefault();
+    goBack();
+  }
+});
+
+// Focus highlight via a class (works even when the window itself is not focused)
+document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
+
+// mouse / touch also works (handy for testing in a browser)
+document.addEventListener('mouseover', (e) => {
+  const f = (e.target as HTMLElement).closest?.('.f') as HTMLElement | null;
+  if (f && f !== document.activeElement && current()?.el.contains(f)) f.focus({ preventScroll: true }), mark(f);
+});
+
+if (isDesktop) {
+  // ← button for mouse users on inner screens + mouse "back" button
+  const backBtn = h('button', { class: 'back-btn', title: 'Назад (Esc)', onclick: () => goBack() }, '←');
+  document.body.appendChild(backBtn);
+  document.addEventListener('lumo:nav', (e) => backBtn.classList.toggle('show', (e as CustomEvent).detail > 1));
+  document.addEventListener('mouseup', (e) => {
+    if (e.button === 3) goBack();
+  });
+  let lastSync = Date.now();
+  window.addEventListener('focus', () => {
+    if (Date.now() - lastSync < 5 * 60 * 1000) return;
+    lastSync = Date.now();
+    syncRemote(true);
+  });
+}
+
+if (Capacitor.isNativePlatform()) {
+  App.addListener('backButton', goBack);
+  App.addListener('resume', () => syncRemote(true));
+}
+
+/** Pull remote config; tell the user if something actually changed. */
+async function syncRemote(notify: boolean) {
+  try {
+    const r = await refreshRemote();
+    if (notify && r.changed.length) toast('Налаштування оновлено віддалено');
+    return r;
+  } catch {
+    return null; // offline or not configured: keep cached values
+  }
+}
+
+// Start: wait for the remote config at most 3 s, then show the UI.
+(async () => {
+  let uiShown = false;
+  const first = syncRemote(false).then((r) => {
+    // arrived after the UI was already shown → reload home if user is still there
+    if (uiShown && r?.changed.length) {
+      toast('Налаштування оновлено віддалено');
+      if (depth() === 1) openSection('home');
+    }
+  });
+  await Promise.race([first, new Promise((res) => setTimeout(res, 3000))]);
+  uiShown = true;
+  openSection('home');
+})();

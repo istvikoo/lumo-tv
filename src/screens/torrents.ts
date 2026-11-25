@@ -1,0 +1,190 @@
+import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
+import { textField, chips } from '../ui/field';
+import { searchTorrents, extraTags, type TorrentResult } from '../api/parser';
+import * as ts from '../api/torrserver';
+import { img } from '../api/tmdb';
+import { lastQuery, saveQuery, type Card } from '../store';
+import { push, contentReady, current, type Screen } from '../router';
+import { focusFirst, focusEl } from '../nav';
+import { openFiles } from './files';
+
+type Quality = 'all' | '4K' | '1080p' | '720p';
+type Sort = 'seeders' | 'size' | 'date' | 'tracker';
+
+export function openTorrents(card: Card) {
+  const base = card.original || card.title;
+  const defaultQuery = card.type === 'movie' && card.year ? `${base} ${card.year}` : base;
+  let query = lastQuery(card) || defaultQuery;
+  let quality: Quality = 'all';
+  let sort: Sort = 'seeders';
+  let tracker = ''; // '' = all trackers
+  let results: TorrentResult[] = [];
+  let busy = false;
+
+  const listEl = h('div', { class: 'tlist' });
+  const countEl = h('span', { class: 'muted' });
+  const trackersEl = h('div', { class: 'toolbar trackers' });
+  const queryField = textField({
+    label: 'Запит',
+    value: () => query,
+    onChange: (v) => {
+      if (v) run(v);
+    },
+  });
+
+  const quick: string[] = Array.from(
+    new Set([defaultQuery, base, card.title, card.year ? `${card.title} ${card.year}` : ''].filter(Boolean)),
+  );
+
+  const el = h(
+    'div',
+    { class: 'page torrents' },
+    h('h1', null, card.title, ' ', h('span', { class: 'muted' }, card.year)),
+    h('div', { class: 'toolbar' }, queryField),
+    h(
+      'div',
+      { class: 'chips' },
+      quick.map((q) => h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q)),
+    ),
+    h(
+      'div',
+      { class: 'toolbar' },
+      chips<Quality>(
+        [
+          { id: 'all', label: 'Усі' },
+          { id: '4K', label: '4K' },
+          { id: '1080p', label: '1080p' },
+          { id: '720p', label: '720p' },
+        ],
+        () => quality,
+        (q) => {
+          quality = q;
+          render();
+        },
+      ),
+      h('span', { class: 'sep' }),
+      chips<Sort>(
+        [
+          { id: 'seeders', label: 'Сіди' },
+          { id: 'size', label: 'Розмір' },
+          { id: 'date', label: 'Дата' },
+          { id: 'tracker', label: 'Трекер' },
+        ],
+        () => sort,
+        (x) => {
+          sort = x;
+          render();
+        },
+      ),
+      countEl,
+    ),
+    trackersEl,
+    listEl,
+  );
+  const s: Screen = { el };
+  push(s);
+  run(query);
+
+  async function run(q: string) {
+    query = q;
+    (queryField as any).refresh();
+    listEl.innerHTML = '';
+    listEl.appendChild(loader('Шукаю торренти…'));
+    countEl.textContent = '';
+    trackersEl.innerHTML = '';
+    tracker = '';
+    try {
+      const out = await searchTorrents(q);
+      results = out.results;
+      if (out.errors.length) toast('Не відповіло: ' + out.errors.join('; '), 6000);
+      saveQuery(card, q);
+    } catch (e) {
+      listEl.innerHTML = '';
+      listEl.appendChild(errorBox(e, () => run(query)));
+      contentReady(s);
+      return;
+    }
+    renderTrackers();
+    render();
+    const first = listEl.querySelector<HTMLElement>('.f');
+    if (first && current() === s) focusEl(first);
+  }
+
+  /** One chip per tracker found, with counts; OK filters the list to that tracker. */
+  function renderTrackers() {
+    trackersEl.innerHTML = '';
+    const counts = new Map<string, number>();
+    for (const r of results) for (const t of r.trackers) counts.set(t, (counts.get(t) || 0) + 1);
+    if (counts.size < 2) return;
+    const items = [{ id: '', label: `Усі трекери · ${results.length}` }].concat(
+      Array.from(counts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(([name, n]) => ({ id: name, label: `${name} · ${n}` })),
+    );
+    trackersEl.appendChild(
+      chips(items, () => tracker, (id) => {
+        tracker = id;
+        render();
+      }),
+    );
+  }
+
+  function render() {
+    let list = results.filter(
+      (r) => (quality === 'all' || r.quality === quality) && (!tracker || r.trackers.includes(tracker)),
+    );
+    list = list.slice().sort((a, b) =>
+      sort === 'size'
+        ? b.size - a.size
+        : sort === 'date'
+          ? b.date - a.date
+          : sort === 'tracker'
+            ? (a.trackers[0] || '').localeCompare(b.trackers[0] || '') || b.seeders - a.seeders
+            : b.seeders - a.seeders,
+    );
+    countEl.textContent = `Знайдено: ${list.length}`;
+    listEl.innerHTML = '';
+    if (!list.length) {
+      listEl.appendChild(h('p', { class: 'muted' }, 'Нічого не знайдено. Спробуй змінити запит або фільтр.'));
+      return;
+    }
+    for (const r of list.slice(0, 200)) listEl.appendChild(item(r));
+  }
+
+  function item(r: TorrentResult) {
+    const tags = [r.quality, ...extraTags(r.title)].filter(Boolean);
+    return h(
+      'div',
+      { f: true, class: 'titem', onclick: () => select(r) },
+      h('div', { class: 'ttitle' }, r.title),
+      h(
+        'div',
+        { class: 'tmeta' },
+        tags.map((t) => h('span', { class: 'tag' + (t === '4K' ? ' hot' : '') }, t)),
+        h('span', { class: 'tracker' }, r.tracker),
+        r.source !== 'Prowlarr' && r.source !== 'Jackett' ? h('span', { class: 'muted' }, 'via ' + r.source) : null,
+        h('span', null, formatSize(r.size)),
+        r.date ? h('span', null, new Date(r.date).toLocaleDateString('uk-UA')) : null,
+        h('span', { class: 'seeds' + (r.seeders < 3 ? ' low' : '') }, `▲ ${r.seeders}`),
+        h('span', { class: 'muted' }, `▼ ${r.peers}`),
+      ),
+    );
+  }
+
+  async function select(r: TorrentResult) {
+    if (busy) return;
+    busy = true;
+    const overlay = h('div', { class: 'overlay' }, loader('Додаю в TorrServer…'));
+    el.appendChild(overlay);
+    try {
+      const t = await ts.add(r.link, card.title, img(card.poster, 'w342'));
+      openFiles(card, r.title, t.hash);
+    } catch (e: any) {
+      toast(e?.message || String(e), 5000);
+      focusFirst(listEl);
+    } finally {
+      overlay.remove();
+      busy = false;
+    }
+  }
+}
