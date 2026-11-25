@@ -6,7 +6,7 @@ import { back, current, depth } from './router';
 import { openSection } from './screens/sections';
 import { toast } from './ui/dom';
 import { refreshRemote } from './remote';
-import { isDesktop } from './platform';
+import { isDesktop, isTouch } from './platform';
 import { h } from './ui/dom';
 
 const DIRS: Record<string, Dir> = {
@@ -80,12 +80,13 @@ document.addEventListener('mouseover', (e) => {
   if (f && f !== document.activeElement && current()?.el.contains(f)) f.focus({ preventScroll: true }), mark(f);
 });
 
-if (isDesktop) {
-  // ← button for mouse users on inner screens + mouse "back" button
-  const backBtn = h('button', { class: 'back-btn', title: 'Назад (Esc)', onclick: () => goBack() }, '←');
-  document.body.appendChild(backBtn);
-  document.addEventListener('lumo:nav', (e) => backBtn.classList.toggle('show', (e as CustomEvent).detail > 1));
-  document.addEventListener('mouseup', (e) => {
+// ← button on inner screens for mouse (Mac) and touch (phone) users; hidden in remote mode via CSS
+const backBtn = h('button', { class: 'back-btn', title: 'Назад (Esc)', onclick: () => goBack() }, '←');
+document.body.appendChild(backBtn);
+document.addEventListener('lumo:nav', (e) => backBtn.classList.toggle('show', (e as CustomEvent).detail > 1));
+void isTouch;
+
+if (isDesktop) {  document.addEventListener('mouseup', (e) => {
     if (e.button === 3) goBack();
   });
   let lastSync = Date.now();

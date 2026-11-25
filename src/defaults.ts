@@ -14,6 +14,7 @@ export const DEFAULTS: Settings = {
   tsUser: 'user',
   tsPass: 'password',
   playerPkg: '',
+  inputMode: 'auto',
   src2On: '1',
   src2Url: 'https://jac.red',
   src2Key: '',

@@ -298,3 +298,67 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .p-desktop .details-head { padding-left: 7rem; }
 .tmeta .tracker { color: var(--text); font-weight: 600; }
 .trackers .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
+
+/* ---------- touch mode (phones / tablets) ---------- */
+.m-touch { font-size: clamp(8px, calc(min(100vw, 100vh) / 40), 14px); }
+.m-touch .rows,
+.m-touch .page,
+.m-touch .details-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.m-touch .row-scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.m-touch ::-webkit-scrollbar { display: none; }
+.m-touch * { -webkit-tap-highlight-color: transparent; }
+/* no "remote" effects: menu doesn't expand, cards don't zoom */
+.m-touch .menu.open { width: 6rem; box-shadow: none; }
+.m-touch .menu.open .label, .m-touch .menu.open .logo { opacity: 0; }
+.m-touch .card.focused { transform: none; }
+.m-touch .menu-item.focused:not(.active) { background: none; color: var(--muted); }
+.m-touch .back-btn {
+  position: fixed; top: 1rem; left: 1rem; z-index: 120;
+  width: 4.4rem; height: 4.4rem; border-radius: 50%; border: 0;
+  background: rgba(34,38,50,0.9); color: var(--text); font-size: 2rem;
+}
+.m-touch .back-btn.show { display: block; }
+.m-touch .screen > .page,
+.m-touch .screen.page { padding-left: 6.5rem; }
+.m-touch .details-head { padding-left: 7rem; }
+
+/* phone portrait: bottom tab bar, stacked layouts */
+@media (max-width: 700px) {
+  .m-touch .with-menu { padding-left: 0; padding-bottom: 6.4rem; }
+  .m-touch .menu,
+  .m-touch .menu.open {
+    top: auto; bottom: 0; left: 0; right: 0;
+    width: auto; height: 6.4rem; padding: 0;
+    display: flex; align-items: center; justify-content: space-around;
+    box-shadow: 0 -0.5rem 2rem rgba(0,0,0,0.5);
+  }
+  .m-touch .menu .logo { display: none; }
+  .m-touch .menu-item { margin: 0; padding: 1.2rem; }
+  .m-touch .menu-item .icon { margin-right: 0; }
+  .m-touch .menu-item .label { display: none; }
+
+  .m-touch .row h2 { margin-left: 1.6rem; }
+  .m-touch .row-scroll { padding: 0.8rem 1.6rem 1rem; }
+  .m-touch .page,
+  .m-touch .screen > .page,
+  .m-touch .screen.page { padding: 2rem 1.6rem 8rem; }
+  .m-touch .screen.page { padding-top: 6.4rem; }
+  .m-touch h1 { font-size: 2.2rem; }
+
+  .m-touch .grid { justify-content: space-between; }
+  .m-touch .grid .card { width: 31.5%; margin: 0 0 2rem; }
+
+  .m-touch .details-head { flex-direction: column; align-items: center; padding: 6rem 1.6rem 2rem; }
+  .m-touch .details-poster { width: 18rem; padding-top: 27rem; margin: 0 0 2rem; }
+  .m-touch .details-info h1 { font-size: 2.6rem; }
+  .m-touch .overview { max-height: none; }
+  .m-touch .details-rows { padding: 0 0 4rem; }
+
+  .m-touch .field { flex-wrap: wrap; }
+  .m-touch .field-label { width: 100%; margin-bottom: 0.4rem; }
+  .m-touch .setting-row { flex-wrap: wrap; padding-left: 0; }
+  .m-touch .setting-row .field-label { margin-bottom: 0.6rem; }
+  .m-touch .sep { width: 100%; height: 0; }
+  .m-touch .ttitle { font-size: 1.4rem; }
+  .m-touch .tmeta > span { margin-right: 1rem; }
+}

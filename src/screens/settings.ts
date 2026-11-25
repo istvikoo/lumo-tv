@@ -7,11 +7,11 @@ import { testSource } from '../api/parser';
 import { echo } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { PLAYERS, MAC_PLAYERS } from '../player';
-import { isDesktop, isTV } from '../platform';
+import { isDesktop, isTV, applyInputMode } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 
-const SOURCE_LABEL = { user: 'змінено на ТВ', remote: 'віддалено', default: '' } as const;
+const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
 
 export function settingsScreen(): Screen {
   const content = h('div', { class: 'page settings' });
@@ -49,13 +49,19 @@ export function settingsScreen(): Screen {
     return f;
   };
 
-  const choice = <T extends string>(label: string, key: keyof Settings, items: { id: T; label: string }[]) =>
+  const choice = <T extends string>(
+    label: string,
+    key: keyof Settings,
+    items: { id: T; label: string }[],
+    after?: () => void,
+  ) =>
     h(
       'div',
       { class: 'setting-row' },
       h('span', { class: 'field-label' }, label),
       chips<T>(items, () => settings()[key] as T, (v) => {
         saveSettings({ [key]: v } as Partial<Settings>);
+        after?.();
         rerender();
       }),
       source(key),
@@ -80,6 +86,25 @@ export function settingsScreen(): Screen {
     const at = remoteUpdatedAt();
 
     content.appendChild(h('h1', null, 'Налаштування'));
+
+    if (!isDesktop) {
+      content.appendChild(h('h2', null, 'Керування'));
+      content.appendChild(
+        choice(
+          'Режим',
+          'inputMode',
+          [
+            { id: 'auto', label: 'Авто' },
+            { id: 'remote', label: 'Пульт' },
+            { id: 'touch', label: 'Сенсор' },
+          ],
+          applyInputMode,
+        ),
+      );
+      content.appendChild(
+        h('p', { class: 'muted' }, '«Авто»: на телевізорі пульт, на телефоні й планшеті сенсор.'),
+      );
+    }
 
     content.appendChild(h('h2', null, 'Каталог (TMDB)'));
     content.appendChild(field('Ключ TMDB (v3 або токен v4)', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));

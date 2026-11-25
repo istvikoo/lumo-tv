@@ -16,6 +16,8 @@ export interface Settings {
   playerPkg: string;
   /** macOS player id: '' (auto) | iina | vlc | infuse | mpv */
   desktopPlayer: string;
+  /** Control mode on Android: auto | remote (D-pad) | touch */
+  inputMode: string;
   /** Second torrent source (Jackett API, e.g. jac.red): '1' on / '0' off */
   src2On: string;
   src2Url: string;

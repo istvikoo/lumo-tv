@@ -16,3 +16,6 @@ android/app/src/main/assets/public/
 # macOS / editors
 .DS_Store
 .idea/
+
+# local tooling
+.claude/
