@@ -131,8 +131,15 @@ try {
 
 const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
 
+/** Drop UI-only fields (the episode note) before saving a card. */
+function plain(c: Card): Card {
+  const { note, ...rest } = c;
+  void note;
+  return rest;
+}
+
 export function favorites(): Card[] {
-  return read<Card[]>('favorites', []);
+  return read<Card[]>('favorites', []).map(plain); // map: cleans notes saved by v0.6–0.7
 }
 
 export function isFavorite(c: Card) {
@@ -143,18 +150,18 @@ export function toggleFavorite(c: Card): boolean {
   const list = favorites();
   const i = list.findIndex((x) => key(x) === key(c));
   if (i >= 0) list.splice(i, 1);
-  else list.unshift(c);
+  else list.unshift(plain(c));
   write('favorites', list);
   return i < 0;
 }
 
 export function history(): Card[] {
-  return read<Card[]>('history', []);
+  return read<Card[]>('history', []).map(plain);
 }
 
 export function addHistory(c: Card) {
   const list = history().filter((x) => key(x) !== key(c));
-  list.unshift(c);
+  list.unshift(plain(c));
   write('history', list.slice(0, 200));
 }
 
@@ -187,6 +194,7 @@ export function saveQuery(c: Card, q: string) {
 export interface Progress {
   card: Card;
   hash: string; // TorrServer infohash of the torrent being watched
+  link?: string; // magnet / .torrent URL, to re-add after a TorrServer restart
   torrent: string; // torrent title
   label: string; // last played, e.g. "S01E05"
   watched: number; // video files watched in this torrent
@@ -204,7 +212,7 @@ export function getProgress(c: Pick<Card, 'id' | 'type'>): Progress | undefined 
 
 export function setProgress(p: Progress) {
   const list = progressList().filter((x) => key(x.card) !== key(p.card));
-  list.unshift(p);
+  list.unshift({ ...p, card: plain(p.card) });
   write('progress', list.slice(0, 50));
 }
 

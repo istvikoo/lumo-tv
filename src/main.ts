@@ -50,12 +50,18 @@ document.addEventListener('keydown', (e) => {
     return openSection('search');
   }
   const dir = DIRS[e.key] || KEYCODE_DIRS[e.keyCode];
+  const isEnter = e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
+  if (screen.busy && (dir || isEnter)) {
+    e.preventDefault(); // overlay is up: only Back is allowed
+    return;
+  }
   if (dir) {
     e.preventDefault();
+    screen.touched = true;
     move(screen.el, dir);
     return;
   }
-  if (e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23) {
+  if (isEnter) {
     const t = document.activeElement as HTMLElement | null;
     if (t && t.classList.contains('f')) {
       e.preventDefault();
@@ -77,7 +83,12 @@ document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
 // mouse / touch also works (handy for testing in a browser)
 document.addEventListener('mouseover', (e) => {
   const f = (e.target as HTMLElement).closest?.('.f') as HTMLElement | null;
-  if (f && f !== document.activeElement && current()?.el.contains(f)) f.focus({ preventScroll: true }), mark(f);
+  const screen = current();
+  if (f && f !== document.activeElement && screen?.el.contains(f) && !screen.busy) {
+    screen.touched = true;
+    f.focus({ preventScroll: true });
+    mark(f);
+  }
 });
 
 // ← button on inner screens for mouse (Mac) and touch (phone) users; hidden in remote mode via CSS

@@ -2,12 +2,18 @@
 // on macOS requests go through Electron's main process. Either way CORS does
 // not apply to Prowlarr / Jackett / TorrServer.
 
+/** HTTP error that keeps the status code (e.g. 404 from TorrServer). */
+export class HttpError extends Error {
+  constructor(message: string, public status: number) {
+    super(message);
+  }
+}
+
 export async function request<T = any>(
   url: string,
   opts: { method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number } = {},
 ): Promise<T> {
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  const timer = ctrl ? setTimeout(() => ctrl.abort(), opts.timeout ?? 20000) : 0;
+  const timeout = opts.timeout ?? 20000;
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
   let body: string | undefined;
   if (opts.body !== undefined) {
@@ -15,28 +21,46 @@ export async function request<T = any>(
     headers['Content-Type'] = 'application/json';
   }
   if (window.lumo) {
-    clearTimeout(timer);
-    const r = await window.lumo.fetch(url, { method: opts.method || 'GET', headers, body, timeout: opts.timeout ?? 20000 });
+    const r = await window.lumo.fetch(url, { method: opts.method || 'GET', headers, body, timeout });
     if (r.error === 'timeout') throw new Error('Час очікування вичерпано: ' + host(url));
     if (r.error) throw new Error('Немає з’єднання з ' + host(url));
     return handle<T>(url, r.status, r.text);
   }
-  let res: Response;
+  // Own timer around the whole request incl. body: Capacitor's native POST
+  // ignores AbortSignal, so abort alone could leave a request hanging forever.
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer = 0;
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      ctrl?.abort();
+      reject(new Error('Час очікування вичерпано: ' + host(url)));
+    }, timeout);
+  });
+  const doFetch = async () => {
+    let res: Response;
+    try {
+      res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
+    } catch (e: any) {
+      if (e?.name === 'AbortError') throw new Error('Час очікування вичерпано: ' + host(url));
+      throw new Error('Немає з’єднання з ' + host(url));
+    }
+    return { status: res.status, text: await res.text() };
+  };
   try {
-    res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
-  } catch (e: any) {
-    if (e?.name === 'AbortError') throw new Error('Час очікування вичерпано: ' + host(url));
-    throw new Error('Немає з’єднання з ' + host(url));
+    const pending = doFetch();
+    pending.catch(() => {}); // may reject after the timeout already won
+    const r = await Promise.race([pending, timedOut]);
+    return handle<T>(url, r.status, r.text);
   } finally {
     clearTimeout(timer);
   }
-  return handle<T>(url, res.status, await res.text());
 }
 
 function handle<T>(url: string, status: number, text: string): T {
   if (status < 200 || status >= 300) {
-    if (status === 401 || status === 403) throw new Error('Доступ заборонено (перевір ключ / пароль): ' + host(url));
-    throw new Error(`Помилка ${status}: ${host(url)}`);
+    if (status === 401 || status === 403)
+      throw new HttpError('Доступ заборонено (перевір ключ / пароль): ' + host(url), status);
+    throw new HttpError(`Помилка ${status}: ${host(url)}`, status);
   }
   if (!text) return null as T;
   try {

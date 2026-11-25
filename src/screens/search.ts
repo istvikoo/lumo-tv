@@ -12,6 +12,7 @@ let lastQuery = '';
 
 export function searchScreen(): Screen {
   const results = h('div');
+  let runId = 0; // bumps on every search; older responses are ignored
   const content = h('div', { class: 'page' });
   const s: Screen = { el: withMenu('search', content) };
   if (!settings().tmdbKey.trim()) {
@@ -36,14 +37,17 @@ export function searchScreen(): Screen {
   if (lastQuery) run();
 
   async function run() {
+    const my = ++runId;
     results.innerHTML = '';
     if (!lastQuery) return;
     results.appendChild(loader('Шукаю…'));
     try {
       const list = await search(lastQuery);
+      if (my !== runId) return; // a newer search is running
       results.innerHTML = '';
       results.appendChild(list.length ? gridEl(list) : h('p', { class: 'muted' }, 'Нічого не знайдено.'));
     } catch (e) {
+      if (my !== runId) return;
       results.innerHTML = '';
       results.appendChild(errorBox(e, run));
     }

@@ -41,23 +41,37 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
   };
   add(initial);
 
+  const scroller = h('div', { class: 'row-scroll' }, track);
+
+  const loadMore = async () => {
+    if (!row || loading || done) return;
+    loading = true;
+    try {
+      const more = await row.load(++page);
+      if (!add(more) || page >= 10) done = true;
+    } catch {
+      done = true;
+    }
+    loading = false;
+  };
+
   if (row) {
-    track.addEventListener('focusin', async (e) => {
-      if (loading || done) return;
+    // remote / keyboard: focus reached one of the last 5 cards
+    track.addEventListener('focusin', (e) => {
       const idx = Array.prototype.indexOf.call(track.children, e.target);
-      if (idx < track.children.length - 5) return;
-      loading = true;
-      try {
-        const more = await row.load(++page);
-        if (!add(more) || page >= 10) done = true;
-      } catch {
-        done = true;
-      }
-      loading = false;
+      if (idx >= track.children.length - 5) loadMore();
     });
+    // touch / trackpad: scrolled close to the end of the row
+    scroller.addEventListener(
+      'scroll',
+      () => {
+        if (scroller.scrollLeft + scroller.clientWidth > scroller.scrollWidth - scroller.clientWidth) loadMore();
+      },
+      { passive: true },
+    );
   }
 
-  return h('section', { class: 'row' }, h('h2', null, title), h('div', { class: 'row-scroll' }, track));
+  return h('section', { class: 'row' }, h('h2', null, title), scroller);
 }
 
 export function gridEl(list: Card[]): HTMLElement {

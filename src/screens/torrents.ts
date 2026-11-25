@@ -20,6 +20,7 @@ export function openTorrents(card: Card) {
   let tracker = ''; // '' = all trackers
   let results: TorrentResult[] = [];
   let busy = false;
+  let runId = 0; // bumps on every search; older responses are ignored
 
   const listEl = h('div', { class: 'tlist' });
   const countEl = h('span', { class: 'muted' });
@@ -86,6 +87,7 @@ export function openTorrents(card: Card) {
   run(query);
 
   async function run(q: string) {
+    const my = ++runId; // a newer query makes this one stale
     query = q;
     (queryField as any).refresh();
     listEl.innerHTML = '';
@@ -95,10 +97,12 @@ export function openTorrents(card: Card) {
     tracker = '';
     try {
       const out = await searchTorrents(q);
+      if (my !== runId) return;
       results = out.results;
       if (out.errors.length) toast('Не відповіло: ' + out.errors.join('; '), 6000);
       saveQuery(card, q);
     } catch (e) {
+      if (my !== runId) return;
       listEl.innerHTML = '';
       listEl.appendChild(errorBox(e, () => run(query)));
       contentReady(s);
@@ -174,17 +178,21 @@ export function openTorrents(card: Card) {
   async function select(r: TorrentResult) {
     if (busy) return;
     busy = true;
+    s.busy = true;
     const overlay = h('div', { class: 'overlay' }, loader('Додаю в TorrServer…'));
     el.appendChild(overlay);
     try {
       const t = await ts.add(r.link, card.title, img(card.poster, 'w342'));
-      openFiles(card, r.title, t.hash);
+      if (current() === s) openFiles(card, r.title, t.hash, r.link); // user may have pressed Back
     } catch (e: any) {
-      toast(e?.message || String(e), 5000);
-      focusFirst(listEl);
+      if (current() === s) {
+        toast(e?.message || String(e), 5000);
+        focusFirst(listEl);
+      }
     } finally {
       overlay.remove();
       busy = false;
+      s.busy = false;
     }
   }
 }

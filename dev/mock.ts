@@ -74,6 +74,7 @@ function torrserver(body: any) {
     return { hash, title: body.title, stat: 1 };
   }
   if (body.action === 'get') {
+    if (!added.has(body.hash)) return null; // like real TorrServer: unknown hash → 404
     const ready = Date.now() - (added.get(body.hash) || 0) > 2000;
     if (!ready) return { hash: body.hash, stat: 1 };
     const series = /0$/.test(body.hash);
@@ -110,10 +111,20 @@ export function mockPlugin(): Plugin {
         if (url.pathname.startsWith('/tmdb/')) return delay(() => send(tmdb(url.pathname.slice(5), url.searchParams)));
         if (url.pathname.startsWith('/jackett/')) return delay(() => send(jackett(url.searchParams)));
         if (url.pathname === '/ts/echo') return send('MatriX.mock');
+        if (url.pathname === '/slow') return; // never answers: for timeout tests
         if (url.pathname === '/ts/torrents') {
           let raw = '';
           req.on('data', (c) => (raw += c));
-          req.on('end', () => send(torrserver(JSON.parse(raw || '{}'))));
+          req.on('end', async () => {
+            const body = JSON.parse(raw || '{}');
+            if (body.action === 'add') await new Promise((r) => setTimeout(r, 1500)); // like a real add
+            const out = torrserver(body);
+            if (out === null) {
+              res.statusCode = 404;
+              return res.end();
+            }
+            send(out);
+          });
           return;
         }
         res.statusCode = 404;

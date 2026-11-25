@@ -3,6 +3,10 @@ import { focusFirst, focusEl } from './nav';
 export interface Screen {
   el: HTMLElement;
   lastFocus?: HTMLElement | null;
+  /** user already moved focus here: async content must not steal it back */
+  touched?: boolean;
+  /** a blocking action is running (e.g. adding to TorrServer): only Back works */
+  busy?: boolean;
   onShow?(): void;
   destroy?(): void;
 }
@@ -59,9 +63,10 @@ export function back(): boolean {
 export function contentReady(s: Screen) {
   if (current() !== s) return;
   const a = document.activeElement;
-  if (!a || a === document.body || !s.el.contains(a) || a.classList.contains('menu-item')) {
-    focusFirst(s.el);
-  }
+  const nothing = !a || a === document.body || !s.el.contains(a);
+  // initial focus parks on the menu while content loads; move it into the
+  // content unless the user went to the menu on purpose
+  if (nothing || (a!.classList.contains('menu-item') && !s.touched)) focusFirst(s.el);
 }
 
 function notify() {

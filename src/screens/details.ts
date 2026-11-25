@@ -25,7 +25,9 @@ async function load(s: Screen, c: Card) {
     return;
   }
   // refresh card with full data (poster may be missing in some lists)
-  const card: Card = { ...c, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
+  const { note, ...base } = c; // the history row's episode note is display-only
+  void note;
+  const card: Card = { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
   addHistory(card);
 
   const genres = (d.genres || []).map((g: any) => g.name).join(', ');
@@ -90,7 +92,7 @@ async function load(s: Screen, c: Card) {
             prog
               ? h(
                   'button',
-                  { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openFiles(card, prog.torrent, prog.hash) },
+                  { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link) },
                   '▶ Продовжити' + (prog.label ? ' · ' + prog.label : ''),
                 )
               : null,

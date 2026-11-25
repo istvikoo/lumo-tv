@@ -1,9 +1,10 @@
 import { h, loader, errorBox, formatSize } from '../ui/dom';
 import * as ts from '../api/torrserver';
-import { isWatched, markWatched, setProgress, type Card } from '../store';
+import { isWatched, markWatched, setProgress, getProgress, type Card } from '../store';
 import { push, contentReady, type Screen } from '../router';
 import { playExternal } from '../player';
 import { focusEl } from '../nav';
+import { img } from '../api/tmdb';
 
 function episodeOf(path: string): { s: number; e: number } | null {
   const name = path.split('/').pop() || path;
@@ -13,7 +14,7 @@ function episodeOf(path: string): { s: number; e: number } | null {
 
 const collator = typeof Intl !== 'undefined' ? new Intl.Collator('uk', { numeric: true, sensitivity: 'base' }) : null;
 
-export function openFiles(card: Card, torrentTitle: string, hash: string) {
+export function openFiles(card: Card, torrentTitle: string, hash: string, link = '') {
   const listEl = h('div', { class: 'tlist' });
   listEl.appendChild(loader('Отримую список файлів…'));
   const el = h(
@@ -32,7 +33,17 @@ export function openFiles(card: Card, torrentTitle: string, hash: string) {
   async function load() {
     let files: ts.TsFile[];
     try {
-      files = await ts.waitFiles(hash, () => cancelled);
+      const readd = link
+        ? async () => (await ts.add(link, card.title, img(card.poster, 'w342'))).hash
+        : undefined;
+      const r = await ts.waitFiles(hash, () => cancelled, readd);
+      files = r.files;
+      if (r.hash !== hash) {
+        // torrent was re-added after a TorrServer restart: remember the new hash
+        const p = getProgress(card);
+        if (p && p.hash === hash) setProgress({ ...p, hash: r.hash });
+        hash = r.hash;
+      }
     } catch (e) {
       listEl.innerHTML = '';
       listEl.appendChild(errorBox(e, load));
@@ -85,6 +96,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string) {
           setProgress({
             card,
             hash,
+            link,
             torrent: torrentTitle,
             label: ep ? `S${pad(ep.s)}E${pad(ep.e)}` : '',
             watched: videoIds.filter((id) => isWatched(hash, id)).length,

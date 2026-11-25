@@ -1,5 +1,5 @@
 // TorrServer (MatriX) API: https://github.com/YouROK/TorrServer
-import { request, normalizeUrl } from './http';
+import { request, normalizeUrl, HttpError } from './http';
 import { settings } from '../store';
 
 export interface TsFile {
@@ -48,16 +48,35 @@ export function get(hash: string): Promise<TsTorrent> {
   return torrents({ action: 'get', hash });
 }
 
-/** Wait until TorrServer has fetched torrent metadata (file list). */
-export async function waitFiles(hash: string, isCancelled: () => boolean, timeoutMs = 90000): Promise<TsFile[]> {
+/**
+ * Wait until TorrServer has fetched torrent metadata (file list).
+ * Torrents are added without saving, so after a TorrServer restart the hash is
+ * unknown (404): then `readd` puts the torrent back and returns its hash.
+ */
+export async function waitFiles(
+  hash: string,
+  isCancelled: () => boolean,
+  readd?: () => Promise<string>,
+  timeoutMs = 90000,
+): Promise<{ files: TsFile[]; hash: string }> {
   const start = Date.now();
+  let readded = false;
   while (!isCancelled()) {
-    const t = await get(hash);
-    if (t?.file_stats?.length) return t.file_stats;
+    let t: TsTorrent | null;
+    try {
+      t = await get(hash);
+    } catch (e) {
+      if (!(e instanceof HttpError && e.status === 404)) throw e;
+      if (!readd || readded) throw new Error('Цієї роздачі вже немає в TorrServer. Вибери її знову через «Інша роздача».');
+      readded = true;
+      hash = await readd();
+      continue;
+    }
+    if (t?.file_stats?.length) return { files: t.file_stats, hash };
     if (Date.now() - start > timeoutMs) throw new Error('Не вдалося отримати список файлів (мало сідів?)');
     await new Promise((r) => setTimeout(r, 1500));
   }
-  return [];
+  return { files: [], hash };
 }
 
 /** Direct stream URL for an external player. Credentials go into the URL. */
