@@ -1,0 +1,93 @@
+# Lumo — notes for Claude
+
+Lampa-like media center: TMDB catalog → torrent search (Prowlarr + jac.red) →
+TorrServer → **external** player. One web codebase, three targets:
+Android TV, Android phone (same APK), macOS (Electron).
+User speaks Ukrainian; UI strings and replies are in Ukrainian.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `src/main.ts` | boot: remote config sync (≤3 s), key handling (D-pad / Esc / ⌘F / ⌘[), back button, focus marking |
+| `src/nav.ts` | spatial navigation: `.f` = focusable; nearest band then cross axis. Up/down never cross menu↔content |
+| `src/router.ts` | screen stack. `Screen.touched` (user moved focus) / `Screen.busy` (blocking overlay, only Back) |
+| `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()` |
+| `src/store.ts` | localStorage: settings layers, favorites, history, watched files, progress, last queries |
+| `src/defaults.ts` | **built-in defaults incl. credentials** (TMDB key, Prowlarr, TorrServer, gist URL) |
+| `src/remote.ts` | remote config from the gist |
+| `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
+| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows`, `animeRows()`), 10-min cache |
+| `src/api/parser.ts` | parallel search across sources, tracker name normalization, dedupe by infohash |
+| `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
+| `src/screens/*` | sections (home/movies/tv/anime/library), details, torrents, files, search, settings |
+| `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
+| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook |
+| `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
+| `dev/mock.ts` | Vite dev mocks under `/mock/{tmdb,jackett,ts}` (TS returns 404 for unknown hash, add delayed 1.5 s, `/mock/slow` never answers) |
+
+## Settings priority
+
+user edits on device > remote config (gist) > `src/defaults.ts`.
+`store.clean()` keeps **string values only** (gist must use `"src2On": "1"`, not `1`).
+`force: true` in the gist also wipes user edits of the keys it sets.
+
+Remote config (secret gist, owner `<github-user>`):
+https://gist.github.com/<github-user>/<GIST_ID> — raw URL is `configUrl` in defaults.
+Edit with `gh gist edit <GIST_ID> -f lumo-config.json <file>`.
+**Changing a default that the gist also sets (e.g. `tsUrl`) requires updating the gist too**, otherwise devices keep the gist value.
+
+Current backends: TorrServer `https://ts.example.com` (Basic auth; `/stream` also needs auth → creds in URL),
+Prowlarr `https://prowlarr.example.com` (user enables/disables indexers there), jac.red as Jackett-compatible source 2.
+
+## Build / run
+
+```bash
+npm run dev          # vite on 5173 (preview tool may start it from an OLD folder — run `npx vite --port 5174` manually)
+npm run apk          # → android/app/build/outputs/apk/debug/app-debug.apk ; copy to ./LumoTV-debug.apk
+npm run mac          # → release/Lumo-<ver>-arm64.dmg ; copy to ./Lumo-mac.dmg
+npx tsc --noEmit     # type-check
+```
+
+Bump version in **both** `package.json` and `android/app/build.gradle` (`versionCode` +1, `versionName`).
+Java 17 (JBR) + Android SDK 34 present; Capacitor 6 (needs Java 17, not 21). Electron 45.
+
+Install Mac app: `pkill -x Lumo; rm -rf /Applications/Lumo.app && ditto release/mac-arm64/Lumo.app /Applications/Lumo.app && open /Applications/Lumo.app`
+(Electron testing: launch with `--remote-debugging-port=9333` and drive via CDP.)
+
+## Devices (adb)
+
+Use the SDK adb `~/Library/Android/sdk/platform-tools/adb` — Homebrew adb fails wireless pairing ("protocol fault").
+`adb connect` can hang: run it in background (`(adb connect X &); sleep 3`).
+
+| Device | Address | Notes |
+|---|---|---|
+| Xiaomi Mi TV (`MiTV_AFKR0`, Android TV) | `192.168.178.200:5555` | classic ADB over network. `100.118.100.30` is its Tailscale IP — ADB not reachable there |
+| Motorola Edge 40 Pro (phone) | `192.168.178.58:<port>` | Wireless debugging: port changes each time it is toggled (was 41891); already paired with this Mac. Find port: scan 30000–50000 |
+| Android TV (older) | `100.67.181.17` (Tailscale) | ADB was closed |
+
+Launch: TV `monkey -p app.lumo.tv -c android.intent.category.LEANBACK_LAUNCHER 1`, phone `...LAUNCHER 1`.
+Screenshot: `adb exec-out screencap -p > x.png`. `192.168.178.1` is the router.
+This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but works through the app.
+
+## Gotchas learned
+
+- TorrServer torrents are added with `save_to_db:false` → after a TS restart hash → 404; `Progress.link` is used to re-add.
+- `Card.note` (episode label) is display-only — `store.plain()` strips it before saving.
+- `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
+- `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
+- Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
+- Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
+
+## Open items / ideas
+
+- Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
+- Minor: NaN `PublishDate` breaks date sort; base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
+- History row does not refresh right after opening a title (by design, see above).
+- Ideas offered to user, not done: genres screen + filter (year/country/rating), "new digital releases", Ukrainian content row, collections, home row config via gist.
+
+## Workflow with the user
+
+- After each change: build APK + Mac, install on TV + phone + Mac, commit (Co-Authored-By trailer). Verify in browser with mocks (`localStorage` `user-settings` pointing to `/mock/*`).
+- Never commit `*.apk`, `*.dmg`, `release/`, `.claude/` (see `.gitignore`). Repo is local only (no remote).
+- Credentials live in `src/defaults.ts` and the gist; repo must stay private if ever pushed.
