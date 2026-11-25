@@ -58,13 +58,14 @@ export interface Row {
 const list = (path: string, type?: 'movie' | 'tv', extra: Record<string, string | number> = {}) =>
   async (page = 1) => cards((await tmdb(path, { page, ...extra })).results, type);
 
+// Home order: (Історія) → these → (Схожі на: …)
 export const homeRows: Row[] = [
   { title: 'У тренді', load: list('/trending/all/week') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
-  { title: 'Популярні фільми', load: list('/movie/popular', 'movie') },
   { title: 'Популярні серіали', load: list('/tv/popular', 'tv') },
-  { title: 'Найкращі фільми', load: list('/movie/top_rated', 'movie') },
+  { title: 'Популярні фільми', load: list('/movie/popular', 'movie') },
   { title: 'Найкращі серіали', load: list('/tv/top_rated', 'tv') },
+  { title: 'Найкращі фільми', load: list('/movie/top_rated', 'movie') },
 ];
 
 const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
