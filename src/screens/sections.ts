@@ -1,13 +1,13 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, recommendations, type Row } from '../api/tmdb';
+import { homeRows, movieRows, tvRows, animeRows, recommendations, type Row } from '../api/tmdb';
 import { settings, favorites, history, continueList, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
 import { searchScreen } from './search';
 import { settingsScreen } from './settings';
 
-export type Section = 'home' | 'movies' | 'tv' | 'search' | 'favorites' | 'history' | 'settings';
+export type Section = 'home' | 'movies' | 'tv' | 'anime' | 'search' | 'favorites' | 'history' | 'settings';
 
 export function openSection(id: Section) {
   reset(make(id));
@@ -16,11 +16,14 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, [...personalRows(), ...homeRows]);
+      // «У тренді» always first, then personal rows, then the rest
+      return rowsScreen(id, [homeRows[0], ...personalRows(), ...homeRows.slice(1)]);
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
       return rowsScreen(id, tvRows);
+    case 'anime':
+      return rowsScreen(id, animeRows());
     case 'search':
       return searchScreen();
     case 'favorites':

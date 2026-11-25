@@ -67,6 +67,48 @@ export const homeRows: Row[] = [
   { title: 'Найкращі серіали', load: list('/tv/top_rated', 'tv') },
 ];
 
+const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+const ANIME_TV = { with_genres: 16, with_original_language: 'ja' };
+const ANIME_MOVIE = { with_genres: 16, with_original_language: 'ja' };
+// built per call so "now airing" dates stay current
+export function animeRows(): Row[] {
+  return [
+    {
+      title: 'Зараз виходять',
+      load: list('/discover/tv', 'tv', {
+        ...ANIME_TV,
+        'air_date.gte': day(-14),
+        'air_date.lte': day(7),
+        'first_air_date.gte': day(-365), // fresh ongoings, not 20-year-long kids shows
+        sort_by: 'popularity.desc',
+      }),
+    },
+    { title: 'Популярні аніме-серіали', load: list('/discover/tv', 'tv', { ...ANIME_TV, sort_by: 'popularity.desc' }) },
+    { title: 'Популярні аніме-фільми', load: list('/discover/movie', 'movie', { ...ANIME_MOVIE, sort_by: 'popularity.desc' }) },
+    {
+      title: 'Нові аніме-фільми',
+      load: list('/discover/movie', 'movie', {
+        ...ANIME_MOVIE,
+        'primary_release_date.lte': day(0),
+        'vote_count.gte': 10,
+        sort_by: 'primary_release_date.desc',
+      }),
+    },
+    {
+      title: 'Найкращі аніме-серіали',
+      load: list('/discover/tv', 'tv', { ...ANIME_TV, 'vote_count.gte': 300, sort_by: 'vote_average.desc' }),
+    },
+    {
+      title: 'Найкращі аніме-фільми',
+      load: list('/discover/movie', 'movie', { ...ANIME_MOVIE, 'vote_count.gte': 300, sort_by: 'vote_average.desc' }),
+    },
+    { title: 'Екшн і пригоди', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,10759', sort_by: 'popularity.desc' }) },
+    { title: 'Фентезі й фантастика', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,10765', sort_by: 'popularity.desc' }) },
+    { title: 'Комедії', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,35', sort_by: 'popularity.desc' }) },
+    { title: 'Детективи й містика', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,9648', sort_by: 'popularity.desc' }) },
+  ];
+}
+
 export const movieRows: Row[] = [
   { title: 'Популярні', load: list('/movie/popular', 'movie') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
