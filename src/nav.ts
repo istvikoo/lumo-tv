@@ -48,8 +48,12 @@ export function move(root: HTMLElement, dir: Dir): boolean {
 
   type Cand = { el: HTMLElement; main: number; cross: number; overlap: boolean };
   const cands: Cand[] = [];
+  const inMenu = cur.classList.contains('menu-item');
   for (const el of list) {
     if (el === cur) continue;
+    // up/down never cross between the side menu and the content: at the last
+    // row "down" must stop, not jump into the menu (the menu is entered with "left")
+    if (!horizontal && el.classList.contains('menu-item') !== inMenu) continue;
     const b = el.getBoundingClientRect();
     let main: number;
     switch (dir) {
