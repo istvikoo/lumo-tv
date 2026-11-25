@@ -34,6 +34,8 @@ export interface Card {
   year: string;
   poster: string | null;
   vote: number;
+  /** shown under the title instead of the year (e.g. "S01E05 · 5/8"), not persisted */
+  note?: string;
 }
 
 function read<T>(key: string, def: T): T {
@@ -178,4 +180,40 @@ export function saveQuery(c: Card, q: string) {
   const all = read<Record<string, string>>('queries', {});
   all[key(c)] = q;
   write('queries', all);
+}
+
+/* ---------- "continue watching" ---------- */
+
+export interface Progress {
+  card: Card;
+  hash: string; // TorrServer infohash of the torrent being watched
+  torrent: string; // torrent title
+  label: string; // last played, e.g. "S01E05"
+  watched: number; // video files watched in this torrent
+  total: number; // video files in this torrent
+  at: number;
+}
+
+export function progressList(): Progress[] {
+  return read<Progress[]>('progress', []);
+}
+
+export function getProgress(c: Pick<Card, 'id' | 'type'>): Progress | undefined {
+  return progressList().find((p) => key(p.card) === key(c));
+}
+
+export function setProgress(p: Progress) {
+  const list = progressList().filter((x) => key(x.card) !== key(p.card));
+  list.unshift(p);
+  write('progress', list.slice(0, 50));
+}
+
+export function removeProgress(c: Pick<Card, 'id' | 'type'>) {
+  write('progress', progressList().filter((x) => key(x.card) !== key(c)));
+}
+
+/** Unfinished series, or anything played in the last 2 days. */
+export function continueList(): Progress[] {
+  const recent = Date.now() - 2 * 24 * 3600 * 1000;
+  return progressList().filter((p) => p.watched < p.total || p.at > recent);
 }

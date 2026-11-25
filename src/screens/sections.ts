@@ -1,8 +1,8 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, type Row } from '../api/tmdb';
-import { settings, favorites, history } from '../store';
+import { homeRows, movieRows, tvRows, recommendations, type Row } from '../api/tmdb';
+import { settings, favorites, history, continueList, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
 import { searchScreen } from './search';
 import { settingsScreen } from './settings';
@@ -16,7 +16,7 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, homeRows);
+      return rowsScreen(id, [...personalRows(), ...homeRows]);
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -32,6 +32,42 @@ function make(id: Section): Screen {
   }
 }
 
+/** Rows built from what this device has watched / opened. */
+function personalRows(): Row[] {
+  const rows: Row[] = [];
+  const cont = continueList();
+  if (cont.length) {
+    rows.push({
+      title: 'Продовжити перегляд',
+      load: async (page = 1) =>
+        page > 1
+          ? []
+          : cont.map((p) => ({
+              ...p.card,
+              note: [p.label, p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ') || 'переглянуто',
+            })),
+    });
+  }
+  // "Because you watched": most recent watched titles first, then opened ones
+  const seen = new Set<string>();
+  const seeds: Card[] = [];
+  for (const c of [...progressList().map((p) => p.card), ...history()]) {
+    const k = c.type + c.id;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    seeds.push(c);
+  }
+  const watched = new Set(progressList().map((p) => p.card.type + p.card.id));
+  for (const seed of seeds.slice(0, 2)) {
+    rows.push({
+      title: `Бо ти дивився «${seed.title}»`,
+      load: async (page = 1) =>
+        (await recommendations(seed.type, seed.id, page)).filter((c) => !watched.has(c.type + c.id)),
+    });
+  }
+  return rows;
+}
+
 export function noKeyBox() {
   return h(
     'div',
@@ -45,6 +81,14 @@ export function noKeyBox() {
 function rowsScreen(active: Section, rows: Row[]): Screen {
   const content = h('div', { class: 'rows' });
   const s: Screen = { el: withMenu(active, content) };
+  if (active === 'home') {
+    // rebuild personal rows when coming back after watching something
+    const sig = () => JSON.stringify(progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10));
+    const built = sig();
+    s.onShow = () => {
+      if (sig() !== built) setTimeout(() => openSection('home'), 0);
+    };
+  }
   if (!settings().tmdbKey.trim()) {
     content.appendChild(noKeyBox());
     return s;

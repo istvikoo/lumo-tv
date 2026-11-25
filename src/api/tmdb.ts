@@ -89,6 +89,12 @@ export const tvRows: Row[] = [
   { title: 'Анімація', load: list('/discover/tv', 'tv', { with_genres: 16, sort_by: 'popularity.desc' }) },
 ];
 
+/** "Because you watched X" */
+export async function recommendations(type: 'movie' | 'tv', id: number, page = 1): Promise<Card[]> {
+  const r = await tmdb(`/${type}/${id}/recommendations`, { page });
+  return cards(r.results, type);
+}
+
 export function details(type: 'movie' | 'tv', id: number) {
   return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' });
 }

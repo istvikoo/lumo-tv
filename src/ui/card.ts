@@ -17,7 +17,7 @@ export function cardEl(c: Card): HTMLElement {
       c.type === 'tv' ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
     ),
     h('div', { class: 'card-title' }, c.title),
-    h('div', { class: 'card-year' }, c.year),
+    c.note ? h('div', { class: 'card-note' }, c.note) : h('div', { class: 'card-year' }, c.year),
   );
 }
 

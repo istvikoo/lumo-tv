@@ -362,3 +362,4 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .ttitle { font-size: 1.4rem; }
   .m-touch .tmeta > span { margin-right: 1rem; }
 }
+.card-note { font-size: 1.05rem; color: var(--accent); margin-top: 0.2rem; font-weight: 600; }

@@ -1,6 +1,6 @@
 import { h, loader, errorBox, formatSize } from '../ui/dom';
 import * as ts from '../api/torrserver';
-import { isWatched, markWatched, type Card } from '../store';
+import { isWatched, markWatched, setProgress, type Card } from '../store';
 import { push, contentReady, type Screen } from '../router';
 import { playExternal } from '../player';
 import { focusEl } from '../nav';
@@ -24,6 +24,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string) {
     listEl,
   );
   let cancelled = false;
+  let videoIds: number[] = [];
   const s: Screen = { el, destroy: () => (cancelled = true) };
   push(s);
   load();
@@ -47,6 +48,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string) {
       return collator ? collator.compare(a.path, b.path) : a.path < b.path ? -1 : 1;
     });
 
+    videoIds = (videos.length ? videos : files).map((f) => f.id);
     listEl.innerHTML = '';
     if (!videos.length) listEl.appendChild(h('p', { class: 'muted' }, 'Відеофайлів не знайдено, показую всі файли.'));
 
@@ -80,6 +82,15 @@ export function openFiles(card: Card, torrentTitle: string, hash: string) {
           }
           markWatched(hash, f.id);
           row.classList.add('watched');
+          setProgress({
+            card,
+            hash,
+            torrent: torrentTitle,
+            label: ep ? `S${pad(ep.s)}E${pad(ep.e)}` : '',
+            watched: videoIds.filter((id) => isWatched(hash, id)).length,
+            total: videoIds.length,
+            at: Date.now(),
+          });
         },
       },
       h('div', { class: 'ttitle' }, ep ? h('span', { class: 'tag hot' }, `S${pad(ep.s)}E${pad(ep.e)}`) : null, ' ', name),

@@ -1,9 +1,10 @@
 import { h, loader, errorBox, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
 import { details, img, cards } from '../api/tmdb';
-import { addHistory, isFavorite, toggleFavorite, type Card } from '../store';
+import { addHistory, isFavorite, toggleFavorite, getProgress, type Card } from '../store';
 import { push, contentReady, type Screen } from '../router';
 import { openTorrents } from './torrents';
+import { openFiles } from './files';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -44,6 +45,12 @@ async function load(s: Screen, c: Card) {
   };
 
   const recs = cards(d.recommendations?.results, c.type);
+  const prog = getProgress(card);
+  // back from watching → redraw so "Продовжити" shows the latest episode
+  const progSig = JSON.stringify(prog || null);
+  s.onShow = () => {
+    if (JSON.stringify(getProgress(card) || null) !== progSig) load(s, c);
+  };
 
   s.el.innerHTML = '';
   s.el.appendChild(
@@ -80,10 +87,22 @@ async function load(s: Screen, c: Card) {
           h(
             'div',
             { class: 'buttons' },
+            prog
+              ? h(
+                  'button',
+                  { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openFiles(card, prog.torrent, prog.hash) },
+                  '▶ Продовжити' + (prog.label ? ' · ' + prog.label : ''),
+                )
+              : null,
             h(
               'button',
-              { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openTorrents(card) },
-              '▶ Торренти',
+              {
+                f: true,
+                class: 'btn' + (prog ? '' : ' primary'),
+                'data-autofocus': prog ? null : '',
+                onclick: () => openTorrents(card),
+              },
+              prog ? 'Інша роздача' : '▶ Торренти',
             ),
             favBtn,
           ),
