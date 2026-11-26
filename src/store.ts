@@ -171,13 +171,25 @@ export function addHistory(c: Card) {
 
 /* ---------- watched files (by torrent hash + file index) ---------- */
 
-export function isWatched(hash: string, index: number) {
-  return !!read<Record<string, number>>('watched', {})[hash + ':' + index];
+/**
+ * Key of "what" was watched, independent of the torrent: a series episode
+ * ("tv:1399:S02E06") or a film ("movie:27205"). Same episode from another
+ * release then counts as watched too.
+ */
+export function watchKey(c: Pick<Card, 'id' | 'type'>, episode: string | null): string | null {
+  if (episode) return `${c.type}:${c.id}:${episode}`;
+  return c.type === 'movie' ? `movie:${c.id}` : null;
 }
 
-export function markWatched(hash: string, index: number) {
+export function isWatched(hash: string, index: number, wkey?: string | null) {
+  const w = read<Record<string, number>>('watched', {});
+  return !!w[hash + ':' + index] || (!!wkey && !!w['ep:' + wkey]);
+}
+
+export function markWatched(hash: string, index: number, wkey?: string | null) {
   const w = read<Record<string, number>>('watched', {});
   w[hash + ':' + index] = Date.now();
+  if (wkey) w['ep:' + wkey] = Date.now();
   write('watched', w);
 }
 

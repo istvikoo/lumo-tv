@@ -1,16 +1,11 @@
 import { h, loader, errorBox, formatSize } from '../ui/dom';
 import * as ts from '../api/torrserver';
-import { isWatched, markWatched, setProgress, getProgress, type Card } from '../store';
+import { isWatched, markWatched, setProgress, getProgress, watchKey, type Card } from '../store';
+import { episodeOf, episodeLabel, type Episode } from '../episodes';
 import { push, contentReady, current, type Screen } from '../router';
 import { playExternal } from '../player';
 import { focusEl } from '../nav';
 import { img } from '../api/tmdb';
-
-function episodeOf(path: string): { s: number; e: number } | null {
-  const name = path.split('/').pop() || path;
-  const m = name.match(/s(\d{1,2})[ ._-]?e(\d{1,3})/i) || name.match(/\b(\d{1,2})x(\d{2,3})\b/);
-  return m ? { s: +m[1], e: +m[2] } : null;
-}
 
 /**
  * Release "sample" clips (nCore and many others add them): "sample" as a word in
@@ -36,6 +31,13 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
   let cancelled = false;
   let autoPlayed = false; // single file → start it once, on first successful load
   let videoIds: number[] = [];
+  let epOf = new Map<number, Episode | null>(); // file id → parsed episode
+  const wkey = (id: number) => {
+    const ep = epOf.get(id);
+    if (!ep && videoIds.length > 1) return null; // film split in parts / extras: per file only
+    return watchKey(card, ep ? episodeLabel(ep) : null);
+  };
+  const watched = (id: number) => isWatched(hash, id, wkey(id));
   const s: Screen = { el, destroy: () => (cancelled = true) };
   push(s);
   load();
@@ -66,14 +68,18 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     const real = allVideos.filter((f) => !isSample(f, biggest));
     const videos = real.length ? real : allVideos; // never hide everything
     const hiddenSamples = allVideos.length - videos.length;
-    const list = (videos.length ? videos : files).slice().sort((a, b) => {
-      const ea = episodeOf(a.path);
-      const eb = episodeOf(b.path);
+    const shown = videos.length ? videos : files;
+    // bare numbers ("- 05", "05.mkv") count as episodes only for a series-like torrent
+    const ctx = { series: card.type === 'tv' || videos.length > 1, torrentTitle };
+    epOf = new Map(shown.map((f) => [f.id, episodeOf(f.path, ctx)]));
+    const list = shown.slice().sort((a, b) => {
+      const ea = epOf.get(a.id);
+      const eb = epOf.get(b.id);
       if (ea && eb && (ea.s !== eb.s || ea.e !== eb.e)) return ea.s - eb.s || ea.e - eb.e;
       return collator ? collator.compare(a.path, b.path) : a.path < b.path ? -1 : 1;
     });
 
-    videoIds = (videos.length ? videos : files).map((f) => f.id);
+    videoIds = shown.map((f) => f.id);
     listEl.innerHTML = '';
     if (!videos.length) listEl.appendChild(h('p', { class: 'muted' }, 'Відеофайлів не знайдено, показую всі файли.'));
     if (hiddenSamples) listEl.appendChild(h('p', { class: 'muted' }, `Приховано зразків (sample): ${hiddenSamples}`));
@@ -82,7 +88,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     let target: HTMLElement | null = null;
     for (const f of list) {
       const row = fileRow(f);
-      if (!target && !isWatched(hash, f.id)) target = row;
+      if (!target && !watched(f.id)) target = row;
       listEl.appendChild(row);
     }
     contentReady(s);
@@ -102,29 +108,29 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
   function fileRow(f: ts.TsFile) {
     const name = f.path.split('/').pop() || f.path;
     const folder = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
-    const ep = episodeOf(f.path);
-    const watched = isWatched(hash, f.id);
+    const ep = epOf.get(f.id) || null;
+    const label = ep ? episodeLabel(ep) : '';
     const row = h(
       'div',
       {
         f: true,
-        class: 'titem file' + (watched ? ' watched' : ''),
+        class: 'titem file' + (watched(f.id) ? ' watched' : ''),
         onclick: async () => {
-          const title = ep ? `${card.title} — S${pad(ep.s)}E${pad(ep.e)}` : card.title;
+          const title = label ? `${card.title} — ${label}` : card.title;
           try {
             await playExternal(ts.streamUrl(hash, f), title);
           } catch {
             return;
           }
-          markWatched(hash, f.id);
+          markWatched(hash, f.id, wkey(f.id));
           row.classList.add('watched');
           setProgress({
             card,
             hash,
             link,
             torrent: torrentTitle,
-            label: ep ? `S${pad(ep.s)}E${pad(ep.e)}` : '',
-            watched: videoIds.filter((id) => isWatched(hash, id)).length,
+            label,
+            watched: videoIds.filter((id) => watched(id)).length,
             total: videoIds.length,
             at: Date.now(),
           });

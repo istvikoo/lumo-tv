@@ -1,14 +1,15 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.9.2",
+  "version": "0.9.3",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "mac:dev": "npm run build && electron .",
-    "mac": "npm run build && electron-builder --mac --arm64"
+    "mac": "npm run build && electron-builder --mac --arm64",
+    "test:episodes": "esbuild dev/episodes.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/episodes.test.cjs && node node_modules/.cache/episodes.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

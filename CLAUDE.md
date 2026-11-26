@@ -13,7 +13,8 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/nav.ts` | spatial navigation: `.f` = focusable; nearest band then cross axis. Up/down never cross menu↔content |
 | `src/router.ts` | screen stack. `Screen.touched` (user moved focus) / `Screen.busy` (blocking overlay, only Back) |
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
-| `src/store.ts` | localStorage: settings layers, favorites, history, watched files, progress, last queries |
+| `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
+| `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
 | `src/defaults.ts` | **built-in defaults incl. credentials** (TMDB key, Prowlarr, TorrServer, gist URL) |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |

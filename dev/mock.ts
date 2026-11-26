@@ -77,6 +77,14 @@ function torrserver(body: any) {
     if (!added.has(body.hash)) return null; // like real TorrServer: unknown hash → 404
     const ready = Date.now() - (added.get(body.hash) || 0) > 2000;
     if (!ready) return { hash: body.hash, stat: 1 };
+    if (/7$/.test(body.hash)) {
+      // anime-style names without SxxExx
+      return {
+        hash: body.hash,
+        stat: 3,
+        file_stats: [3, 1, 2].map((n) => ({ id: n, path: `[SubsPlease] Show - 0${n} (1080p) [ABCD].mkv`, length: 1.1 * 1024 ** 3 })),
+      };
+    }
     if (/5$/.test(body.hash)) {
       // one torrent per episode (like the anime releases): a single episode file
       return { hash: body.hash, stat: 3, file_stats: [{ id: 1, path: 'Show.S02E06.1080p.mkv', length: 1.2 * 1024 ** 3 }] };

@@ -1,0 +1,42 @@
+// Run: npm run test:episodes
+import { episodeOf, episodeLabel } from '../src/episodes';
+type C = [string, boolean, string, string | null];
+// [path, series?, torrentTitle, expected]
+const cases: C[] = [
+  ['Black.Mirror.S06.1080p.WEB-DL.H264/Black.Mirror.S06E02.1080p.WEB-DL.H264.mkv', true, '', 'S06E02'],
+  ['[Anime Time] Black Clover - S02E06 [1080p][HEVC 10bit x265][AAC][Dual-Audio].mkv', false, '', 'S02E06'],
+  ['Friends.s1.e5.mkv', true, '', 'S01E05'],
+  ['Show 2x07 Title.avi', true, '', 'S02E07'],
+  ['[SubsPlease] Frieren - 05 (1080p) [ABCD1234].mkv', true, '', 'S01E05'],
+  ['[SubsPlease] Frieren - 12v2 (1080p).mkv', true, '[SubsPlease] Frieren S2', 'S02E12'],
+  ['Season 2/03. The Return.mkv', true, '', 'S02E03'],
+  ['Сезон 3/Серія 07.mkv', true, '', 'S03E07'],
+  ['Чорне дзеркало/05 серія.mkv', true, 'Черное зеркало (6 сезон: 1-5 серии из 5)', 'S06E05'],
+  ['Show.S03.1080p/Show.E04.1080p.mkv', true, '', 'S03E04'],
+  ['Show/Episode 10.mp4', true, '', 'S01E10'],
+  ['Show/EP08.mkv', true, '', 'S01E08'],
+  ['01.mkv', true, '', 'S01E01'],
+  // films / things that must NOT become episodes
+  ['21.Jump.Street.2012.1080p.BluRay.mkv', false, '', null],
+  ['1917.2019.2160p.UHD.mkv', false, '', null],
+  ['The.Shawshank.Redemption.1994.ReAD.NfO.480p.BluRay.DD5.1.x264.2XHuN-BaKeR.mkv', false, '', null],
+  ['Dune.Part.Two.2024.2160p.WEB-DL.DDP5.1.Atmos.DV.HDR.H.265-FLUX.mkv', false, '', null],
+  ['Movie.2024.1080p.E-AC3.x264.mkv', false, '', null],
+  ['Oppenheimer.2023.IMAX.2160p.HEVC.HDR10.mkv', true, '', null],
+  ['Show.S01.1080p/Sample/sample.mkv', true, '', null],
+  ['WALL-E.2008.1080p.BluRay.mkv', false, '', null],
+  ['Sleepy.Hollow.1999.1080p.mkv', false, '', null],
+  ['Deep.Impact.1998.mkv', false, '', null],
+  ['[Erai-raws] One Piece - 1100 [1080p].mkv', true, '', 'S01E1100'],
+  ['One.Piece.E1101.1080p.mkv', true, '', 'S01E1101'],
+];
+let bad = 0;
+for (const [p, series, title, exp] of cases) {
+  const r = episodeOf(p, { series, torrentTitle: title });
+  const got = r ? episodeLabel(r) : null;
+  const ok = got === exp;
+  if (!ok) bad++;
+  console.log(ok ? 'ok ' : 'BAD', String(got).padEnd(7), '←', p.slice(-70));
+}
+console.log(bad ? `${bad} FAILED` : "ALL PASSED");
+if (bad) process.exit(1);
