@@ -7,6 +7,7 @@ import { openSection } from './screens/sections';
 import { toast } from './ui/dom';
 import { refreshRemote } from './remote';
 import { isDesktop, isTouch } from './platform';
+import { isLocal, startLocal } from './api/torrserver';
 import { h } from './ui/dom';
 
 const DIRS: Record<string, Dir> = {
@@ -123,6 +124,9 @@ async function syncRemote(notify: boolean) {
     return null; // offline or not configured: keep cached values
   }
 }
+
+// Built-in TorrServer (Mac): start it in the background so the first torrent opens fast
+if (isLocal()) startLocal().catch(() => {});
 
 // Start: wait for the remote config at most 3 s, then show the UI.
 (async () => {

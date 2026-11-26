@@ -13,6 +13,8 @@ export const DEFAULTS: Settings = {
   tsUrl: 'https://ts.example.com',
   tsUser: 'user',
   tsPass: 'password',
+  tsMode: 'remote',
+  tsCacheMB: '256',
   playerPkg: '',
   inputMode: 'auto',
   src2On: '1',

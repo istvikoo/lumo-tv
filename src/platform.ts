@@ -9,7 +9,21 @@ export interface DesktopBridge {
   ): Promise<{ status: number; text: string; error?: string }>;
   openPlayer(url: string, title: string, player: string): Promise<{ ok: boolean; error?: string; used?: string }>;
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;
+  /** built-in TorrServer (child process bound to 127.0.0.1) */
+  tsLocal(action: 'start' | 'stop' | 'restart' | 'status', opts?: { cacheMB?: number }): Promise<LocalTsStatus>;
 }
+
+export interface LocalTsStatus {
+  running: boolean;
+  starting: boolean;
+  url: string;
+  port: number;
+  version: string;
+  error: string;
+}
+
+/** Built-in TorrServer is available on macOS for now (Android TV is next). */
+export const canLocalTs = () => !!window.lumo?.tsLocal;
 
 declare global {
   interface Window {

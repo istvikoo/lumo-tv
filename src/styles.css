@@ -382,3 +382,6 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .ep-e { font-size: 2.4rem; }
 .file.watched .ep-badge { background: var(--bg3); color: var(--muted); }
 .file.focused .ep-badge { box-shadow: 0 0 0 0.25rem var(--focus); }
+
+.ts-status { font-size: 1.3rem; margin: 0.4rem 0 1rem; }
+.ts-status.ok { color: var(--good); }

@@ -4,10 +4,10 @@ import { textField, chips } from '../ui/field';
 import { settings, saveSettings, sourceOf, resetUserSettings, type Settings, type ParserType } from '../store';
 import { tmdb } from '../api/tmdb';
 import { testSource } from '../api/parser';
-import { echo } from '../api/torrserver';
+import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { PLAYERS, MAC_PLAYERS } from '../player';
-import { isDesktop, isTV, applyInputMode } from '../platform';
+import { isDesktop, isTV, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 
@@ -147,10 +147,62 @@ export function settingsScreen(): Screen {
     content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити джерело', () => testSource('extra'))));
 
     content.appendChild(h('h2', null, 'TorrServer'));
-    content.appendChild(field('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
-    content.appendChild(field('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
-    content.appendChild(field('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
-    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo)));
+    if (canLocalTs()) {
+      content.appendChild(
+        choice(
+          'Режим',
+          'tsMode',
+          [
+            { id: 'remote', label: 'Віддалений' },
+            { id: 'local', label: 'Вбудований' },
+          ],
+          // switching: start the built-in one right away, or stop it
+          () => void (settings().tsMode === 'local' ? startLocal() : window.lumo!.tsLocal('stop')),
+        ),
+      );
+    }
+    if (isLocal()) {
+      const status = h('p', { class: 'muted ts-status' }, 'Запускаю вбудований TorrServer…');
+      const show = (st: LocalTsStatus) => {
+        status.textContent = st.running
+          ? `✓ Працює: ${st.version} · 127.0.0.1:${st.port} · лише на цьому Mac`
+          : '✗ ' + (st.error || 'Не запущено');
+        status.classList.toggle('ok', st.running);
+      };
+      startLocal().then(show);
+      content.appendChild(status);
+      content.appendChild(
+        choice(
+          'Кеш',
+          'tsCacheMB',
+          [
+            { id: '128', label: '128 МБ' },
+            { id: '256', label: '256 МБ' },
+            { id: '512', label: '512 МБ' },
+            { id: '1024', label: '1 ГБ' },
+          ],
+          () => void startLocal().then(show), // applied to the running server
+        ),
+      );
+      const restart = h('button', { f: true, class: 'btn small' }, 'Перезапустити');
+      restart.onclick = async () => {
+        status.textContent = 'Перезапускаю…';
+        show(await window.lumo!.tsLocal('restart', { cacheMB: +settings().tsCacheMB || 0 }));
+      };
+      content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo), restart));
+      content.appendChild(
+        h(
+          'p',
+          { class: 'muted' },
+          'Торренти качаються напряму на цей комп’ютер (без VPS). Сервер працює, поки відкритий Lumo. TorrServer MatriX — github.com/YouROK/TorrServer (GPL-3.0).',
+        ),
+      );
+    } else {
+      content.appendChild(field('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
+      content.appendChild(field('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
+      content.appendChild(field('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
+      content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo)));
+    }
 
     content.appendChild(h('h2', null, 'Зовнішній плеєр'));
     if (isDesktop) {

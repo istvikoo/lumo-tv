@@ -22,9 +22,18 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
 | `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
 | `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
-| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook |
+| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook, **built-in TorrServer** (`lumo:tsLocal` start/stop/restart/status) |
+| `scripts/fetch-torrserver.sh` | downloads the official TorrServer build into `vendor/torrserver/<target>/` (gitignored); pinned to **MatriX.151** — the newer *Silo* line has no CLI flags (YAML only) |
 | `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
 | `dev/mock.ts` | Vite dev mocks under `/mock/{tmdb,jackett,ts}` (TS returns 404 for unknown hash, add delayed 1.5 s, `/mock/slow` never answers) |
+
+## Built-in TorrServer (macOS done, Android next)
+
+`tsMode: 'remote' | 'local'` (+ `tsCacheMB`). Local = official MatriX binary in `Lumo.app/Contents/Resources/torrserver/`,
+spawned with `--port 18090.. --ip 127.0.0.1 --path <userData>/torrserver`; no auth; cache applied via `/settings` get→set.
+Stopped on `before-quit`; a stale one from a crash is killed on next start via `lumo.pid` (checked with `ps`).
+Renderer: `torrserver.isLocal()` / `startLocal()`; `streamUrl` uses the cached local URL. Peer port listens on all interfaces (normal for BitTorrent).
+Android plan: ship `android-arm7` (Mi TV is armeabi-v7a, 2 GB RAM; phone runs arm7 too) as `lib*.so` in jniLibs (W^X), run from a foreground service.
 
 ## Settings priority
 

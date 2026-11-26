@@ -4,6 +4,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
+const netModule = require('node:net');
 
 const DEV_URL = process.env.LUMO_DEV_URL; // e.g. http://localhost:5173 for live reload
 
@@ -166,6 +167,185 @@ ipcMain.handle('lumo:openPlayer', async (_e, url, title, wanted) => {
     return { ok: false, error: 'Не вдалося запустити ' + PLAYERS[id].name + ': ' + (err && err.message) };
   }
 });
+
+/* ---------------- built-in ("local") TorrServer ---------------- */
+// The official TorrServer MatriX build ships inside Lumo.app (Contents/Resources/torrserver)
+// and runs as a child process bound to 127.0.0.1 only. Started on demand, stopped on quit.
+
+const TS_FIRST_PORT = 18090; // not 8090, so it never clashes with a TorrServer the user runs himself
+const ts = { proc: null, port: 0, version: '', error: '', starting: null, stopping: false };
+
+function tsBinary() {
+  const packed = path.join(process.resourcesPath || '', 'torrserver', 'TorrServer');
+  if (app.isPackaged && fs.existsSync(packed)) return packed;
+  return path.join(__dirname, '..', 'vendor', 'torrserver', 'darwin-arm64', 'TorrServer');
+}
+
+/** A TorrServer left over from a Lumo that crashed / was force-quit: stop it. */
+function killStale(dir) {
+  const pidFile = path.join(dir, 'lumo.pid');
+  try {
+    const pid = +fs.readFileSync(pidFile, 'utf8');
+    if (pid > 0) {
+      // only if that pid is really our bundled TorrServer
+      const cmd = require('node:child_process').execFileSync('ps', ['-o', 'command=', '-p', String(pid)]).toString();
+      if (cmd.includes('TorrServer') && cmd.includes(dir)) process.kill(pid, 'SIGKILL');
+    }
+  } catch {
+    /* no pid file / process already gone */
+  }
+  try {
+    fs.unlinkSync(pidFile);
+  } catch {
+    /* ignore */
+  }
+}
+
+function portFree(port) {
+  return new Promise((resolve) => {
+    const srv = netModule.createServer();
+    srv.once('error', () => resolve(false));
+    srv.listen(port, '127.0.0.1', () => srv.close(() => resolve(true)));
+  });
+}
+
+async function tsCall(pathName, body) {
+  const res = await net.fetch(`http://127.0.0.1:${ts.port}${pathName}`, {
+    method: body ? 'POST' : 'GET',
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.text();
+}
+
+/** Cache size in MB; TorrServer keeps the rest of its settings in its own data dir. */
+async function tsApplyCache(cacheMB) {
+  if (!cacheMB) return;
+  const sets = JSON.parse(await tsCall('/settings', { action: 'get' }));
+  const want = cacheMB * 1024 * 1024;
+  if (sets.CacheSize === want) return;
+  sets.CacheSize = want;
+  await tsCall('/settings', { action: 'set', sets });
+}
+
+function tsStatus() {
+  const running = !!ts.proc && !!ts.port && !ts.starting;
+  return {
+    running,
+    starting: !!ts.starting,
+    url: running ? `http://127.0.0.1:${ts.port}` : '',
+    port: ts.port,
+    version: ts.version,
+    error: ts.error,
+  };
+}
+
+async function tsStart(cacheMB) {
+  if (ts.proc && !ts.starting) {
+    try {
+      await tsApplyCache(cacheMB);
+    } catch {
+      /* keep running with the old cache size */
+    }
+    return tsStatus();
+  }
+  if (ts.starting) return ts.starting;
+  ts.starting = (async () => {
+    ts.error = '';
+    const bin = tsBinary();
+    if (!fs.existsSync(bin)) throw new Error('Вбудований TorrServer не знайдено: ' + bin);
+    const dir = path.join(app.getPath('userData'), 'torrserver');
+    fs.mkdirSync(dir, { recursive: true });
+    killStale(dir);
+    let port = TS_FIRST_PORT;
+    for (let tries = 0; !(await portFree(port)); tries++) {
+      if (tries === 0) await new Promise((r) => setTimeout(r, 500)); // a just-killed stale one frees the port
+      else if (++port > TS_FIRST_PORT + 20) throw new Error('Немає вільного порту');
+    }
+    const proc = spawn(
+      bin,
+      ['--port', String(port), '--ip', '127.0.0.1', '--path', dir, '--logpath', path.join(dir, 'torrserver.log')],
+      { stdio: 'ignore' },
+    );
+    ts.proc = proc;
+    ts.port = port;
+    try {
+      fs.writeFileSync(path.join(dir, 'lumo.pid'), String(proc.pid));
+    } catch {
+      /* not critical */
+    }
+    ts.stopping = false;
+    proc.on('error', (e) => (ts.error = 'Не вдалося запустити: ' + e.message));
+    proc.on('exit', (code, signal) => {
+      if (ts.proc === proc) {
+        if (!ts.stopping) ts.error = `TorrServer зупинився (${signal || 'код ' + code})`;
+        ts.proc = null;
+        ts.port = 0;
+        ts.version = '';
+      }
+    });
+    // wait until it answers
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      if (!ts.proc) throw new Error(ts.error || 'TorrServer завершився одразу після запуску');
+      try {
+        ts.version = (await tsCall('/echo')).trim();
+        break;
+      } catch {
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    }
+    if (!ts.version) {
+      tsStop();
+      throw new Error('TorrServer не відповів за 15 с');
+    }
+    try {
+      await tsApplyCache(cacheMB);
+    } catch {
+      /* default cache is fine */
+    }
+  })()
+    .catch((e) => {
+      ts.error = e.message || String(e);
+    })
+    .then(() => {
+      ts.starting = null;
+      return tsStatus();
+    });
+  return ts.starting;
+}
+
+function tsStop() {
+  const proc = ts.proc;
+  if (!proc) return tsStatus();
+  ts.stopping = true;
+  ts.proc = null;
+  ts.port = 0;
+  ts.version = '';
+  try {
+    proc.kill('SIGTERM');
+    setTimeout(() => {
+      if (proc.exitCode === null) proc.kill('SIGKILL');
+    }, 3000);
+  } catch {
+    /* already gone */
+  }
+  return tsStatus();
+}
+
+ipcMain.handle('lumo:tsLocal', async (_e, action, opts = {}) => {
+  if (action === 'start') return tsStart(opts.cacheMB);
+  if (action === 'stop') return tsStop();
+  if (action === 'restart') {
+    tsStop();
+    await new Promise((r) => setTimeout(r, 800));
+    return tsStart(opts.cacheMB);
+  }
+  return tsStatus();
+});
+
+app.on('before-quit', () => tsStop());
 
 /* ---------------- lifecycle ---------------- */
 

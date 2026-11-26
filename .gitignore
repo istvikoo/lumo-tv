@@ -19,3 +19,6 @@ android/app/src/main/assets/public/
 
 # local tooling
 .claude/
+
+# downloaded TorrServer builds (scripts/fetch-torrserver.sh)
+vendor/

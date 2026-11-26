@@ -13,6 +13,10 @@ export interface Settings {
   tsUrl: string;
   tsUser: string;
   tsPass: string;
+  /** 'remote' = tsUrl above; 'local' = TorrServer built into Lumo (macOS for now) */
+  tsMode: string;
+  /** cache of the built-in TorrServer, MB */
+  tsCacheMB: string;
   playerPkg: string;
   /** macOS player id: '' (auto) | iina | vlc | infuse | mpv */
   desktopPlayer: string;
