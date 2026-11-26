@@ -220,12 +220,19 @@ export function setProgress(p: Progress) {
   write('progress', list.slice(0, 50));
 }
 
-export function removeProgress(c: Pick<Card, 'id' | 'type'>) {
-  write('progress', progressList().filter((x) => key(x.card) !== key(c)));
+/** "S02E06" → "S02E07" (null if the label is not an episode). */
+export function nextEpisodeLabel(label: string): string | null {
+  const m = /^S(\d+)E(\d+)$/i.exec(label || '');
+  if (!m) return null;
+  const pad = (n: number) => (n < 10 ? '0' + n : String(n));
+  return `S${pad(+m[1])}E${pad(+m[2] + 1)}`;
 }
 
-/** Unfinished series, or anything played in the last 2 days. */
-export function continueList(): Progress[] {
-  const recent = Date.now() - 2 * 24 * 3600 * 1000;
-  return progressList().filter((p) => p.watched < p.total || p.at > recent);
+/**
+ * Series watched one torrent per episode (common for anime): the saved torrent holds
+ * only the episode already seen, so "continue" must look for the next one instead.
+ */
+export function wantsNextEpisode(p: Progress | undefined): string | null {
+  if (!p || p.card.type !== 'tv' || p.total !== 1 || p.watched < 1) return null;
+  return nextEpisodeLabel(p.label);
 }

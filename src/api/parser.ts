@@ -29,6 +29,12 @@ interface Source {
   key: string;
 }
 
+/** Unparseable / missing date → 0 (NaN would break the date sort). */
+function toTime(v: unknown): number {
+  const t = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(t) ? t : 0;
+}
+
 export function detectQuality(title: string): string {
   const t = title.toLowerCase();
   // explicit resolution wins: "1080p.UHD.BluRay" is 1080p, not 4K
@@ -112,7 +118,7 @@ async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
       seeders: r.seeders || 0,
       peers: r.leechers || 0,
       link: r.magnetUrl || r.downloadUrl || '',
-      date: r.publishDate ? Date.parse(r.publishDate) : 0,
+      date: toTime(r.publishDate),
       quality: detectQuality(r.title || ''),
       source: src.name,
     }));
@@ -128,7 +134,7 @@ async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
     seeders: r.Seeders || 0,
     peers: r.Peers || 0,
     link: r.MagnetUri || r.Link || '',
-    date: r.PublishDate ? Date.parse(r.PublishDate) : 0,
+    date: toTime(r.PublishDate),
     quality: detectQuality(r.Title || ''),
     source: src.name,
   }));

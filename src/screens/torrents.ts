@@ -3,7 +3,7 @@ import { textField, chips } from '../ui/field';
 import { searchTorrents, extraTags, type TorrentResult } from '../api/parser';
 import * as ts from '../api/torrserver';
 import { img } from '../api/tmdb';
-import { lastQuery, saveQuery, type Card } from '../store';
+import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
 import { openFiles } from './files';
@@ -11,10 +11,13 @@ import { openFiles } from './files';
 type Quality = 'all' | '4K' | '1080p' | '720p';
 type Sort = 'seeders' | 'size' | 'date' | 'tracker';
 
-export function openTorrents(card: Card) {
+/** `initialQuery` (e.g. "Black Clover S02E07") overrides the remembered one. */
+export function openTorrents(card: Card, initialQuery?: string) {
   const base = card.original || card.title;
   const defaultQuery = card.type === 'movie' && card.year ? `${base} ${card.year}` : base;
-  let query = lastQuery(card) || defaultQuery;
+  const next = wantsNextEpisode(getProgress(card));
+  const nextQuery = next ? `${base} ${next}` : '';
+  let query = initialQuery || lastQuery(card) || defaultQuery;
   let quality: Quality = 'all';
   let sort: Sort = 'seeders';
   let tracker = ''; // '' = all trackers
@@ -34,7 +37,7 @@ export function openTorrents(card: Card) {
   });
 
   const quick: string[] = Array.from(
-    new Set([defaultQuery, base, card.title, card.year ? `${card.title} ${card.year}` : ''].filter(Boolean)),
+    new Set([nextQuery, defaultQuery, base, card.title, card.year ? `${card.title} ${card.year}` : ''].filter(Boolean)),
   );
 
   const el = h(

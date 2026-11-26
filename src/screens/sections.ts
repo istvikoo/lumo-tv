@@ -9,7 +9,15 @@ import { settingsScreen } from './settings';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'favorites' | 'history' | 'settings';
 
+let shown: Section = 'home';
+
+/** Root section currently on screen (bottom of the screen stack). */
+export function currentSection(): Section {
+  return shown;
+}
+
 export function openSection(id: Section) {
+  shown = id;
   reset(make(id));
 }
 

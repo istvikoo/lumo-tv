@@ -3,12 +3,11 @@ import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { move, focusFirst, mark, type Dir } from './nav';
 import { back, current, depth } from './router';
-import { openSection } from './screens/sections';
-import { toast } from './ui/dom';
-import { refreshRemote } from './remote';
-import { isDesktop, isTouch } from './platform';
+import { openSection, currentSection } from './screens/sections';
+import { toast, h, loader } from './ui/dom';
+import { refreshRemote, remoteUpdatedAt } from './remote';
+import { isDesktop } from './platform';
 import { isLocal, startLocal } from './api/torrserver';
-import { h } from './ui/dom';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -26,8 +25,7 @@ let lastBack = 0;
 function goBack() {
   if (back()) return;
   // root screen: first press → go to Home, second press → exit
-  const onHome = current()?.el.querySelector('.menu-item.active')?.textContent?.includes('Головна');
-  if (!onHome) return openSection('home');
+  if (currentSection() !== 'home') return openSection('home');
   if (isDesktop) return; // on Mac quit with ⌘Q
   if (Date.now() - lastBack < 2000) {
     if (Capacitor.isNativePlatform()) App.exitApp();
@@ -96,10 +94,10 @@ document.addEventListener('mouseover', (e) => {
 const backBtn = h('button', { class: 'back-btn', title: 'Назад (Esc)', onclick: () => goBack() }, '←');
 document.body.appendChild(backBtn);
 document.addEventListener('lumo:nav', (e) => backBtn.classList.toggle('show', (e as CustomEvent).detail > 1));
-void isTouch;
 
-if (isDesktop) {  document.addEventListener('mouseup', (e) => {
-    if (e.button === 3) goBack();
+if (isDesktop) {
+  document.addEventListener('mouseup', (e) => {
+    if (e.button === 3) goBack(); // mouse "back" button
   });
   let lastSync = Date.now();
   window.addEventListener('focus', () => {
@@ -128,17 +126,23 @@ async function syncRemote(notify: boolean) {
 // Built-in TorrServer (Mac): start it in the background so the first torrent opens fast
 if (isLocal()) startLocal().catch(() => {});
 
-// Start: wait for the remote config at most 3 s, then show the UI.
+// Start. With a remote config cached from an earlier run, show the UI at once and
+// apply the fresh one in the background; on the very first run wait for it (≤ 3 s).
 (async () => {
   let uiShown = false;
   const first = syncRemote(false).then((r) => {
-    // arrived after the UI was already shown → reload home if user is still there
+    // arrived after the UI was shown → rebuild Home only if the user is still on it
     if (uiShown && r?.changed.length) {
       toast('Налаштування оновлено віддалено');
-      if (depth() === 1) openSection('home');
+      if (depth() === 1 && currentSection() === 'home') openSection('home');
     }
   });
-  await Promise.race([first, new Promise((res) => setTimeout(res, 3000))]);
+  if (!remoteUpdatedAt()) {
+    const wait = loader('Завантажую налаштування…');
+    document.getElementById('app')!.appendChild(wait);
+    await Promise.race([first, new Promise((res) => setTimeout(res, 3000))]);
+    wait.remove();
+  }
   uiShown = true;
   openSection('home');
 })();

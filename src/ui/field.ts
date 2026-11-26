@@ -1,7 +1,7 @@
 import { h } from './dom';
 import { focusEl } from '../nav';
 import { askText } from './modal';
-import { isTV } from '../platform';
+import { isAndroid } from '../platform';
 
 /**
  * Text field for a TV remote. Pressing OK opens the native input dialog
@@ -31,7 +31,7 @@ export function textField(opts: {
       'data-autofocus': opts.autofocus ? '' : null,
       onclick: async () => {
         // TV: native Android dialog (system keyboard + voice); elsewhere: our own dialog
-        const v = isTV ? window.prompt(opts.label, opts.value()) : await askText(opts.label, opts.value(), opts.secret);
+        const v = isAndroid ? window.prompt(opts.label, opts.value()) : await askText(opts.label, opts.value(), opts.secret);
         if (v === null) return;
         opts.onChange(v.trim());
         render();

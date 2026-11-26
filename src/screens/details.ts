@@ -1,7 +1,7 @@
 import { h, loader, errorBox, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
 import { details, img, cards } from '../api/tmdb';
-import { addHistory, isFavorite, toggleFavorite, getProgress, type Card } from '../store';
+import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, type Card } from '../store';
 import { push, contentReady, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
@@ -48,6 +48,7 @@ async function load(s: Screen, c: Card) {
 
   const recs = cards(d.recommendations?.results, c.type);
   const prog = getProgress(card);
+  const next = wantsNextEpisode(prog); // e.g. "S02E07" when every episode is its own torrent
   // back from watching → redraw so "Продовжити" shows the latest episode
   const progSig = JSON.stringify(prog || null);
   s.onShow = () => {
@@ -89,11 +90,28 @@ async function load(s: Screen, c: Card) {
           h(
             'div',
             { class: 'buttons' },
+            next
+              ? h(
+                  'button',
+                  {
+                    f: true,
+                    class: 'btn primary',
+                    'data-autofocus': '',
+                    onclick: () => openTorrents(card, `${card.original || card.title} ${next}`),
+                  },
+                  '▶ Наступна серія · ' + next,
+                )
+              : null,
             prog
               ? h(
                   'button',
-                  { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link) },
-                  '▶ Продовжити' + (prog.label ? ' · ' + prog.label : ''),
+                  {
+                    f: true,
+                    class: 'btn' + (next ? '' : ' primary'),
+                    'data-autofocus': next ? null : '',
+                    onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link),
+                  },
+                  (next ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
                 )
               : null,
             h(

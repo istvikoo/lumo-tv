@@ -9,10 +9,10 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 
 | Path | What |
 |---|---|
-| `src/main.ts` | boot: remote config sync (≤3 s), key handling (D-pad / Esc / ⌘F / ⌘[), back button, focus marking |
+| `src/main.ts` | boot: cached remote config → UI at once, fresh gist applied in background (first run waits ≤3 s), key handling (D-pad / Esc / ⌘F / ⌘[), back button, focus marking |
 | `src/nav.ts` | spatial navigation: `.f` = focusable; nearest band then cross axis. Up/down never cross menu↔content |
 | `src/router.ts` | screen stack. `Screen.touched` (user moved focus) / `Screen.busy` (blocking overlay, only Back) |
-| `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()` |
+| `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched files, progress, last queries |
 | `src/defaults.ts` | **built-in defaults incl. credentials** (TMDB key, Prowlarr, TorrServer, gist URL) |
 | `src/remote.ts` | remote config from the gist |
@@ -95,6 +95,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
+- Series watched one torrent per episode (anime): `wantsNextEpisode()` → details shows «▶ Наступна серія · S02E07» (torrent search with that query) and «↺ Ще раз»; torrents screen gets a next-episode quick chip.
 - Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
 

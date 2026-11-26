@@ -44,7 +44,7 @@ export const platform: Platform = window.lumo
     : 'web';
 
 export const isDesktop = platform === 'desktop';
-export const isTV = platform === 'android';
+export const isAndroid = platform === 'android';
 
 document.documentElement.classList.add('p-' + platform);
 
@@ -62,6 +62,5 @@ export function applyInputMode() {
   root.classList.toggle('m-remote', !touch);
 }
 
-export const isTouch = () => document.documentElement.classList.contains('m-touch');
 
 applyInputMode();

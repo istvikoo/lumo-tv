@@ -7,7 +7,7 @@ import { testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { PLAYERS, MAC_PLAYERS } from '../player';
-import { isDesktop, isTV, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
+import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 
@@ -232,7 +232,7 @@ export function settingsScreen(): Screen {
         ),
       );
       content.appendChild(field('Інший плеєр (package name)', 'playerPkg', { placeholder: 'напр. org.videolan.vlc' }));
-      if (isTV) content.appendChild(h('p', { class: 'muted' }, 'Якщо плеєр не встановлено, Android запропонує вибрати інший.'));
+      if (isAndroid) content.appendChild(h('p', { class: 'muted' }, 'Якщо плеєр не встановлено, Android запропонує вибрати інший.'));
     }
 
     content.appendChild(h('h2', null, 'Віддалений конфіг'));
