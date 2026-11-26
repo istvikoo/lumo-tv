@@ -200,7 +200,8 @@ export function details(type: 'movie' | 'tv', id: number) {
   return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' });
 }
 
-export async function search(query: string): Promise<Card[]> {
-  const r = await tmdb('/search/multi', { query, include_adult: 'false' });
-  return cards(r.results);
+/** One page of search results; `more` = there are further pages. */
+export async function search(query: string, page = 1): Promise<{ list: Card[]; more: boolean }> {
+  const r = await tmdb('/search/multi', { query, page, include_adult: 'false' });
+  return { list: cards(r.results), more: (r.page || 1) < (r.total_pages || 1) };
 }

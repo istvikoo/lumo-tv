@@ -177,6 +177,7 @@ export function addHistory(c: Card) {
  * release then counts as watched too.
  */
 export function watchKey(c: Pick<Card, 'id' | 'type'>, episode: string | null): string | null {
+  if (!c.id) return null; // free torrent search, no title
   if (episode) return `${c.type}:${c.id}:${episode}`;
   return c.type === 'movie' ? `movie:${c.id}` : null;
 }
@@ -200,6 +201,7 @@ export function lastQuery(c: Card): string | null {
 }
 
 export function saveQuery(c: Card, q: string) {
+  if (!c.id) return;
   const all = read<Record<string, string>>('queries', {});
   all[key(c)] = q;
   write('queries', all);
@@ -227,6 +229,7 @@ export function getProgress(c: Pick<Card, 'id' | 'type'>): Progress | undefined 
 }
 
 export function setProgress(p: Progress) {
+  if (!p.card.id) return; // free torrent search, no title
   const list = progressList().filter((x) => key(x.card) !== key(p.card));
   list.unshift({ ...p, card: plain(p.card) });
   write('progress', list.slice(0, 50));

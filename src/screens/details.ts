@@ -48,7 +48,12 @@ async function load(s: Screen, c: Card) {
 
   const recs = cards(d.recommendations?.results, c.type);
   const prog = getProgress(card);
-  const next = wantsNextEpisode(prog); // e.g. "S02E07" when every episode is its own torrent
+  // e.g. "S02E07" when every episode is its own torrent; checked against what has aired
+  const oneEpisodeTorrent = wantsNextEpisode(prog); // watched a single-episode torrent
+  const nextInfo = resolveNext(oneEpisodeTorrent, d);
+  const next = nextInfo.label;
+  const showName = card.original || card.title;
+  const tv = c.type === 'tv' ? tvInfo(d, showName, card, prog?.label) : null;
   // back from watching → redraw so "Продовжити" shows the latest episode
   const progSig = JSON.stringify(prog || null);
   s.onShow = () => {
@@ -97,7 +102,7 @@ async function load(s: Screen, c: Card) {
                     f: true,
                     class: 'btn primary',
                     'data-autofocus': '',
-                    onclick: () => openTorrents(card, `${card.original || card.title} ${next}`),
+                    onclick: () => openTorrents(card, `${showName} ${next}`),
                   },
                   '▶ Наступна серія · ' + next,
                 )
@@ -111,7 +116,7 @@ async function load(s: Screen, c: Card) {
                     'data-autofocus': next ? null : '',
                     onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link),
                   },
-                  (next ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
+                  (oneEpisodeTorrent ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
                 )
               : null,
             h(
@@ -126,6 +131,8 @@ async function load(s: Screen, c: Card) {
             ),
             favBtn,
           ),
+          nextInfo.note ? h('div', { class: 'next-note' }, nextInfo.note) : null,
+          tv,
         ),
       ),
       recs.length ? h('div', { class: 'details-rows' }, rowEl('Рекомендації', recs)) : null,
@@ -136,4 +143,67 @@ async function load(s: Screen, c: Card) {
 
 function favLabel(c: Card) {
   return isFavorite(c) ? '★ У закладках' : '☆ В закладки';
+}
+
+const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
+const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('uk-UA') : '');
+
+/**
+ * "S07E07" after the last episode of season 7 → "S08E01"; and nothing at all
+ * if that episode has not aired yet (then a note with the date, if known).
+ */
+function resolveNext(label: string | null, d: any): { label: string | null; note?: string } {
+  const m = label && /^S(\d+)E(\d+)$/.exec(label);
+  if (!m) return { label };
+  let s = +m[1];
+  let e = +m[2];
+  const count = (n: number) => (d.seasons || []).find((x: any) => x.season_number === n)?.episode_count || 0;
+  if (count(s) && e > count(s) && count(s + 1)) {
+    s += 1;
+    e = 1;
+  }
+  const last = d.last_episode_to_air;
+  if (last && (s > last.season_number || (s === last.season_number && e > last.episode_number))) {
+    const nx = d.next_episode_to_air;
+    const note = nx
+      ? `Наступна серія S${pad2(nx.season_number)}E${pad2(nx.episode_number)} вийде ${ukDate(nx.air_date)}`
+      : 'Ти переглянув усі серії, що вийшли';
+    return { label: null, note };
+  }
+  return { label: `S${pad2(s)}E${pad2(e)}` };
+}
+
+/** Series block: last / next episode and one chip per season → torrent search "Show S03". */
+function tvInfo(d: any, base: string, card: Card, watchingLabel?: string): HTMLElement | null {
+  const seasons = (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);
+  if (!seasons.length) return null;
+  const last = d.last_episode_to_air;
+  const nx = d.next_episode_to_air;
+  const facts: string[] = [];
+  if (last) facts.push(`Остання серія: S${pad2(last.season_number)}E${pad2(last.episode_number)} · ${ukDate(last.air_date)}`);
+  if (nx) facts.push(`Нова: S${pad2(nx.season_number)}E${pad2(nx.episode_number)} · ${ukDate(nx.air_date)}`);
+  else if (d.status === 'Ended' || d.status === 'Canceled') facts.push('Серіал завершено');
+  const current = watchingLabel ? +(/^S(\d+)/.exec(watchingLabel)?.[1] || 0) : 0;
+  return h(
+    'div',
+    { class: 'tv-info' },
+    facts.length ? h('div', { class: 'tv-facts' }, facts.join('   ·   ')) : null,
+    h('div', { class: 'field-label' }, 'Сезони — пошук роздачі сезону'),
+    h(
+      'div',
+      { class: 'chips seasons' },
+      seasons.map((x: any) =>
+        h(
+          'div',
+          {
+            f: true,
+            class: 'chip ghost' + (x.season_number === current ? ' current' : ''),
+            title: x.air_date ? ukDate(x.air_date) : '',
+            onclick: () => openTorrents(card, `${base} S${pad2(x.season_number)}`),
+          },
+          `Сезон ${x.season_number} · ${x.episode_count} сер.`,
+        ),
+      ),
+    ),
+  );
 }

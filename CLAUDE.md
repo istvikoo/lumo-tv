@@ -97,6 +97,8 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
 - Series watched one torrent per episode (anime): `wantsNextEpisode()` → details shows «▶ Наступна серія · S02E07» (torrent search with that query) and «↺ Ще раз»; torrents screen gets a next-episode quick chip.
+- Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.
+- Search: paged TMDB grid (`pagedGridEl`, focus or scroll), «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
 - Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
 

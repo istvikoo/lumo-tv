@@ -385,3 +385,12 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 
 .ts-status { font-size: 1.3rem; margin: 0.4rem 0 1rem; }
 .ts-status.ok { color: var(--good); }
+
+.search-torrents { margin: 1.2rem 0 0.4rem; }
+
+/* series block on the details page */
+.next-note { margin-top: 1rem; font-size: 1.3rem; color: var(--accent); }
+.tv-info { margin-top: 2rem; }
+.tv-facts { font-size: 1.25rem; color: var(--muted); margin-bottom: 1rem; white-space: pre-wrap; }
+.tv-info .field-label { width: auto; margin-bottom: 0.6rem; display: block; }
+.chip.current { color: var(--accent); border-color: var(--accent); }
