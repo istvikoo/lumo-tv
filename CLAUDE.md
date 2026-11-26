@@ -27,7 +27,15 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
 | `dev/mock.ts` | Vite dev mocks under `/mock/{tmdb,jackett,ts}` (TS returns 404 for unknown hash, add delayed 1.5 s, `/mock/slow` never answers) |
 
-## Built-in TorrServer (macOS done, Android next)
+## Built-in TorrServer — DISABLED (postponed)
+
+User tested it on Mac (v0.9.0): "works poorly" → turned off in v0.9.1. Code kept:
+`LOCAL_TS_ENABLED = false` in `src/platform.ts` hides the setting and ignores `tsMode: 'local'`.
+To bring back: set it to true, re-add `./scripts/fetch-torrserver.sh darwin-arm64 &&` to `mac`/`mac:dev` scripts and
+`build.extraResources` (`vendor/torrserver/darwin-arm64/TorrServer` → `torrserver/TorrServer`, `vendor/torrserver/LICENSE` → `torrserver/LICENSE`).
+Find out first what exactly was bad (start time? seeking? stalls?).
+
+Previous design:
 
 `tsMode: 'remote' | 'local'` (+ `tsCacheMB`). Local = official MatriX binary in `Lumo.app/Contents/Resources/torrserver/`,
 spawned with `--port 18090.. --ip 127.0.0.1 --path <userData>/torrserver`; no auth; cache applied via `/settings` get→set.

@@ -1,14 +1,14 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.9.0",
+  "version": "0.9.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
-    "mac:dev": "./scripts/fetch-torrserver.sh darwin-arm64 && npm run build && electron .",
-    "mac": "./scripts/fetch-torrserver.sh darwin-arm64 && npm run build && electron-builder --mac --arm64"
+    "mac:dev": "npm run build && electron .",
+    "mac": "npm run build && electron-builder --mac --arm64"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
@@ -61,16 +61,6 @@
     },
     "dmg": {
       "title": "Lumo"
-    },
-    "extraResources": [
-      {
-        "from": "vendor/torrserver/darwin-arm64/TorrServer",
-        "to": "torrserver/TorrServer"
-      },
-      {
-        "from": "vendor/torrserver/LICENSE",
-        "to": "torrserver/LICENSE"
-      }
-    ]
+    }
   }
 }
