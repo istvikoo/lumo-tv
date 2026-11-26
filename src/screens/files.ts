@@ -130,14 +130,22 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
           });
         },
       },
-      h('div', { class: 'ttitle' }, ep ? h('span', { class: 'tag hot' }, `S${pad(ep.s)}E${pad(ep.e)}`) : null, ' ', name),
       h(
         'div',
-        { class: 'tmeta' },
-        h('span', null, formatSize(f.length)),
-        folder ? h('span', { class: 'muted' }, folder) : null,
-        h('span', { class: 'watched-mark' }, '✓ переглянуто'),
+        { class: 'file-main' },
+        h('div', { class: 'ttitle' }, name),
+        h(
+          'div',
+          { class: 'tmeta' },
+          h('span', null, formatSize(f.length)),
+          folder ? h('span', { class: 'muted' }, folder) : null,
+          h('span', { class: 'watched-mark' }, '✓ переглянуто'),
+        ),
       ),
+      // big season / episode badge on the right: "S06" over "E02"
+      ep
+        ? h('div', { class: 'ep-badge' }, h('span', { class: 'ep-s' }, `S${pad(ep.s)}`), h('span', { class: 'ep-e' }, `E${pad(ep.e)}`))
+        : null,
     );
     return row;
   }

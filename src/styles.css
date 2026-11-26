@@ -363,3 +363,22 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .tmeta > span { margin-right: 1rem; }
 }
 .card-note { font-size: 1.05rem; color: var(--accent); margin-top: 0.2rem; font-weight: 600; }
+
+/* files: episode badge on the right */
+.titem.file { display: flex; align-items: center; }
+.file-main { flex: 1; min-width: 0; }
+.ep-badge {
+  flex: none;
+  margin-left: 2rem;
+  min-width: 6.4rem;
+  padding: 0.6rem 1rem;
+  border-radius: 0.8rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  display: flex; flex-direction: column; align-items: center;
+  font-weight: 800; line-height: 1.05; letter-spacing: 0.02em;
+}
+.ep-s { font-size: 1.3rem; opacity: 0.75; }
+.ep-e { font-size: 2.4rem; }
+.file.watched .ep-badge { background: var(--bg3); color: var(--muted); }
+.file.focused .ep-badge { box-shadow: 0 0 0 0.25rem var(--focus); }
