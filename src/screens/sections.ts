@@ -48,7 +48,11 @@ function historyRow(): Row | null {
         ? []
         : hist.slice(0, 40).map((c) => {
             const p = prog.get(c.type + c.id);
-            const note = p ? [p.label, p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ') : '';
+            // episode progress only makes sense for series (a film's extra files are samples/extras)
+            const note =
+              p && c.type === 'tv'
+                ? [p.label, p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ')
+                : '';
             return note ? { ...c, note } : c;
           }),
   };

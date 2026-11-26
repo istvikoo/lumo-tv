@@ -59,6 +59,7 @@ Install Mac app: `pkill -x Lumo; rm -rf /Applications/Lumo.app && ditto release/
 
 Use the SDK adb `~/Library/Android/sdk/platform-tools/adb` — Homebrew adb fails wireless pairing ("protocol fault").
 `adb connect` can hang: run it in background (`(adb connect X &); sleep 3`).
+If `adb connect` says "No route to host" while `nc -z host port` succeeds, the running adb server lacks macOS local-network access: `adb kill-server && adb start-server`, then connect again.
 
 | Device | Address | Notes |
 |---|---|---|
