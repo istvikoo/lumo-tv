@@ -77,6 +77,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
+- Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
 
 ## Open items / ideas
