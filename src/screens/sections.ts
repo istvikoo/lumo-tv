@@ -1,13 +1,13 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, animeRows, recommendations, type Row } from '../api/tmdb';
+import { homeRows, movieRows, tvRows, animeRows, cartoonRows, recommendations, type Row } from '../api/tmdb';
 import { settings, favorites, history, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
 import { searchScreen } from './search';
 import { settingsScreen } from './settings';
 
-export type Section = 'home' | 'movies' | 'tv' | 'anime' | 'search' | 'favorites' | 'history' | 'settings';
+export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'favorites' | 'history' | 'settings';
 
 export function openSection(id: Section) {
   reset(make(id));
@@ -21,6 +21,8 @@ function make(id: Section): Screen {
       return rowsScreen(id, movieRows);
     case 'tv':
       return rowsScreen(id, tvRows);
+    case 'cartoons':
+      return rowsScreen(id, cartoonRows());
     case 'anime':
       return rowsScreen(id, animeRows());
     case 'search':

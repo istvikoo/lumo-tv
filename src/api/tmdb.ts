@@ -110,6 +110,64 @@ export function animeRows(): Row[] {
   ];
 }
 
+// Cartoons: Japanese / Chinese / Korean animation lives in «Аніме», so it is left out here.
+// TMDB discover has no "without language" filter, so this is done on the results.
+const ASIAN = ['ja', 'zh', 'ko', 'cn'];
+const cartoonList = (path: string, type: 'movie' | 'tv', extra: Record<string, string | number> = {}) =>
+  async (page = 1) => {
+    const r = await tmdb(path, { page, with_genres: 16, ...extra });
+    return cards((r.results || []).filter((x: any) => !ASIAN.includes(x.original_language)), type);
+  };
+const studio = (title: string, company: number): Row => ({
+  title,
+  load: cartoonList('/discover/movie', 'movie', { with_companies: company, sort_by: 'popularity.desc' }),
+});
+
+export function cartoonRows(): Row[] {
+  return [
+    {
+      title: 'Нові мультфільми',
+      load: cartoonList('/discover/movie', 'movie', {
+        'primary_release_date.gte': day(-120),
+        'primary_release_date.lte': day(0),
+        sort_by: 'popularity.desc',
+      }),
+    },
+    { title: 'Популярні мультфільми', load: cartoonList('/discover/movie', 'movie', { sort_by: 'popularity.desc' }) },
+    { title: 'Популярні мультсеріали', load: cartoonList('/discover/tv', 'tv', { sort_by: 'popularity.desc' }) },
+    {
+      title: 'Для малечі',
+      load: cartoonList('/discover/tv', 'tv', { with_genres: '16,10762', sort_by: 'popularity.desc' }),
+    },
+    {
+      title: 'Найкращі мультфільми',
+      load: cartoonList('/discover/movie', 'movie', { 'vote_count.gte': 1000, sort_by: 'vote_average.desc' }),
+    },
+    studio('Pixar', 3),
+    studio('Disney', 6125),
+    studio('DreamWorks', 521),
+    studio('Illumination', 6704),
+    studio('Sony Animation', 2251),
+    studio('LAIKA', 11537),
+    {
+      title: 'Українська анімація',
+      load: cartoonList('/discover/movie', 'movie', { with_original_language: 'uk', sort_by: 'popularity.desc' }),
+    },
+    {
+      title: 'Українські мультсеріали',
+      load: cartoonList('/discover/tv', 'tv', { with_original_language: 'uk', sort_by: 'popularity.desc' }),
+    },
+    {
+      title: 'Для дорослих',
+      load: cartoonList('/discover/tv', 'tv', {
+        without_genres: '10762,10751', // not kids / family
+        with_original_language: 'en',
+        sort_by: 'popularity.desc',
+      }),
+    },
+  ];
+}
+
 export const movieRows: Row[] = [
   { title: 'Популярні', load: list('/movie/popular', 'movie') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },

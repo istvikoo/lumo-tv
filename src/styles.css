@@ -333,7 +333,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
     box-shadow: 0 -0.5rem 2rem rgba(0,0,0,0.5);
   }
   .m-touch .menu .logo { display: none; }
-  .m-touch .menu-item { margin: 0; padding: 1.2rem; }
+  .m-touch .menu-item { margin: 0; padding: 1.2rem 0; flex: 1 1 0; min-width: 0; justify-content: center; }
   .m-touch .menu-item .icon { margin-right: 0; }
   .m-touch .menu-item .label { display: none; }
 

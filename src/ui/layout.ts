@@ -5,6 +5,8 @@ const ICONS: Record<Section, string> = {
   home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
   movies: '<path d="M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
   tv: '<path d="M3 6h18v12H3zM8 21h8M12 3l-3 3h6z"/>',
+  cartoons:
+    '<circle cx="12" cy="13" r="7"/><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><path d="M10 12h.01M14 12h.01M10 16c1 1 3 1 4 0"/>',
   anime: '<path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',
   favorites: '<path d="M6 3h12v18l-6-4-6 4z"/>',
@@ -17,6 +19,7 @@ const MENU: [Section, string][] = [
   ['home', 'Головна'],
   ['movies', 'Фільми'],
   ['tv', 'Серіали'],
+  ['cartoons', 'Мультфільми'],
   ['anime', 'Аніме'],
   ['search', 'Пошук'],
   ['favorites', 'Закладки'],

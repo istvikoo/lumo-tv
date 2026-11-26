@@ -17,10 +17,10 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/defaults.ts` | **built-in defaults incl. credentials** (TMDB key, Prowlarr, TorrServer, gist URL) |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
-| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows`, `animeRows()`), 10-min cache |
+| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows`, `cartoonRows()`, `animeRows()`), 10-min cache. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
 | `src/api/parser.ts` | parallel search across sources, tracker name normalization, dedupe by infohash |
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
-| `src/screens/*` | sections (home/movies/tv/anime/library), details, torrents, files, search, settings |
+| `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
 | `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
 | `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook |
 | `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
@@ -84,6 +84,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
 - Minor: NaN `PublishDate` breaks date sort; base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
 - History row does not refresh right after opening a title (by design, see above).
+- Cartoons follow-ups offered, not done: age split (0–6 / 6–12 / adult by certification), kids mode with PIN, Ukrainian dub first in torrent list, franchise collections.
 - Ideas offered to user, not done: genres screen + filter (year/country/rating), "new digital releases", Ukrainian content row, collections, home row config via gist.
 
 ## Workflow with the user
