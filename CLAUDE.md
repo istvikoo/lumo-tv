@@ -83,6 +83,7 @@ If `adb connect` says "No route to host" while `nc -z host port` succeeds, the r
 |---|---|---|
 | Xiaomi Mi TV (`MiTV_AFKR0`, Android TV) | `192.168.178.200:5555` | classic ADB over network. `100.118.100.30` is its Tailscale IP — ADB not reachable there |
 | Motorola Edge 40 Pro (phone) | `192.168.178.58:<port>` | Wireless debugging: port changes each time it is toggled (was 41891); already paired with this Mac. Find port: scan 30000–50000 |
+| XGIMI projector (`XK03H`, Android TV 11, armeabi-v7a) | `100.65.242.123:5555` (Tailscale) | classic ADB works over Tailscale; screencap may fail ("open mma dev failed") |
 | Android TV (older) | `100.67.181.17` (Tailscale) | ADB was closed |
 
 Launch: TV `monkey -p app.lumo.tv -c android.intent.category.LEANBACK_LAUNCHER 1`, phone `...LAUNCHER 1`.
