@@ -15,7 +15,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
 | `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
-| `src/defaults.ts` | **built-in defaults incl. credentials** (TMDB key, Prowlarr, TorrServer, gist URL) |
+| `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
 | `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows`, `cartoonRows()`, `animeRows()`), 10-min cache. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
@@ -50,13 +50,10 @@ user edits on device > remote config (gist) > `src/defaults.ts`.
 `store.clean()` keeps **string values only** (gist must use `"src2On": "1"`, not `1`).
 `force: true` in the gist also wipes user edits of the keys it sets.
 
-Remote config (secret gist, owner `<github-user>`):
-https://gist.github.com/<github-user>/<GIST_ID> — raw URL is `configUrl` in defaults.
-Edit with `gh gist edit <GIST_ID> -f lumo-config.json <file>`.
+Remote config: a JSON file (secret gist) at `VITE_CONFIG_URL`. Its real URL, the gist id and the
+current backend hosts are in **`CLAUDE.local.md`** (gitignored). Keys/passwords: **`.env.local`** (gitignored,
+template `.env.example`), read in `src/defaults.ts` via `import.meta.env` — never hard-code them.
 **Changing a default that the gist also sets (e.g. `tsUrl`) requires updating the gist too**, otherwise devices keep the gist value.
-
-Current backends: TorrServer `https://ts.example.com` (Basic auth; `/stream` also needs auth → creds in URL),
-Prowlarr `https://prowlarr.example.com` (user enables/disables indexers there), jac.red as Jackett-compatible source 2.
 
 ## Build / run
 
@@ -114,5 +111,5 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 ## Workflow with the user
 
 - After each change: build APK + Mac, install on TV + phone + Mac, commit (Co-Authored-By trailer). Verify in browser with mocks (`localStorage` `user-settings` pointing to `/mock/*`).
-- Never commit `*.apk`, `*.dmg`, `release/`, `.claude/` (see `.gitignore`). Repo is local only (no remote).
-- Credentials live in `src/defaults.ts` and the gist; repo must stay private if ever pushed.
+- Never commit `*.apk`, `*.dmg`, `release/`, `.claude/` (see `.gitignore`). Repo has a private GitHub remote.
+- Credentials live only in `.env.local` and the gist. GitHub repo is **private**; the git history was scrubbed of keys before the first push — keep it that way (check `git grep` before pushing).

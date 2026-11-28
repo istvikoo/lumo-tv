@@ -22,3 +22,8 @@ android/app/src/main/assets/public/
 
 # downloaded TorrServer builds (scripts/fetch-torrserver.sh)
 vendor/
+
+# private values (see .env.example) and private notes
+.env.local
+.env*.local
+CLAUDE.local.md
