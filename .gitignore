@@ -27,3 +27,6 @@ vendor/
 .env.local
 .env*.local
 CLAUDE.local.md
+
+# local backup of the history before the key scrub
+*.bundle
