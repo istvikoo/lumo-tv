@@ -1,3 +1,4 @@
+import { log } from '../log';
 type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, any> | null;
 
@@ -45,6 +46,7 @@ export function clear(el: HTMLElement) {
 
 let toastTimer = 0;
 export function toast(text: string, ms = 3000) {
+  log('info', 'toast:', text);
   const t = document.getElementById('toast')!;
   t.textContent = text;
   t.classList.add('show');

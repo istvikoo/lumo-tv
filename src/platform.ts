@@ -11,6 +11,8 @@ export interface DesktopBridge {
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;
   /** built-in TorrServer (child process bound to 127.0.0.1) */
   tsLocal(action: 'start' | 'stop' | 'restart' | 'status', opts?: { cacheMB?: number }): Promise<LocalTsStatus>;
+  /** lumo:// links opened on the Mac */
+  onUrl?(cb: (url: string) => void): void;
 }
 
 export interface LocalTsStatus {

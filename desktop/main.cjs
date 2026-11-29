@@ -347,6 +347,23 @@ ipcMain.handle('lumo:tsLocal', async (_e, action, opts = {}) => {
 
 app.on('before-quit', () => tsStop());
 
+/* ---------------- lumo:// links ---------------- */
+
+const pendingUrls = [];
+function sendUrl(url) {
+  if (win && !win.webContents.isLoading()) win.webContents.send('lumo:url', url);
+  else pendingUrls.push(url);
+}
+app.on('open-url', (e, url) => {
+  e.preventDefault();
+  sendUrl(url);
+  if (win) win.show();
+});
+ipcMain.on('lumo:url-ready', () => {
+  while (pendingUrls.length) win.webContents.send('lumo:url', pendingUrls.shift());
+});
+app.setAsDefaultProtocolClient('lumo');
+
 /* ---------------- lifecycle ---------------- */
 
 app.setName('Lumo');

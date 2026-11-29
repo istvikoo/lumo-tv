@@ -57,6 +57,33 @@ adb install -r LumoTV-debug.apk
 Ключі, адреси серверів і паролі не зберігаються в коді. Скопіюй `.env.example` у `.env.local`, заповни —
 і вони вшиються в збірку (`npm run apk` / `npm run mac`). `.env.local` у git не потрапляє.
 
+## Керування пристроями з Mac: `lumo`
+
+Утиліта `scripts/lumo.mjs` змінює налаштування, показує стан і журнал Lumo на пристроях через `adb`
+(Android, debug-збірка) або порт налагодження (Mac). Пристрої описуються в `scripts/devices.local.json`
+(шаблон — `scripts/devices.example.json`).
+
+```bash
+alias lumo="$PWD/scripts/lumo.mjs"     # один раз, у ~/.zshrc
+lumo devices                           # хто онлайн і яка версія
+lumo tv info                           # налаштування і звідки кожне (вручну / gist / типове)
+lumo tv set tsUrl=https://ts.example.com tsPass=secret
+lumo all set parserKey=abc             # на всіх пристроях
+lumo tv unset tsUrl                    # прибрати ручну зміну
+lumo tv sync | reset | reload | logs -f | open settings
+lumo tv install                        # поставити ./LumoTV-debug.apk
+lumo mac start                         # Mac: перезапуск з портом налагодження
+```
+
+### Посилання `lumo://`
+
+```bash
+adb shell am start -a android.intent.action.VIEW -d "'lumo://set?tsUrl=https://ts.example.com&tsUser=me'" app.lumo.tv
+open "lumo://set?tsUrl=https://ts.example.com"     # на Mac
+lumo tv link "lumo://set?tsUrl=https://ts.example.com"
+```
+`lumo://set?ключ=значення&…`, `lumo://sync`, `lumo://reset`. Кожну зміну потрібно підтвердити на екрані.
+
 ## Розробка
 
 ```bash

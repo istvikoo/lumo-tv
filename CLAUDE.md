@@ -26,6 +26,9 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook, **built-in TorrServer** (`lumo:tsLocal` start/stop/restart/status) |
 | `scripts/fetch-torrserver.sh` | downloads the official TorrServer build into `vendor/torrserver/<target>/` (gitignored); pinned to **MatriX.151** — the newer *Silo* line has no CLI flags (YAML only) |
 | `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
+| `src/log.ts`, `src/debug.ts` | in-app journal (errors, toasts, failed requests, last 300) + `window.lumoDebug` (info/set/unset/reset/sync/logs/open/reload) |
+| `src/deeplink.ts` | `lumo://set?k=v…` / `lumo://sync` / `lumo://reset` — Android intent-filter, Electron `open-url`; always `window.confirm` (any app can open links) |
+| `scripts/lumo.mjs` | **debug CLI**: adb → WebView DevTools socket (`webview_devtools_remote_<pid>`) → `lumoDebug`; Mac via `--remote-debugging-port=9333` (`lumo mac start`). Devices in `scripts/devices.local.json` (gitignored). Prefer it over raw adb/CDP for device work |
 | `dev/mock.ts` | Vite dev mocks under `/mock/{tmdb,jackett,ts}` (TS returns 404 for unknown hash, add delayed 1.5 s, `/mock/slow` never answers) |
 
 ## Built-in TorrServer — DISABLED (postponed)

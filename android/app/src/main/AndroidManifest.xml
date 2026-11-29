@@ -25,6 +25,14 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
 
+            <!-- lumo://set?tsUrl=…  (adb / links / QR), confirmed in the app -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="lumo" />
+            </intent-filter>
+
         </activity>
 
         <provider
