@@ -37,6 +37,7 @@ const c = {
   yellow: (s) => `\x1b[33m${s}\x1b[0m`,
   bold: (s) => `\x1b[1m${s}\x1b[0m`,
 };
+const dbg = (...a) => process.env.LUMO_DEBUG && console.error(c.dim('[debug] ' + a.join(' ')));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const die = (msg) => {
   console.error(c.red('✗ ' + msg));
@@ -65,7 +66,7 @@ function adbConnect(addr) {
     const t = setTimeout(() => {
       p.kill();
       resolve(out);
-    }, 6000);
+    }, 10000);
     p.on('exit', () => {
       clearTimeout(t);
       resolve(out);
@@ -99,12 +100,52 @@ function portOpen(host, port, ms = 400) {
 
 /** Wireless debugging (Android 11+) changes its port every time: find it. */
 async function findPort(host) {
-  for (let base = 30000; base < 50000; base += 2000) {
-    const ports = Array.from({ length: 2000 }, (_, i) => base + i);
-    const hits = (await Promise.all(ports.map(async (p) => ((await portOpen(host, p)) ? p : 0)))).filter(Boolean);
-    if (hits.length) return hits;
+  // batches of 200: thousands of sockets at once hit the open-files limit (EMFILE)
+  // and every probe then fails silently
+  // Wi-Fi drops some probes under load: small batches, generous timeout
+  const hits = [];
+  for (let base = 30000; base < 50000; base += 100) {
+    const ports = Array.from({ length: 100 }, (_, i) => base + i);
+    for (const p of await Promise.all(ports.map(async (p) => ((await portOpen(host, p, 1200)) ? p : 0)))) if (p) hits.push(p);
   }
-  return [];
+  dbg('open ports on', host, hits.join(', ') || 'none');
+  return hits;
+}
+
+/** adb says "No route to host" while the port answers: its server lacks macOS LAN access. */
+async function connectWithRetry(host, port) {
+  const serial = `${host}:${port}`;
+  const out = await adbConnect(serial);
+  dbg('adb connect', serial, '→', out.trim() || '(nothing)');
+  if (/No route to host/i.test(out) && (await portOpen(host, port))) {
+    await adb(null, 'kill-server').catch(() => {});
+    await adb(null, 'start-server').catch(() => {});
+    await adbConnect(serial);
+  }
+  return out;
+}
+
+/** Save the working wireless-debugging port to devices.local.json for next time. */
+function rememberPort(name, port) {
+  const file = path.join(HERE, 'devices.local.json');
+  try {
+    const all = JSON.parse(readFileSync(file, 'utf8'));
+    if (all[name] && all[name].lastPort !== port) {
+      all[name].lastPort = port;
+      writeFileSync(file, JSON.stringify(all, null, 2) + '\n');
+    }
+  } catch {
+    /* not critical */
+  }
+}
+
+/** Right after `adb connect` a device is "offline" for a moment: wait for "device". */
+async function waitOnline(serial, ms = 4000) {
+  for (let t = 0; t < ms; t += 400) {
+    if ((await online()).has(serial)) return true;
+    await sleep(400);
+  }
+  return false;
 }
 
 /** Make sure adb sees the device; returns its serial ("host:port"). */
@@ -113,23 +154,33 @@ async function ensureAndroid(name, dev) {
   if (dev.port !== 'auto') {
     const serial = `${dev.host}:${dev.port || 5555}`;
     if (seen.has(serial)) return serial;
-    const out = await adbConnect(serial);
-    if (/No route to host/i.test(out) && (await portOpen(dev.host, dev.port || 5555))) {
-      // adb server without macOS local-network access: restart it once
-      await adb(null, 'kill-server').catch(() => {});
-      await adb(null, 'start-server').catch(() => {});
-      await adbConnect(serial);
-    }
-    if ((await online()).has(serial)) return serial;
+    const out = await connectWithRetry(dev.host, dev.port || 5555);
+    if (await waitOnline(serial)) return serial;
     throw new Error(`${name}: не вдалося підключитися до ${serial} (${out.trim() || 'немає відповіді'})`);
   }
   // port "auto": reuse a known one, else scan
-  const known = [...seen].find((s) => s.startsWith(dev.host + ':'));
-  if (known) return known;
+  const known = [...seen].find((s) => s.startsWith(dev.host + ':')); // `seen` holds only "device" entries
+  if (known) {
+    rememberPort(name, +known.split(':')[1]);
+    return known;
+  }
+  // 1) the port that worked last time (it survives while debugging stays on)
+  if (dev.lastPort && (await portOpen(dev.host, dev.lastPort, 1500))) {
+    const serial = `${dev.host}:${dev.lastPort}`;
+    await connectWithRetry(dev.host, dev.lastPort);
+    if (await waitOnline(serial)) return serial;
+  }
+  // 2) scan; several ports can be open (pairing service, old sessions): try each, wait for "device"
   for (const p of await findPort(dev.host)) {
     const serial = `${dev.host}:${p}`;
-    await adbConnect(serial);
-    if ((await online()).has(serial)) return serial;
+    await connectWithRetry(dev.host, p);
+    const ok = await waitOnline(serial);
+    dbg('port', p, ok ? 'adb device' : 'not adb / offline');
+    if (ok) {
+      rememberPort(name, p);
+      return serial;
+    }
+    await adb(null, 'disconnect', serial).catch(() => {}); // not adb: don't leave an "offline" entry
   }
   throw new Error(`${name}: не знайдено порт бездротового налагодження на ${dev.host} (увімкни його в «Для розробників»)`);
 }

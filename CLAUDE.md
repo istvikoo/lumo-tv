@@ -82,9 +82,9 @@ If `adb connect` says "No route to host" while `nc -z host port` succeeds, the r
 | Device | Address | Notes |
 |---|---|---|
 | Xiaomi Mi TV (`MiTV_AFKR0`, Android TV) | `192.168.178.200:5555` | classic ADB over network. `100.118.100.30` is its Tailscale IP — ADB not reachable there |
-| Motorola Edge 40 Pro (phone) | `192.168.178.58:<port>` | Wireless debugging: port changes each time it is toggled (was 41891); already paired with this Mac. Find port: scan 30000–50000 |
+| Motorola Edge 40 Pro (phone) | `192.168.178.58:<port>` | Wireless debugging: port changes each time it is toggled; paired with this Mac. `lumo` tries `lastPort` (saved in devices.local.json) then scans 30000–50000 (~2 min; other open ports like the pairing one are skipped). mDNS discovery does not work here (VPN) |
 | XGIMI projector (`XK03H`, Android TV 11, armeabi-v7a) | `100.65.242.123:5555` (Tailscale) | classic ADB works over Tailscale; screencap may fail ("open mma dev failed") |
-| Android TV (older) | `100.67.181.17` (Tailscale) | ADB was closed |
+| (Tailscale names) | phone = `100.67.181.17` (motorola-edge-40-pro), Mi TV = `100.118.100.30` (tv-nl), another TV `100.109.15.39` (tv-spalyna-ua, never connected) | ADB was closed on all of them via Tailscale |
 
 Launch: TV `monkey -p app.lumo.tv -c android.intent.category.LEANBACK_LAUNCHER 1`, phone `...LAUNCHER 1`.
 Screenshot: `adb exec-out screencap -p > x.png`. `192.168.178.1` is the router.
