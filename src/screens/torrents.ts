@@ -9,6 +9,11 @@ import { focusFirst, focusEl } from '../nav';
 import { openFiles } from './files';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
+/** Hungarian trackers: their releases get a flag. */
+const HU_TRACKERS = ['nCore', 'HunTorrent'];
+/** Tags drawn in yellow. */
+const HOT_TAGS = ['4K', 'HEVC'];
+
 type Sort = 'seeders' | 'size' | 'date' | 'tracker';
 
 /** `initialQuery` (e.g. "Black Clover S02E07") overrides the remembered one. */
@@ -167,7 +172,8 @@ export function openTorrents(card: Card, initialQuery?: string) {
       h(
         'div',
         { class: 'tmeta' },
-        tags.map((t) => h('span', { class: 'tag' + (t === '4K' ? ' hot' : '') }, t)),
+        tags.map((t) => h('span', { class: 'tag' + (HOT_TAGS.includes(t) ? ' hot' : '') }, t)),
+        r.trackers.some((t) => HU_TRACKERS.includes(t)) ? h('span', { class: 'flag-hu', title: 'Угорський трекер' }) : null,
         h('span', { class: 'tracker' }, r.tracker),
         r.source !== 'Prowlarr' && r.source !== 'Jackett' ? h('span', { class: 'muted' }, 'via ' + r.source) : null,
         h('span', null, formatSize(r.size)),
