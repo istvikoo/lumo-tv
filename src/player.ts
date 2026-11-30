@@ -2,9 +2,10 @@ import { registerPlugin } from '@capacitor/core';
 import { settings } from './store';
 import { toast } from './ui/dom';
 import { platform } from './platform';
+import type { PlayResult } from './releases';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string }): Promise<void>;
+  open(opts: { url: string; title: string; package: string }): Promise<PlayResult>;
 }
 
 const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
@@ -29,7 +30,11 @@ export const MAC_PLAYERS: { name: string; id: string }[] = [
   { name: 'mpv', id: 'mpv' },
 ];
 
-export async function playExternal(url: string, title: string) {
+/**
+ * Android: resolves when the player is closed, with its answer.
+ * Mac / browser: resolves at once with null (players there don't answer).
+ */
+export async function playExternal(url: string, title: string): Promise<PlayResult | null> {
   if (platform === 'desktop') {
     const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer);
     if (!r.ok) {
@@ -37,16 +42,15 @@ export async function playExternal(url: string, title: string) {
       throw new Error(r.error);
     }
     toast('Відкриваю в ' + (r.used || 'плеєрі') + '…', 2500);
-    return;
+    return null;
   }
   if (platform === 'android') {
     try {
-      await ExternalPlayer.open({ url, title, package: settings().playerPkg });
+      return await ExternalPlayer.open({ url, title, package: settings().playerPkg });
     } catch (e: any) {
       toast(e?.message || 'Не вдалося відкрити плеєр', 5000);
       throw e;
     }
-    return;
   }
   // Browser (dev): there is no external player, show the link instead
   console.log('[player]', title, url);
@@ -56,4 +60,5 @@ export async function playExternal(url: string, title: string) {
   } catch {
     toast(url, 8000);
   }
+  return null;
 }

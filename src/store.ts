@@ -1,4 +1,5 @@
 import { DEFAULTS } from './defaults';
+import type { Release } from './releases';
 
 export type ParserType = 'jackett' | 'prowlarr';
 
@@ -42,7 +43,7 @@ export interface Card {
   note?: string;
 }
 
-function read<T>(key: string, def: T): T {
+export function read<T>(key: string, def: T): T {
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as T) : def;
@@ -51,7 +52,7 @@ function read<T>(key: string, def: T): T {
   }
 }
 
-function write(key: string, value: unknown) {
+export function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -136,7 +137,7 @@ try {
 const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
 
 /** Drop UI-only fields (the episode note) before saving a card. */
-function plain(c: Card): Card {
+export function plain(c: Card): Card {
   const { note, ...rest } = c;
   void note;
   return rest;
@@ -194,6 +195,22 @@ export function markWatched(hash: string, index: number, wkey?: string | null) {
   write('watched', w);
 }
 
+/** Remove the tick (a player may have answered wrong, or the file was opened by mistake). */
+export function unmarkWatched(hash: string, index: number, wkey?: string | null) {
+  const w = read<Record<string, number>>('watched', {});
+  delete w[hash + ':' + index];
+  if (wkey) delete w['ep:' + wkey];
+  write('watched', w);
+}
+
+/** Labels ("S02E06") of a show's watched episodes, whatever torrent they were in. */
+export function watchedEpisodes(c: Pick<Card, 'id' | 'type'>): string[] {
+  const prefix = `ep:${key(c)}:`;
+  return Object.keys(read<Record<string, number>>('watched', {}))
+    .filter((k) => k.startsWith(prefix))
+    .map((k) => k.slice(prefix.length));
+}
+
 /* ---------- last torrent query per title ---------- */
 
 export function lastQuery(c: Card): string | null {
@@ -218,6 +235,8 @@ export interface Progress {
   watched: number; // video files watched in this torrent
   total: number; // video files in this torrent
   at: number;
+  eps?: string[]; // episodes in this torrent
+  rel?: Release; // the search result it came from (who to follow)
 }
 
 export function progressList(): Progress[] {

@@ -10,6 +10,8 @@ import { logEntries, clearLog, log } from './log';
 import { applyInputMode, platform } from './platform';
 import { depth } from './router';
 import { openSection, currentSection, type Section } from './screens/sections';
+import { checkFollows, follows, statusOf } from './follows';
+import { bindingLabel } from './releases';
 
 const SECRET = /key|pass/i;
 
@@ -97,6 +99,31 @@ export const lumoDebug = {
   clearLogs() {
     clearLog();
     return true;
+  },
+
+  /** Followed shows. No links: they may contain API keys. */
+  follows() {
+    const when = (t: number) => (t ? new Date(t).toISOString() : null);
+    return follows().map((f) => {
+      const st = statusOf(f);
+      return {
+        id: f.card.id,
+        title: f.card.title,
+        names: f.show.names,
+        status: st.kind,
+        ep: st.ep,
+        offer: 'offer' in st ? st.offer.title : null,
+        binding: f.binding && bindingLabel(f.binding),
+        searchedAt: when(f.searchAt),
+        failed: !!f.failed,
+        tmdbAt: when(f.tmdbAt),
+      };
+    });
+  },
+
+  async checkFollows(force = true) {
+    await checkFollows(force);
+    return this.follows();
   },
 
   open(section: Section) {

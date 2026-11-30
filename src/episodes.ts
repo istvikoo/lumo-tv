@@ -30,7 +30,8 @@ function seasonIn(text: string): number | null {
     text.match(/season[ ._-]?(\d{1,2})(?!\d)/i) ||
     text.match(/(?:^|[^a-z0-9])s(\d{1,2})(?![0-9]|[ ._-]?e\d)/i) ||
     text.match(/(\d{1,2})[ ._-]*(?:-?й[ ._-]*)?сезон/i) ||
-    text.match(/сезон[ ._:-]*(\d{1,2})(?!\d)/i);
+    text.match(/сезон[ ._:-]*(\d{1,2})(?!\d)/i) ||
+    text.match(/(?:^|[^0-9])(\d{1,2})[xх]\d{2}(?!\d)/i); // "[04x01-07 из 10]"
   const n = m ? +m[1] : 0;
   return n > 0 && n < 100 ? n : null;
 }

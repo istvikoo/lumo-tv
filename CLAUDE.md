@@ -16,6 +16,10 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
 | `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
 | `src/seasons.ts` | what a series torrent contains, from its **title** (`parseContents`) + TMDB check (`showInfo`, `seasonLabel`: FULL / S01–S03 / S03 / S03 · 1–7/13 / S03E05, `…` = airing or incomplete). FULL only if all aired seasons are covered (or bare COMPLETE). Unknown → no label. **Anime is skipped on purpose** (genre 16 + ja/zh/ko/cn). Tests with real titles: `npm run test:seasons` |
+| `src/releases.ts` | following, **pure** part: author of a release (`-GROUP`, known studios, one-studio trackers), `sameShow` (whole-name match), `covers` (yes / maybe / no), `pick` (ready / alt), TMDB `showState`, `playedEnough`. Tests: `npm run test:follows` |
+| `src/follows.ts` | followed shows (localStorage `follows`, `unfollowed`): start/stop/rebind/undo, `statusOf`, background checks. Every change goes through `patch()` (re-reads storage) and fires `lumo:follows` |
+| `src/playback.ts` | `play()` → player's answer → tick, progress, following; `recoverPlay()` if Android killed Lumo meanwhile (localStorage `playing`) |
+| `src/screens/updates.ts`, `open.ts` | «Оновлення» + follow settings; `openRelease()` = add to TorrServer → files (shared with the torrents screen) |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
@@ -26,7 +30,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
 | `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook, **built-in TorrServer** (`lumo:tsLocal` start/stop/restart/status) |
 | `scripts/fetch-torrserver.sh` | downloads the official TorrServer build into `vendor/torrserver/<target>/` (gitignored); pinned to **MatriX.151** — the newer *Silo* line has no CLI flags (YAML only) |
-| `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component |
+| `android/.../ExternalPlayerPlugin.java` | Intent ACTION_VIEW `video/*`, optional package, VLC component; `startActivityForResult` **without NEW_TASK** (it cancels the result), resolves when the player closes |
 | `src/log.ts`, `src/debug.ts` | in-app journal (errors, toasts, failed requests, last 300) + `window.lumoDebug` (info/set/unset/reset/sync/logs/open/reload) |
 | `src/deeplink.ts` | `lumo://set?k=v…` / `lumo://sync` / `lumo://reset` — Android intent-filter, Electron `open-url`; always `window.confirm` (any app can open links) |
 | `scripts/lumo.mjs` | **debug CLI**: adb → WebView DevTools socket (`webview_devtools_remote_<pid>`) → `lumoDebug`; Mac via `--remote-debugging-port=9333` (`lumo mac start`). Devices in `scripts/devices.local.json` (gitignored). Prefer it over raw adb/CDP for device work |
@@ -47,6 +51,19 @@ spawned with `--port 18090.. --ip 127.0.0.1 --path <userData>/torrserver`; no au
 Stopped on `before-quit`; a stale one from a crash is killed on next start via `lumo.pid` (checked with `ps`).
 Renderer: `torrserver.isLocal()` / `startLocal()`; `streamUrl` uses the cached local URL. Peer port listens on all interfaces (normal for BitTorrent).
 Android plan: ship `android-arm7` (Mi TV is armeabi-v7a, 2 GB RAM; phone runs arm7 too) as `lib*.so` in jniLibs (W^X), run from a foreground service.
+
+## Following new episodes (v0.13.0)
+
+Series only, no anime, each device on its own (stage 3 — server, sync, Telegram — is not approved).
+- **Tied to tracker + author; the language is ignored.** Toloka: any author by default (no authors in titles).
+- Starts when an episode of a still-airing show is played, or by «🔔 Стежити» (bookmarks don't). After «Не стежити» only the button turns it on again.
+- `ready` (green, the only one counted on the badge): same tracker + author, surely has the episode, seeded; other quality is allowed and shown. `alt` (yellow): the episode by another author, or a "maybe" release of the followed author; others' "maybe" = old packs, never offered. Then `choose` (no binding yet), `own` (in the user's torrent, not searched), `wait`, `soon`, `sleep`, `done` (show over and watched → removed).
+- Only playing from the **torrents screen** moves the binding (`rebind`), with a toast and undo. «Продовжити» and buttons of found releases never do.
+- Limits: TMDB 6 h / 24 h; torrents only while an aired episode is missing — every 3 h, daily after 2 weeks, 30 min after an error; one show at a time with a 6 s pause (**jac.red answers 429 to back-to-back searches**). Prowlarr gets `Name S04E05` + `indexerIds`, jac.red gets just the name.
+- Tick: ≥ 85 % played; no answer from the player (Mac always) → ticked as before, except Vimu. ✓/○ next to a file («right» on the remote) sets/removes it. If the app was killed and no answer came back: ticked when ≥ 20 min passed.
+- Opened for one episode that is not there → toast, the release goes to `skip` for that episode.
+- Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
+- **Not tested on an Android device yet:** player answers (VLC extra names are from memory), recovery after a kill.
 
 ## Settings priority
 
@@ -96,6 +113,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 
 - TorrServer torrents are added with `save_to_db:false` → after a TS restart hash → 404; `Progress.link` is used to re-add.
 - `Card.note` (episode label) is display-only — `store.plain()` strips it before saving.
+- A screen that redraws itself must restore focus: `redraw()` in updates.ts does it by `data-k` (also after Back, via `Screen.lastFocus`).
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).

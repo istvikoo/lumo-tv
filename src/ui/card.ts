@@ -71,7 +71,9 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
     );
   }
 
-  return h('section', { class: 'row' }, h('h2', null, title), scroller);
+  const head = h('h2', null, title);
+  if (row?.action) head.appendChild(h('span', { f: true, class: 'chip ghost row-action', onclick: row.action.run }, row.action.label));
+  return h('section', { class: 'row' }, head, scroller);
 }
 
 export function gridEl(list: Card[]): HTMLElement {

@@ -432,7 +432,8 @@ async function main() {
       console.error(c.red(`✗ ${e.message}`));
     }
   }
-  process.exit(failed ? 1 : 0);
+  // not process.exit(): it would cut off long output written to a pipe
+  process.exitCode = failed ? 1 : 0;
 }
 
 main();

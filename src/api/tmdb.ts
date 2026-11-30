@@ -52,6 +52,8 @@ export function cards(list: any[] | undefined, forceType?: 'movie' | 'tv'): Card
 
 export interface Row {
   title: string;
+  /** button next to the title, phones only */
+  action?: { label: string; run: () => void };
   load: (page?: number) => Promise<Card[]>;
 }
 

@@ -1,9 +1,11 @@
-import { h, loader, errorBox, formatSize } from '../ui/dom';
+import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import * as ts from '../api/torrserver';
-import { isWatched, markWatched, setProgress, getProgress, watchKey, type Card } from '../store';
+import { isWatched, markWatched, unmarkWatched, setProgress, getProgress, watchKey, type Card } from '../store';
 import { episodeOf, episodeLabel, type Episode } from '../episodes';
 import { push, contentReady, current, type Screen } from '../router';
-import { playExternal } from '../player';
+import { play, type Play } from '../playback';
+import { watchedChanged, reportMissing } from '../follows';
+import { parseEp, type Release } from '../releases';
 import { focusEl } from '../nav';
 import { img } from '../api/tmdb';
 
@@ -18,7 +20,18 @@ function isSample(f: ts.TsFile, biggest: number): boolean {
 
 const collator = typeof Intl !== 'undefined' ? new Intl.Collator('uk', { numeric: true, sensitivity: 'base' }) : null;
 
-export function openFiles(card: Card, torrentTitle: string, hash: string, link = '') {
+export interface OpenOptions {
+  /** the search result this torrent came from */
+  rel?: Release;
+  /** picked in the torrent list: playing it changes who is followed */
+  rebind?: boolean;
+  /** start this episode right away ("S04E07") */
+  target?: string;
+  /** the release is known to have `target`: its only file is that episode even without a number */
+  exact?: boolean;
+}
+
+export function openFiles(card: Card, torrentTitle: string, hash: string, link = '', opts: OpenOptions = {}) {
   const listEl = h('div', { class: 'tlist' });
   listEl.appendChild(loader('Отримую список файлів…'));
   const el = h(
@@ -29,7 +42,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     listEl,
   );
   let cancelled = false;
-  let autoPlayed = false; // single file → start it once, on first successful load
+  let autoPlayed = false; // single file / wanted episode → start it once, on first successful load
   let videoIds: number[] = [];
   let epOf = new Map<number, Episode | null>(); // file id → parsed episode
   const wkey = (id: number) => {
@@ -72,6 +85,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     // bare numbers ("- 05", "05.mkv") count as episodes only for a series-like torrent
     const ctx = { series: card.type === 'tv' || videos.length > 1, torrentTitle };
     epOf = new Map(shown.map((f) => [f.id, episodeOf(f.path, ctx)]));
+    if (opts.target && opts.exact && videos.length === 1 && !epOf.get(videos[0].id)) epOf.set(videos[0].id, parseEp(opts.target));
     const list = shown.slice().sort((a, b) => {
       const ea = epOf.get(a.id);
       const eb = epOf.get(b.id);
@@ -85,23 +99,33 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     if (hiddenSamples) listEl.appendChild(h('p', { class: 'muted' }, `Приховано зразків (sample): ${hiddenSamples}`));
 
     // focus the first not-yet-watched file (continue series)
+    const labelOf = (f: ts.TsFile) => {
+      const ep = epOf.get(f.id);
+      return ep ? episodeLabel(ep) : '';
+    };
     let target: HTMLElement | null = null;
+    let wanted: HTMLElement | null = null; // the episode we were opened for
     for (const f of list) {
-      const row = fileRow(f);
+      const { line, row } = fileRow(f);
       if (!target && !watched(f.id)) target = row;
-      listEl.appendChild(row);
+      if (!wanted && opts.target && labelOf(f) === opts.target) wanted = row;
+      listEl.appendChild(line);
     }
     contentReady(s);
-    if (target) focusEl(target);
+    if (wanted || target) focusEl((wanted || target)!);
 
+    if (autoPlayed || current() !== s) return;
+    autoPlayed = true;
+    if (wanted) return wanted.click();
+    if (opts.target) {
+      toast(`У цій роздачі ще немає ${opts.target}`, 5000);
+      return reportMissing(card, opts.target, link);
+    }
     // only one video (a film, or nCore film + hidden sample): play it right away
-    if (videos.length === 1 && !autoPlayed && current() === s) {
-      autoPlayed = true;
-      const only = listEl.querySelector<HTMLElement>('.file');
-      if (only) {
-        focusEl(only);
-        only.click();
-      }
+    const only = videos.length === 1 ? listEl.querySelector<HTMLElement>('.file') : null;
+    if (only) {
+      focusEl(only);
+      only.click();
     }
   }
 
@@ -114,26 +138,29 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
       'div',
       {
         f: true,
-        class: 'titem file' + (watched(f.id) ? ' watched' : ''),
+        class: 'titem file',
         onclick: async () => {
           const title = label ? `${card.title} — ${label}` : card.title;
-          try {
-            await playExternal(ts.streamUrl(hash, f), title);
-          } catch {
-            return;
-          }
-          markWatched(hash, f.id, wkey(f.id));
-          row.classList.add('watched');
-          setProgress({
+          const p: Play = {
             card,
             hash,
             link,
             torrent: torrentTitle,
             label,
-            watched: videoIds.filter((id) => watched(id)).length,
-            total: videoIds.length,
+            file: f.id,
+            wkey: wkey(f.id),
+            videos: videoIds.map((id): [number, string | null] => [id, wkey(id)]),
+            labels: videoIds.map((id) => epOf.get(id)).filter((x): x is Episode => !!x).map(episodeLabel),
+            ...(opts.rel ? { rel: opts.rel } : {}),
+            ...(opts.rebind ? { rebind: true } : {}),
             at: Date.now(),
-          });
+          };
+          try {
+            await play(p, ts.streamUrl(hash, f), title);
+          } catch {
+            return; // no player: already told
+          }
+          paint();
         },
       },
       h(
@@ -153,7 +180,28 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
         ? h('div', { class: 'ep-badge' }, h('span', { class: 'ep-s' }, `S${pad(ep.s)}`), h('span', { class: 'ep-e' }, `E${pad(ep.e)}`))
         : null,
     );
-    return row;
+    // remote: "right" from the file; sets or removes the tick by hand
+    const tick = h('div', {
+      f: true,
+      class: 'tick',
+      onclick: () => {
+        if (watched(f.id)) unmarkWatched(hash, f.id, wkey(f.id));
+        else markWatched(hash, f.id, wkey(f.id));
+        const p = getProgress(card);
+        if (p && p.hash === hash) setProgress({ ...p, watched: videoIds.filter((id) => watched(id)).length });
+        watchedChanged(card);
+        paint();
+      },
+    });
+    const paint = () => {
+      const on = watched(f.id);
+      row.classList.toggle('watched', on);
+      tick.classList.toggle('on', on);
+      tick.textContent = on ? '✓' : '○';
+      tick.title = on ? 'Прибрати позначку «переглянуто»' : 'Позначити як переглянуте';
+    };
+    paint();
+    return { row, line: h('div', { class: 'file-line' }, row, tick) };
   }
 }
 

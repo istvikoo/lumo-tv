@@ -41,6 +41,7 @@ function tmdb(path: string, q: URLSearchParams) {
       number_of_seasons: 3,
       number_of_episodes: 24,
       production_countries: [{ iso_3166_1: 'UA' }],
+      ...(type === 'tv' && airing(id) ? AIRING() : {}),
       credits: { cast: [{ name: 'Актор Перший' }, { name: 'Акторка Друга' }], crew: [{ job: 'Director', name: 'Режисер Тестовий' }] },
       recommendations: list(id % 97, 1, type),
     };
@@ -52,14 +53,51 @@ function tmdb(path: string, q: URLSearchParams) {
   return list(seed, page, type);
 }
 
+// Shows whose id ends with 1 are still airing: S03E05 is out, S03E06 comes in 3 days.
+// What the trackers have for S03E05: /mock/scenario?set=ready|720|alt|maybe|none|fail|next
+const airing = (id: number) => id % 10 === 1;
+let scenario = 'ready';
+const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const AIRING = () => ({
+  status: 'Returning Series',
+  last_episode_to_air: { season_number: 3, episode_number: scenario === 'next' ? 6 : 5, air_date: day(-2) },
+  next_episode_to_air: { season_number: 3, episode_number: scenario === 'next' ? 7 : 6, air_date: day(3) },
+});
+
+/** Scene releases of an airing show: PTHD on nCore up to E04, then by scenario. */
+function episodes(show: string) {
+  const name = show.replace(/ /g, '.');
+  const rel = (tail: string, hash: string, tracker = 'ncore') => ({
+    Title: `${name}.${tail}`,
+    Tracker: tracker,
+    Details: `https://tracker.test/details/${hash}`,
+    Size: 3 * 1024 ** 3,
+    Seeders: 40,
+    Peers: 5,
+    MagnetUri: `magnet:?xt=urn:btih:ep${hash}${'a'.repeat(34)}`,
+    PublishDate: new Date(Date.now() - 86400000).toISOString(),
+  });
+  const out = [1, 2, 3, 4].map((n) => rel(`S03E0${n}.1080p.WEB-DL.HUN.ENG-PTHD`, `030${n}`));
+  out.push(rel('S03E04.1080p.WEB-DL.HUN-Jocika', '0304b'));
+  out.push(rel('S03E05.1080p.WEB-DL-CAKES', '0305c', 'HunTorrent')); // another tracker: never offered
+  out.push(rel('Stories.S03E05.1080p.WEB-DL.HUN-PTHD', '0305d')); // another show: never offered
+  if (scenario === 'ready' || scenario === 'next') out.push(rel('S03E05.1080p.WEB-DL.HUN.ENG-PTHD', '0305'));
+  if (scenario === 'next') out.push(rel('S03E06.1080p.WEB-DL.HUN.ENG-PTHD', '0306'));
+  if (scenario === '720') out.push(rel('S03E05.720p.WEB-DL.HUN.ENG-PTHD', '0305'));
+  if (scenario === 'alt' || scenario === '720') out.push(rel('S03E05.1080p.WEB-DL.HUN-Jocika', '0305b'));
+  if (scenario === 'maybe') out.push(rel('S03.1080p.WEB-DL.HUN.ENG-PTHD', '0399'));
+  return out;
+}
+
 const SEASONS = ['S01-S03', 'S02', '(3 сезон: 1-7 серии из 13)', 'S03E05', 'S01-S02', 'COMPLETE', 'S03', 'без номера'];
 
 function jackett(q: URLSearchParams) {
   const query = q.get('Query') || '';
   const quals = ['2160p HDR10 HEVC', '1080p BDRip', '720p WEB-DL', '1080p WEB-DL UKR', 'DVDRip'];
+  const show = /^(show \d*1)(?: s\d\de\d\d)?$/i.exec(query.trim());
   return {
     Indexers: [{ Name: 'mock' }],
-    Results: Array.from({ length: 14 }, (_, i) => ({
+    Results: (show ? episodes(show[1]) : []).concat(Array.from({ length: 14 }, (_, i) => ({
       Title: `${query} ${/^show/i.test(query) ? SEASONS[i % SEASONS.length] : 'Movie'} ${quals[i % quals.length]} #${i}`,
       Tracker: ['ncore', 'torrentby, bitru, kinozal, nnmclub, rutor, megapeer', 'Toloka.to', 'HunTorrent'][i % 4],
       Size: (1 + i * 1.7) * 1024 ** 3,
@@ -67,7 +105,7 @@ function jackett(q: URLSearchParams) {
       Peers: (i * 1313) % 4400,
       MagnetUri: `magnet:?xt=urn:btih:${String(i).padStart(40, 'a')}`,
       PublishDate: new Date(Date.now() - i * 86400000 * 9).toISOString(),
-    })),
+    })) as any[]),
   };
 }
 
@@ -82,6 +120,15 @@ function torrserver(body: any) {
     if (!added.has(body.hash)) return null; // like real TorrServer: unknown hash → 404
     const ready = Date.now() - (added.get(body.hash) || 0) > 2000;
     if (!ready) return { hash: body.hash, stat: 1 };
+    const ep = /^ep(\d\d)(\d\d)/.exec(body.hash);
+    if (ep) {
+      const nums = ep[2] === '99' ? [1, 2, 3] : [+ep[2]]; // …99 = a season pack without the newest episodes
+      return {
+        hash: body.hash,
+        stat: 3,
+        file_stats: nums.map((n) => ({ id: n, path: `Show.S${ep[1]}E0${n}.1080p.mkv`, length: 3 * 1024 ** 3 })),
+      };
+    }
     if (/7$/.test(body.hash)) {
       // anime-style names without SxxExx
       return {
@@ -126,6 +173,11 @@ export function mockPlugin(): Plugin {
         };
         const delay = (fn: () => void) => setTimeout(fn, 300);
         if (url.pathname.startsWith('/tmdb/')) return delay(() => send(tmdb(url.pathname.slice(5), url.searchParams)));
+        if (url.pathname === '/scenario') return send({ scenario: (scenario = url.searchParams.get('set') || scenario) });
+        if (url.pathname.startsWith('/jackett/') && scenario === 'fail') {
+          res.statusCode = 500;
+          return res.end();
+        }
         if (url.pathname.startsWith('/jackett/')) return delay(() => send(jackett(url.searchParams)));
         if (url.pathname === '/ts/echo') return send('MatriX.mock');
         if (url.pathname === '/slow') return; // never answers: for timeout tests

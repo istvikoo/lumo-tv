@@ -5,6 +5,9 @@ import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, 
 import { push, contentReady, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
+import { playOffer, readyLabel, openFollowSettings } from './updates';
+import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
+import { bindingLabel } from '../releases';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -46,18 +49,58 @@ async function load(s: Screen, c: Card) {
     toast(on ? 'Додано в закладки' : 'Прибрано з закладок');
   };
 
+  let starting = false;
   const recs = cards(d.recommendations?.results, c.type);
   const prog = getProgress(card);
   // e.g. "S02E07" when every episode is its own torrent; checked against what has aired
   const oneEpisodeTorrent = wantsNextEpisode(prog); // watched a single-episode torrent
   const nextInfo = resolveNext(oneEpisodeTorrent, d);
-  const next = nextInfo.label;
+  // followed show with a new episode found: one button instead of a search
+  const follow = getFollow(card);
+  const st = follow ? statusOf(follow) : null;
+  const ready = st?.kind === 'ready' ? st : null;
+  const next = ready && ready.ep === nextInfo.label ? null : nextInfo.label;
+  const focusAt = ready ? 'ready' : next ? 'next' : prog ? 'prog' : 'find';
+  const at = (id: string) => ({ class: 'btn' + (focusAt === id ? ' primary' : ''), 'data-autofocus': focusAt === id ? '' : null });
+  const followBtn =
+    follow || !cannotFollow(card, d)
+      ? h(
+          'button',
+          {
+            f: true,
+            class: 'btn',
+            onclick: async () => {
+              if (getFollow(card)) return openFollowSettings(card);
+              if (starting) return;
+              starting = true;
+              try {
+                const f = await startFollowing(card, d);
+                toast(
+                  f.binding
+                    ? 'Стежу: ' + bindingLabel(f.binding)
+                    : 'Стежу. Увімкни серію з потрібної роздачі — запам’ятаю її автора',
+                  5000,
+                );
+              } finally {
+                starting = false;
+              }
+              followBtn!.textContent = followLabel(card);
+            },
+          },
+          followLabel(card),
+        )
+      : null;
   const showName = card.original || card.title;
   const tv = c.type === 'tv' ? tvInfo(d, showName, card, prog?.label) : null;
   // back from watching → redraw so "Продовжити" shows the latest episode
-  const progSig = JSON.stringify(prog || null);
+  const sig = () => {
+    const f = getFollow(card);
+    const x = f ? statusOf(f) : null;
+    return JSON.stringify([getProgress(card) || null, x && [x.kind, x.ep]]);
+  };
+  const shown = sig();
   s.onShow = () => {
-    if (JSON.stringify(getProgress(card) || null) !== progSig) load(s, c);
+    if (sig() !== shown) load(s, c);
   };
 
   s.el.innerHTML = '';
@@ -95,13 +138,15 @@ async function load(s: Screen, c: Card) {
           h(
             'div',
             { class: 'buttons' },
+            ready
+              ? h('button', { f: true, ...at('ready'), onclick: () => playOffer(s, card, ready.ep, ready.offer) }, readyLabel(ready))
+              : null,
             next
               ? h(
                   'button',
                   {
                     f: true,
-                    class: 'btn primary',
-                    'data-autofocus': '',
+                    ...at('next'),
                     onclick: () => openTorrents(card, `${showName} ${next}`),
                   },
                   '▶ Наступна серія · ' + next,
@@ -112,9 +157,8 @@ async function load(s: Screen, c: Card) {
                   'button',
                   {
                     f: true,
-                    class: 'btn' + (next ? '' : ' primary'),
-                    'data-autofocus': next ? null : '',
-                    onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link),
+                    ...at('prog'),
+                    onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel }),
                   },
                   (oneEpisodeTorrent ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
                 )
@@ -123,12 +167,12 @@ async function load(s: Screen, c: Card) {
               'button',
               {
                 f: true,
-                class: 'btn' + (prog ? '' : ' primary'),
-                'data-autofocus': prog ? null : '',
+                ...at('find'),
                 onclick: () => openTorrents(card),
               },
               prog ? 'Інша роздача' : '▶ Торренти',
             ),
+            followBtn,
             favBtn,
           ),
           nextInfo.note ? h('div', { class: 'next-note' }, nextInfo.note) : null,
@@ -139,6 +183,10 @@ async function load(s: Screen, c: Card) {
     ),
   );
   contentReady(s);
+}
+
+function followLabel(c: Card) {
+  return getFollow(c) ? '🔔 Стежу' : '🔔 Стежити';
 }
 
 function favLabel(c: Card) {

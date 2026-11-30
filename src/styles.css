@@ -451,3 +451,62 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .tsize, .m-touch .tdate, .m-touch .tinfo .peers { min-width: 0; }
   .m-touch .tdate { margin-left: 1.2rem; }
 }
+
+/* ---------- following: updates screen, badge, manual tick ---------- */
+.menu-item { position: relative; }
+.menu-badge {
+  position: absolute; top: 0.4rem; left: 2.5rem;
+  min-width: 1.7rem; padding: 0 0.4rem;
+  border-radius: 1rem;
+  background: var(--good); color: #0b1f12;
+  font-size: 1.1rem; font-weight: 800; line-height: 1.7rem; text-align: center;
+}
+.menu-badge:empty { display: none; }
+
+.upd-head { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 1.4rem; }
+.upd-empty { font-size: 1.4rem; line-height: 1.5; max-width: 60rem; }
+.upd {
+  display: flex;
+  margin-bottom: 0.9rem; padding: 1rem 1.4rem;
+  border-radius: 1.2rem;
+  background: var(--bg2);
+  border-left: 0.4rem solid var(--bg3);
+}
+.upd-ready { border-left-color: var(--good); }
+.upd-alt, .upd-choose { border-left-color: var(--accent); }
+.upd-poster { flex: none; width: 6.4rem; height: 9.6rem; margin-right: 1.6rem; border-radius: 0.6rem; overflow: hidden; background: var(--bg3); }
+.upd-poster img { width: 100%; height: 100%; object-fit: cover; }
+.upd-main { flex: 1; min-width: 0; }
+.upd-title { font-size: 1.6rem; font-weight: 700; }
+.upd-text { font-size: 1.25rem; margin-top: 0.3rem; }
+.upd-bind { font-size: 1.1rem; color: var(--muted); margin-top: 0.2rem; }
+.upd .dot { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.7rem; border-radius: 50%; background: var(--muted); }
+.upd-ready .dot { background: var(--good); }
+.upd-alt .dot, .upd-choose .dot { background: var(--accent); }
+.upd-buttons { display: flex; flex-wrap: wrap; margin-top: 0.6rem; }
+.upd-buttons .btn { margin: 0.3rem 0.8rem 0.3rem 0; }
+.btn.dashed { background: none; color: var(--accent); box-shadow: inset 0 0 0 0.15rem var(--bg3); border: 0.15rem dashed var(--accent); }
+.btn.dashed.focused { background: var(--focus); color: var(--bg); }
+.follow-set .buttons .btn { margin-bottom: 0.8rem; }
+.details .buttons .btn { margin-bottom: 0.8rem; }
+
+.file-line { display: flex; align-items: stretch; margin-bottom: 0.6rem; }
+.file-line .titem { flex: 1; min-width: 0; margin-bottom: 0; }
+.tick {
+  flex: none; width: 5rem; margin-left: 0.6rem;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 0.8rem; border: 0.2rem solid transparent;
+  background: var(--bg2); color: var(--muted); font-size: 1.8rem;
+}
+.tick.on { color: var(--good); }
+.tick.focused { border-color: var(--focus); background: var(--bg3); }
+
+.row-action { display: none; }
+@media (max-width: 700px) {
+  .m-touch .m-history { display: none; }
+  .m-touch .menu-badge { top: 0.2rem; left: 50%; margin-left: 0.4rem; }
+  .m-touch .row-action { display: inline-block; float: right; margin: 0 1.6rem 0 0; font-weight: 400; }
+  .m-touch .upd { padding: 1rem; }
+  .m-touch .upd-poster { margin-right: 1.2rem; }
+  .m-touch .tick { width: 4.4rem; }
+}

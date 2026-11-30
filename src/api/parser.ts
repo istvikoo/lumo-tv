@@ -15,6 +15,8 @@ export interface TorrentResult {
   date: number; // ms
   quality: string;
   source: string; // which search source returned it
+  page: string; // the release's page on the tracker ('' if unknown)
+  indexerId?: number; // Prowlarr only
 }
 
 export interface SearchOutcome {
@@ -122,10 +124,12 @@ export function sources(): Source[] {
   return list;
 }
 
-async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
+async function searchOne(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
   const base = normalizeUrl(src.url);
   if (src.type === 'prowlarr') {
-    const url = `${base}/api/v1/search?type=search&limit=200&query=${encodeURIComponent(query)}`;
+    const url =
+      `${base}/api/v1/search?type=search&limit=200&query=${encodeURIComponent(query)}` +
+      (indexerId ? `&indexerIds=${indexerId}` : '');
     const data = await request<any[]>(url, { headers: { 'X-Api-Key': src.key.trim() }, timeout: 60000 });
     return (Array.isArray(data) ? data : []).map((r) => withTrackers({
       title: r.title || '',
@@ -137,6 +141,8 @@ async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
       date: toTime(r.publishDate),
       quality: detectQuality(r.title || ''),
       source: src.name,
+      page: r.infoUrl || '',
+      ...(r.indexerId ? { indexerId: r.indexerId } : {}),
     }));
   }
   const url =
@@ -153,6 +159,7 @@ async function searchOne(src: Source, query: string): Promise<TorrentResult[]> {
     date: toTime(r.PublishDate),
     quality: detectQuality(r.Title || ''),
     source: src.name,
+    page: r.Details || '',
   }));
 }
 
@@ -193,6 +200,37 @@ export async function searchTorrents(query: string): Promise<SearchOutcome> {
   const all = settled.flatMap((x) => (x.ok ? x.r : []));
   if (!all.length && errors.length === list.length) throw new Error(errors.join('\n'));
   return { results: dedupe(all.filter((r) => r.link)), errors };
+}
+
+/**
+ * Narrow search for a followed show: only the source (and, in Prowlarr, only the
+ * tracker) its releases come from. Prowlarr understands "Name S04E05"; jac.red-like
+ * sources write "4 сезон" in titles, so there we search by name.
+ */
+export async function searchBound(
+  bound: { source: string; indexerId?: number },
+  name: string,
+  episode: string,
+): Promise<TorrentResult[]> {
+  const list = sources();
+  // the source may have been renamed / replaced in settings: then ask all of them
+  const own = list.filter((s) => s.name === bound.source);
+  const use = own.length ? own : list;
+  if (!use.length) throw new Error('Не налаштовано жодного джерела торрентів');
+  const settled = await Promise.all(
+    use.map((src) =>
+      searchOne(
+        src,
+        src.type === 'prowlarr' ? `${name} ${episode}` : name,
+        own.length ? bound.indexerId : undefined,
+      ).then(
+        (r) => ({ r, e: null as unknown }),
+        (e) => ({ r: [] as TorrentResult[], e }),
+      ),
+    ),
+  );
+  if (settled.every((x) => x.e)) throw settled[0].e;
+  return dedupe(settled.flatMap((x) => x.r).filter((r) => r.link));
 }
 
 /** Check one configured source (index in sources()). */

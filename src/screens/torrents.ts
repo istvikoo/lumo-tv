@@ -1,13 +1,12 @@
 import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { textField, chips } from '../ui/field';
 import { searchTorrents, extraTags, isUkrainian, type TorrentResult } from '../api/parser';
-import * as ts from '../api/torrserver';
-import { img, details } from '../api/tmdb';
+import { details } from '../api/tmdb';
 import { parseContents, seasonLabel, showInfo, hasSeason, type Contents, type ShowInfo } from '../seasons';
 import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
-import { openFiles } from './files';
+import { openRelease } from './open';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
 /** Hungarian trackers: their releases get a flag. */
@@ -44,7 +43,6 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
   let show: ShowInfo | null = null; // null: film, anime or no TMDB data → no season labels
   let contents = new Map<TorrentResult, Contents>();
   let results: TorrentResult[] = [];
-  let busy = false;
   let runId = 0; // bumps on every search; older responses are ignored
 
   const listEl = h('div', { class: 'tlist' });
@@ -284,23 +282,6 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
   }
 
   async function select(r: TorrentResult) {
-    if (busy) return;
-    busy = true;
-    s.busy = true;
-    const overlay = h('div', { class: 'overlay' }, loader('Додаю в TorrServer…'));
-    el.appendChild(overlay);
-    try {
-      const t = await ts.add(r.link, card.title, img(card.poster, 'w342'));
-      if (current() === s) openFiles(card, r.title, t.hash, r.link); // user may have pressed Back
-    } catch (e: any) {
-      if (current() === s) {
-        toast(e?.message || String(e), 5000);
-        focusFirst(listEl);
-      }
-    } finally {
-      overlay.remove();
-      busy = false;
-      s.busy = false;
-    }
+    if (!(await openRelease(s, card, r, { rebind: true })) && current() === s) focusFirst(listEl);
   }
 }

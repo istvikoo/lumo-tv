@@ -1,0 +1,92 @@
+// Starting a file and deciding, once the player is closed, whether it was watched.
+// Android answers only when the user comes back; the system may kill Lumo meanwhile
+// (2 GB TVs), so what is being played is kept in localStorage until the answer comes.
+
+import { App } from '@capacitor/app';
+import { read, write, isWatched, markWatched, setProgress, type Card } from './store';
+import { playExternal } from './player';
+import { playedEnough, type PlayResult, type Release } from './releases';
+import { notePlayed, watchedChanged } from './follows';
+import { details } from './api/tmdb';
+import { log } from './log';
+import { toast } from './ui/dom';
+import { isAndroid } from './platform';
+
+export interface Play {
+  card: Card;
+  hash: string;
+  link: string;
+  torrent: string;
+  label: string; // "S04E06" or ''
+  file: number;
+  wkey: string | null;
+  /** every video in the torrent: [file id, watch key] */
+  videos: [number, string | null][];
+  /** episodes in the torrent */
+  labels: string[];
+  rel?: Release;
+  rebind?: boolean;
+  at: number;
+}
+
+/** Resolves when playback is over (Mac / browser: at once). Throws if no player opened. */
+export async function play(p: Play, url: string, title: string) {
+  write('playing', p);
+  let result: PlayResult | null;
+  try {
+    result = await playExternal(url, title);
+  } catch (e) {
+    write('playing', null);
+    throw e;
+  }
+  finish(p, playedEnough(result, Date.now() - p.at), result);
+}
+
+function finish(p: Play, watched: boolean, result: PlayResult | null) {
+  write('playing', null);
+  if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
+  if (watched) markWatched(p.hash, p.file, p.wkey);
+  else if (result?.duration)
+    toast(`Зупинено на ${Math.round(((result.position || 0) / result.duration) * 100)} % — поки не позначаю як переглянуте`, 4000);
+  saveProgress(p);
+  notePlayed(p, () => details('tv', p.card.id)).catch((e) => log('warn', 'follow not started:', p.card.title, e));
+  watchedChanged(p.card);
+}
+
+/**
+ * Lumo was killed while the player was open: take the answer Android kept for us
+ * (Capacitor's appRestoredResult), or judge by the time that has passed.
+ */
+export function recoverPlay(done: () => void) {
+  const p = read<Play | null>('playing', null);
+  if (!isAndroid || !p) return;
+  let handled = false;
+  const end = (watched: boolean, r: PlayResult | null) => {
+    if (handled) return;
+    handled = true;
+    finish(p, watched, r);
+    done();
+  };
+  App.addListener('appRestoredResult', (r) => {
+    if (r.pluginId !== 'ExternalPlayer') return;
+    const result = r.success ? (r.data as PlayResult) : null;
+    end(result ? playedEnough(result, Date.now() - p.at) : false, result);
+  });
+  setTimeout(() => end(Date.now() - p.at > 20 * 60000, null), 4000);
+}
+
+/** "Continue watching" needs the torrent even if the episode was not finished. */
+function saveProgress(p: Play) {
+  setProgress({
+    card: p.card,
+    hash: p.hash,
+    link: p.link,
+    torrent: p.torrent,
+    label: p.label,
+    watched: p.videos.filter(([id, wkey]) => isWatched(p.hash, id, wkey)).length,
+    total: p.videos.length,
+    at: p.at,
+    eps: p.labels,
+    ...(p.rel ? { rel: p.rel } : {}),
+  });
+}

@@ -14,6 +14,8 @@ import { toast, h, loader } from './ui/dom';
 import { refreshRemote, remoteUpdatedAt } from './remote';
 import { isDesktop } from './platform';
 import { isLocal, startLocal } from './api/torrserver';
+import { checkFollows, installFollows } from './follows';
+import { recoverPlay } from './playback';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -110,12 +112,16 @@ if (isDesktop) {
     if (Date.now() - lastSync < 5 * 60 * 1000) return;
     lastSync = Date.now();
     syncRemote(true);
+    checkFollows();
   });
 }
 
 if (Capacitor.isNativePlatform()) {
   App.addListener('backButton', goBack);
-  App.addListener('resume', () => syncRemote(true));
+  App.addListener('resume', () => {
+    syncRemote(true);
+    checkFollows();
+  });
 }
 
 /** Pull remote config; tell the user if something actually changed. */
@@ -151,5 +157,10 @@ if (isLocal()) startLocal().catch(() => {});
   }
   uiShown = true;
   openSection('home');
+  // Android closed Lumo while a player was open: finish what was being watched
+  recoverPlay(() => {
+    if (depth() === 1 && currentSection() === 'home') openSection('home');
+  });
+  installFollows();
   installDeepLinks();
 })();

@@ -16,6 +16,8 @@ const cases: C[] = [
   ['Show/Episode 10.mp4', true, '', 'S01E10'],
   ['Show/EP08.mkv', true, '', 'S01E08'],
   ['01.mkv', true, '', 'S01E01'],
+  ['07. Title.mkv', true, 'Король Талсы / Tulsa King [04x01-07 из 10] (2026) WEB-DL 1080p', 'S04E07'],
+  ['07.mkv', true, 'Show 1920x1080', 'S01E07'],
   // films / things that must NOT become episodes
   ['21.Jump.Street.2012.1080p.BluRay.mkv', false, '', null],
   ['1917.2019.2160p.UHD.mkv', false, '', null],

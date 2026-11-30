@@ -5,9 +5,11 @@ import { homeRows, movieRows, tvRows, animeRows, cartoonRows, recommendations, t
 import { settings, favorites, history, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
 import { searchScreen } from './search';
+import { updatesScreen } from './updates';
+import { readyFollows, statusOf } from '../follows';
 import { settingsScreen } from './settings';
 
-export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'favorites' | 'history' | 'settings';
+export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
 
 let shown: Section = 'home';
 
@@ -24,7 +26,7 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, [historyRow(), ...homeRows, ...similarRows()].filter((r): r is Row => !!r));
+      return rowsScreen(id, [newEpisodesRow(), historyRow(), ...homeRows, ...similarRows()].filter((r): r is Row => !!r));
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -35,6 +37,8 @@ function make(id: Section): Screen {
       return rowsScreen(id, animeRows());
     case 'search':
       return searchScreen();
+    case 'updates':
+      return updatesScreen();
     case 'favorites':
       return libraryScreen(id, 'Закладки', favorites, 'Тут з’являться фільми, які ти додаси в закладки.');
     case 'history':
@@ -44,6 +48,22 @@ function make(id: Section): Screen {
   }
 }
 
+/** «Нові серії»: followed shows with an episode ready to play (its page focuses ▶). */
+function newEpisodesRow(): Row | null {
+  const list = readyFollows();
+  if (!list.length) return null;
+  return {
+    title: 'Нові серії',
+    load: async (page = 1) =>
+      page > 1
+        ? []
+        : list.map((f) => {
+            const st = statusOf(f);
+            return { ...f.card, note: st.kind === 'ready' ? [st.ep, st.offer.quality].filter(Boolean).join(' · ') : '' };
+          }),
+  };
+}
+
 /** «Історія»: recently opened / watched titles, with the last episode if any. */
 function historyRow(): Row | null {
   const hist = history();
@@ -51,6 +71,8 @@ function historyRow(): Row | null {
   const prog = new Map(progressList().map((p) => [p.card.type + p.card.id, p]));
   return {
     title: 'Історія',
+    // phones have no room for «Історія» in the bottom bar
+    action: { label: 'Уся історія', run: () => openSection('history') },
     load: async (page = 1) =>
       page > 1
         ? []
@@ -99,7 +121,11 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   const s: Screen = { el: withMenu(active, content) };
   if (active === 'home') {
     // rebuild personal rows when coming back after watching something
-    const sig = () => JSON.stringify(progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10));
+    const sig = () =>
+      JSON.stringify([
+        progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10),
+        readyFollows().map((f) => [f.card.id, f.target]),
+      ]);
     const built = sig();
     s.onShow = () => {
       if (sig() !== built) setTimeout(() => openSection('home'), 0);
