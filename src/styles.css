@@ -510,3 +510,20 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .upd-poster { margin-right: 1.2rem; }
   .m-touch .tick { width: 4.4rem; }
 }
+
+/* ---------- episode buttons on the series page ---------- */
+.eps { margin-top: 2rem; }
+.eps-head { margin-bottom: 1rem; font-size: 1.2rem; }
+.eps-head b { font-size: 1.6rem; margin-right: 1.2rem; }
+.eps-grid { display: flex; flex-wrap: wrap; }
+.ep-btn {
+  position: relative;
+  width: 6.4rem; height: 4.6rem; margin: 0 0.9rem 0.9rem 0;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 1rem; border: 0.2rem solid transparent;
+  background: var(--bg3); font-size: 1.5rem; font-weight: 700;
+}
+.ep-btn.watched { background: none; border-color: var(--bg3); color: var(--muted); }
+.ep-btn.now { border-color: var(--accent); color: var(--accent); }
+.ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
+.ep-tick { position: absolute; top: 0.2rem; right: 0.6rem; color: var(--good); font-size: 1.2rem; }

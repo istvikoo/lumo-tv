@@ -94,6 +94,10 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     });
 
     videoIds = shown.map((f) => f.id);
+    // the series page shows buttons for these (also fills in torrents started before v0.13)
+    const eps = videoIds.map((id) => epOf.get(id)).filter((x): x is Episode => !!x).map(episodeLabel);
+    const prog = getProgress(card);
+    if (prog && prog.hash === hash && eps.length && JSON.stringify(prog.eps) !== JSON.stringify(eps)) setProgress({ ...prog, eps });
     listEl.innerHTML = '';
     if (!videos.length) listEl.appendChild(h('p', { class: 'muted' }, 'Відеофайлів не знайдено, показую всі файли.'));
     if (hiddenSamples) listEl.appendChild(h('p', { class: 'muted' }, `Приховано зразків (sample): ${hiddenSamples}`));

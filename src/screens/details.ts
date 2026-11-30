@@ -1,13 +1,16 @@
 import { h, loader, errorBox, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
+import { episodesEl } from '../ui/episodes';
+import { showInfo } from '../seasons';
+import { focusEl } from '../nav';
 import { details, img, cards } from '../api/tmdb';
-import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, type Card } from '../store';
-import { push, contentReady, type Screen } from '../router';
+import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card } from '../store';
+import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
 import { playOffer, readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
-import { bindingLabel } from '../releases';
+import { bindingLabel, bindingOf } from '../releases';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -96,13 +99,26 @@ async function load(s: Screen, c: Card) {
   const sig = () => {
     const f = getFollow(card);
     const x = f ? statusOf(f) : null;
-    return JSON.stringify([getProgress(card) || null, x && [x.kind, x.ep]]);
+    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep]]);
   };
+  // showInfo is null for anime: no buttons there
+  const eps =
+    c.type === 'tv' && prog?.eps && showInfo(d)
+      ? episodesEl({
+          labels: prog.eps,
+          watched: watchedEpisodes(card),
+          last: prog.label,
+          info: prog.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace('автор невідомий · ', '') : '',
+          play: (label) => openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label }),
+        })
+      : null;
   const shown = sig();
   s.onShow = () => {
     if (sig() !== shown) load(s, c);
   };
 
+  const active = document.activeElement;
+  const keep = active && s.el.contains(active) ? active.getAttribute('data-ep') : null;
   s.el.innerHTML = '';
   s.el.appendChild(
     h(
@@ -176,6 +192,7 @@ async function load(s: Screen, c: Card) {
             favBtn,
           ),
           nextInfo.note ? h('div', { class: 'next-note' }, nextInfo.note) : null,
+          eps,
           tv,
         ),
       ),
@@ -183,6 +200,9 @@ async function load(s: Screen, c: Card) {
     ),
   );
   contentReady(s);
+  // back from an episode → stay on its button
+  const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
+  if (same) focusEl(same);
 }
 
 function followLabel(c: Card) {

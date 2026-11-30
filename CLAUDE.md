@@ -20,6 +20,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/follows.ts` | followed shows (localStorage `follows`, `unfollowed`): start/stop/rebind/undo, `statusOf`, background checks. Every change goes through `patch()` (re-reads storage) and fires `lumo:follows` |
 | `src/playback.ts` | `play()` → player's answer → tick, progress, following; `recoverPlay()` if Android killed Lumo meanwhile (localStorage `playing`) |
 | `src/screens/updates.ts`, `open.ts` | «Оновлення» + follow settings; `openRelease()` = add to TorrServer → files (shared with the torrents screen) |
+| `src/ui/episodes.ts` | episode buttons on the series page: only episodes of the user's own torrent (`Progress.eps`, refreshed by the files screen), not anime, hidden for a single episode; seasons > 30 are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
