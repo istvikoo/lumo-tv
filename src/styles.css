@@ -211,6 +211,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   margin-right: 0.5rem !important;
 }
 .tag.hot { background: var(--accent); color: var(--accent-text); }
+.tag.season { background: #2b63c6; color: #fff; white-space: nowrap; }
+.tag.season.full { background: #4cd17a; color: #0b1f12; }
 .seeds { color: var(--good); font-weight: 600; }
 .seeds.low { color: var(--bad); }
 .watched-mark { display: none; color: var(--good); }
@@ -297,7 +299,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .p-desktop .screen.page { padding-left: 6.5rem; }
 .p-desktop .details-head { padding-left: 7rem; }
 .tracker { color: var(--text); font-weight: 600; }
-.trackers .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
+.trackers .chip, .seasons-filter .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
 
 /* ---------- touch mode (phones / tablets) ---------- */
 .m-touch { font-size: clamp(8px, calc(min(100vw, 100vh) / 40), 14px); }

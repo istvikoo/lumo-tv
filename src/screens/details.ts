@@ -199,7 +199,7 @@ function tvInfo(d: any, base: string, card: Card, watchingLabel?: string): HTMLE
             f: true,
             class: 'chip ghost' + (x.season_number === current ? ' current' : ''),
             title: x.air_date ? ukDate(x.air_date) : '',
-            onclick: () => openTorrents(card, `${base} S${pad2(x.season_number)}`),
+            onclick: () => openTorrents(card, `${base} S${pad2(x.season_number)}`, x.season_number),
           },
           `Сезон ${x.season_number} · ${x.episode_count} сер.`,
         ),

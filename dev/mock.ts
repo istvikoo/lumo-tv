@@ -35,6 +35,9 @@ function tmdb(path: string, q: URLSearchParams) {
       overview: 'Тестовий опис фільму. Герої вирушають у подорож, яка змінить усе. '.repeat(3),
       genres: [{ name: 'Драма' }, { name: 'Пригоди' }],
       runtime: 128,
+      status: 'Ended',
+      seasons: [7, 13, 13].map((n, i) => ({ season_number: i + 1, episode_count: n, air_date: `200${i}-01-01` })),
+      last_episode_to_air: { season_number: 3, episode_number: 13, air_date: '2003-01-01' },
       number_of_seasons: 3,
       number_of_episodes: 24,
       production_countries: [{ iso_3166_1: 'UA' }],
@@ -49,13 +52,15 @@ function tmdb(path: string, q: URLSearchParams) {
   return list(seed, page, type);
 }
 
+const SEASONS = ['S01-S03', 'S02', '(3 сезон: 1-7 серии из 13)', 'S03E05', 'S01-S02', 'COMPLETE', 'S03', 'без номера'];
+
 function jackett(q: URLSearchParams) {
   const query = q.get('Query') || '';
   const quals = ['2160p HDR10 HEVC', '1080p BDRip', '720p WEB-DL', '1080p WEB-DL UKR', 'DVDRip'];
   return {
     Indexers: [{ Name: 'mock' }],
     Results: Array.from({ length: 14 }, (_, i) => ({
-      Title: `${query} ${quals[i % quals.length]} [${i % 4 === 0 ? 'S01' : 'Movie'}] #${i}`,
+      Title: `${query} ${/^show/i.test(query) ? SEASONS[i % SEASONS.length] : 'Movie'} ${quals[i % quals.length]} #${i}`,
       Tracker: ['ncore', 'torrentby, bitru, kinozal, nnmclub, rutor, megapeer', 'Toloka.to', 'HunTorrent'][i % 4],
       Size: (1 + i * 1.7) * 1024 ** 3,
       Seeders: (i * 377) % 5800,

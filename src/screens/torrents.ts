@@ -2,7 +2,8 @@ import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { textField, chips } from '../ui/field';
 import { searchTorrents, extraTags, isUkrainian, type TorrentResult } from '../api/parser';
 import * as ts from '../api/torrserver';
-import { img } from '../api/tmdb';
+import { img, details } from '../api/tmdb';
+import { parseContents, seasonLabel, showInfo, hasSeason, type Contents, type ShowInfo } from '../seasons';
 import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
@@ -29,7 +30,7 @@ const HOT_TAGS = ['4K', 'HEVC'];
 type Sort = 'seeders' | 'size' | 'date' | 'tracker';
 
 /** `initialQuery` (e.g. "Black Clover S02E07") overrides the remembered one. */
-export function openTorrents(card: Card, initialQuery?: string) {
+export function openTorrents(card: Card, initialQuery?: string, initialSeason = 0) {
   const base = card.original || card.title;
   const defaultQuery = card.type === 'movie' && card.year ? `${base} ${card.year}` : base;
   const next = wantsNextEpisode(getProgress(card));
@@ -38,12 +39,17 @@ export function openTorrents(card: Card, initialQuery?: string) {
   let quality: Quality = 'all';
   let sort: Sort = 'seeders';
   let tracker = ''; // '' = all trackers
+  let season = ''; // '' = all, 'full', or a season number
+  let wantSeason = initialSeason; // opened from a season chip: preselect it once
+  let show: ShowInfo | null = null; // null: film, anime or no TMDB data → no season labels
+  let contents = new Map<TorrentResult, Contents>();
   let results: TorrentResult[] = [];
   let busy = false;
   let runId = 0; // bumps on every search; older responses are ignored
 
   const listEl = h('div', { class: 'tlist' });
   const countEl = h('span', { class: 'muted' });
+  const seasonsEl = h('div', { class: 'fbox seasons-filter' });
   const trackersEl = h('div', { class: 'fbox trackers' });
   const queryField = textField({
     label: 'Запит',
@@ -103,6 +109,7 @@ export function openTorrents(card: Card, initialQuery?: string) {
       ),
       countEl,
     ),
+    seasonsEl,
     trackersEl,
     listEl,
   );
@@ -118,11 +125,24 @@ export function openTorrents(card: Card, initialQuery?: string) {
     listEl.appendChild(loader('Шукаю торренти…'));
     countEl.textContent = '';
     trackersEl.innerHTML = '';
+    seasonsEl.innerHTML = '';
     tracker = '';
+    season = '';
     try {
-      const out = await searchTorrents(q);
+      // TMDB (already cached by the details screen) tells how many seasons there are
+      const [out, info] = await Promise.all([
+        searchTorrents(q),
+        card.id && card.type === 'tv' ? details('tv', card.id).then(showInfo, () => null) : null,
+      ]);
       if (my !== runId) return;
       results = out.results;
+      show = info;
+      contents = new Map();
+      if (show)
+        for (const r of results) {
+          const c = parseContents(r.title);
+          if (c) contents.set(r, c);
+        }
       if (out.errors.length) toast('Не відповіло: ' + out.errors.join('; '), 6000);
       saveQuery(card, q);
     } catch (e) {
@@ -132,10 +152,52 @@ export function openTorrents(card: Card, initialQuery?: string) {
       contentReady(s);
       return;
     }
+    renderSeasons();
     renderTrackers();
     render();
     const first = listEl.querySelector<HTMLElement>('.f');
     if (first && current() === s) focusEl(first);
+  }
+
+  const isFull = (c: Contents) => !!show && seasonLabel(c, show).kind === 'full';
+
+  /** Season filter check; packs and FULL count for every season they include. */
+  function inSeason(r: TorrentResult, value: string): boolean {
+    if (!value) return true;
+    const c = contents.get(r);
+    if (!c) return false;
+    return value === 'full' ? isFull(c) : hasSeason(c, +value);
+  }
+
+  /** FULL + one chip per season that has torrents (series only). */
+  function renderSeasons() {
+    seasonsEl.innerHTML = '';
+    if (!show) return;
+    const items: { id: string; label: string }[] = [];
+    const add = (id: string, label: string) => {
+      const n = results.filter((r) => inSeason(r, id)).length;
+      if (n) items.push({ id, label: `${label} · ${n}` });
+    };
+    add('full', 'FULL');
+    // `last` from TMDB: other shows in the results don't add seasons of their own
+    for (let n = 1; n <= show.last; n++) add(String(n), `S${n < 10 ? '0' : ''}${n}`);
+    if (wantSeason && items.some((i) => i.id === String(wantSeason))) season = String(wantSeason);
+    wantSeason = 0;
+    if (!items.length) return;
+    seasonsEl.appendChild(
+      chips([{ id: '', label: 'Усі сезони' }, ...items], () => season, (id) => {
+        season = id;
+        render();
+      }),
+    );
+  }
+
+  /** In a season filter: that very season first, then its episodes, then packs. */
+  function seasonRank(r: TorrentResult): number {
+    const c = contents.get(r);
+    if (!c || !show || !season || season === 'full') return 0;
+    if (c.all || c.to > c.from) return 2;
+    return seasonLabel(c, show).kind === 'episode' ? 1 : 0;
   }
 
   /** One chip per tracker found, with counts; OK filters the list to that tracker. */
@@ -159,17 +221,17 @@ export function openTorrents(card: Card, initialQuery?: string) {
 
   function render() {
     let list = results.filter(
-      (r) => (quality === 'all' || r.quality === quality) && (!tracker || r.trackers.includes(tracker)),
+      (r) => (quality === 'all' || r.quality === quality) && (!tracker || r.trackers.includes(tracker)) && inSeason(r, season),
     );
-    list = list.slice().sort((a, b) =>
+    const bySort = (a: TorrentResult, b: TorrentResult) =>
       sort === 'size'
         ? b.size - a.size
         : sort === 'date'
           ? b.date - a.date
           : sort === 'tracker'
             ? (a.trackers[0] || '').localeCompare(b.trackers[0] || '') || b.seeders - a.seeders
-            : b.seeders - a.seeders,
-    );
+            : b.seeders - a.seeders;
+    list = list.slice().sort((a, b) => seasonRank(a) - seasonRank(b) || bySort(a, b));
     countEl.textContent = `Знайдено: ${list.length}`;
     listEl.innerHTML = '';
     if (!list.length) {
@@ -182,6 +244,8 @@ export function openTorrents(card: Card, initialQuery?: string) {
   function item(r: TorrentResult) {
     const tags = [r.quality, ...extraTags(r.title)].filter(Boolean);
     const flag = flags(r);
+    const c = contents.get(r);
+    const label = c && show ? seasonLabel(c, show) : null;
     return h(
       'div',
       { f: true, class: 'titem', onclick: () => select(r) },
@@ -200,6 +264,7 @@ export function openTorrents(card: Card, initialQuery?: string) {
             flag.hu ? h('span', { class: 'flag flag-hu', title: 'Угорський трекер' }) : null,
             h('span', { class: 'tracker', title: r.tracker }, trackerLabel(r, tracker)),
           ),
+          label ? h('span', { class: 'tag season' + (label.kind === 'full' ? ' full' : '') }, label.text) : null,
           tags.map((t) => h('span', { class: 'tag' + (HOT_TAGS.includes(t) ? ' hot' : '') }, t)),
         ),
         h(

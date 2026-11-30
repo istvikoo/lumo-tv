@@ -15,6 +15,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
 | `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
+| `src/seasons.ts` | what a series torrent contains, from its **title** (`parseContents`) + TMDB check (`showInfo`, `seasonLabel`: FULL / S01–S03 / S03 / S03 · 1–7/13 / S03E05, `…` = airing or incomplete). FULL only if all aired seasons are covered (or bare COMPLETE). Unknown → no label. **Anime is skipped on purpose** (genre 16 + ja/zh/ko/cn). Tests with real titles: `npm run test:seasons` |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
@@ -102,6 +103,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.
 - Search: paged TMDB grid (`pagedGridEl`, focus or scroll), «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
 - Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
+- Torrent season filter: packs/FULL count for every season they include; order = that season, its episodes, packs; chips only up to TMDB's last aired season. Season chip on the details page preselects it.
 - Torrent info line `.tinfo` = 3 zones: flag + tracker (first 2 «+N», filtered one first) + tags | size, date (centered, fixed widths) | seeders, peers. The search source («via jac.red») is not shown. `.tmeta` is only for the files screen.
 - Torrent flags (CSS-drawn): HU for nCore/HunTorrent; UA for Toloka, or `isUkrainian(title)` on non-Hungarian trackers (whole words only: «Укрытие», country «Украина» don't count). Tests: `npm run test:ukrainian`.
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
@@ -109,7 +111,8 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 ## Open items / ideas
 
 - Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
-- Minor: NaN `PublishDate` breaks date sort; base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
+- Anime: the default torrent query is the Japanese original title, trackers answer with unrelated releases.
+- Minor: base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
 - History row does not refresh right after opening a title (by design, see above).
 - Cartoons follow-ups offered, not done: age split (0–6 / 6–12 / adult by certification), kids mode with PIN, Ukrainian dub first in torrent list, franchise collections.
 - Ideas offered to user, not done: genres screen + filter (year/country/rating), "new digital releases", Ukrainian content row, collections, home row config via gist.
