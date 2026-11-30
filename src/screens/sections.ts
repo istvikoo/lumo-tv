@@ -30,7 +30,7 @@ function make(id: Section): Screen {
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
-      return rowsScreen(id, tvRows);
+      return rowsScreen(id, tvRows());
     case 'cartoons':
       return rowsScreen(id, cartoonRows());
     case 'anime':
@@ -42,7 +42,7 @@ function make(id: Section): Screen {
     case 'favorites':
       return libraryScreen(id, 'Закладки', favorites, 'Тут з’являться фільми, які ти додаси в закладки.');
     case 'history':
-      return libraryScreen(id, 'Історія', history, 'Тут з’являться фільми, які ти відкривав.');
+      return libraryScreen(id, 'Історія', history, 'Тут з’являться фільми й серіали, які ти вмикав.');
     case 'settings':
       return settingsScreen();
   }
@@ -64,7 +64,7 @@ function newEpisodesRow(): Row | null {
   };
 }
 
-/** «Історія»: recently opened / watched titles, with the last episode if any. */
+/** «Історія»: recently played titles, with the last episode if any. */
 function historyRow(): Row | null {
   const hist = history();
   if (!hist.length) return null;
@@ -88,7 +88,7 @@ function historyRow(): Row | null {
   };
 }
 
-/** «Схожі на: …» — recommendations for the 2 latest watched (then opened) titles. */
+/** «Схожі на: …» — recommendations for the 2 latest played titles. */
 function similarRows(): Row[] {
   const seen = new Set<string>();
   const seeds: Card[] = [];

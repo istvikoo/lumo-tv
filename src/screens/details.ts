@@ -4,7 +4,7 @@ import { episodesEl, type Loaded, type LoadMode } from '../ui/episodes';
 import { showInfo, type ShowInfo } from '../seasons';
 import { focusEl, focusFirst } from '../nav';
 import { details, img, cards } from '../api/tmdb';
-import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card, type Progress } from '../store';
+import { isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
@@ -38,7 +38,6 @@ async function load(s: Screen, c: Card) {
   const { note, ...base } = c; // the history row's episode note is display-only
   void note;
   const card: Card = { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
-  addHistory(card);
 
   const genres = (d.genres || []).map((g: any) => g.name).join(', ');
   const meta: string[] = [];

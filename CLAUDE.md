@@ -27,7 +27,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
-| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows`, `cartoonRows()`, `animeRows()`), 10-min cache. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
+| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows()`, `cartoonRows()`, `animeRows()`), 10-min cache. **Films that are not out yet (or have no date) are never shown**, at the user's request: `cards()` drops them from all lists, recommendations and search, so always build cards through it (tests: `npm run test:catalog`); no «Скоро» row. «Зараз дивляться» (`watchedNow`: films, series, cartoons, cartoon series, anime series — every section and Home) = `/trending/{movie,tv}/day` filtered client-side, with 2–10 TMDB pages per row page (`merged`); no anime films there (about 2 in 10 pages). Series: «Онгоінги» = an episode within ±7 days; every popularity list except «Найкращі» is limited to shows started in the last 5 years. Asian series are left out of all of them and of the two series rows on Home, at the user's request (`seriesList` and `watchedNow.series`, by original language). Don't go back to `/tv/popular` / `/tv/on_the_air`: the user disliked them (shows from 1960–2005). Lampa's own «now watching» / «ongoing» come from its private CUB server: not used. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
 | `src/api/parser.ts` | parallel search across sources, tracker name normalization, dedupe by infohash |
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
 | `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
@@ -160,7 +160,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
 - Anime: the default torrent query is the Japanese original title, trackers answer with unrelated releases.
 - Minor: base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
-- History row does not refresh right after opening a title (by design, see above).
+- History = titles that were **played** (`addHistory` in `finish()`, playback.ts, so also after a kill; not if no player opened). Opening a page never adds anything, at the user's request (until v0.14.6 it did, so old entries may be just opened).
 - Cartoons follow-ups offered, not done: age split (0–6 / 6–12 / adult by certification), kids mode with PIN, Ukrainian dub first in torrent list, franchise collections.
 - Ideas offered to user, not done: genres screen + filter (year/country/rating), "new digital releases", Ukrainian content row, collections, home row config via gist.
 

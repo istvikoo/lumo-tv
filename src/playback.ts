@@ -3,7 +3,7 @@
 // (2 GB TVs), so what is being played is kept in localStorage until the answer comes.
 
 import { App } from '@capacitor/app';
-import { read, write, isWatched, markWatched, setProgress, type Card } from './store';
+import { read, write, addHistory, isWatched, markWatched, setProgress, type Card } from './store';
 import { playExternal } from './player';
 import { playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
@@ -48,6 +48,7 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
   if (watched) markWatched(p.hash, p.file, p.wkey);
   else if (result?.duration)
     toast(`Зупинено на ${Math.round(((result.position || 0) / result.duration) * 100)} % — поки не позначаю як переглянуте`, 4000);
+  addHistory(p.card);
   saveProgress(p);
   notePlayed(p, () => details('tv', p.card.id)).catch((e) => log('warn', 'follow not started:', p.card.title, e));
   watchedChanged(p.card);

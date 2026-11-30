@@ -172,7 +172,9 @@ export function history(): Card[] {
   return read<Card[]>('history', []).map(plain);
 }
 
+/** Only for what was really played (playback.ts): opening a page is not history. */
 export function addHistory(c: Card) {
+  if (!c.id) return; // free torrent search, no title
   const list = history().filter((x) => key(x) !== key(c));
   list.unshift(plain(c));
   write('history', list.slice(0, 200));

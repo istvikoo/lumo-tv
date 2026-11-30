@@ -46,8 +46,16 @@ export function toCard(r: any, forceType?: 'movie' | 'tv'): Card | null {
   };
 }
 
+/** A film whose release date has come. No date = not known to be out. Series are not checked. */
+const released = (r: any, type?: 'movie' | 'tv') =>
+  (type || r.media_type) !== 'movie' || (!!r.release_date && r.release_date <= day(0));
+
+/** Every catalog list, recommendations and search go through here: films that are not out yet are left out. */
 export function cards(list: any[] | undefined, forceType?: 'movie' | 'tv'): Card[] {
-  return (list || []).map((r) => toCard(r, forceType)).filter((c): c is Card => !!c);
+  return (list || [])
+    .filter((r) => released(r, forceType))
+    .map((r) => toCard(r, forceType))
+    .filter((c): c is Card => !!c);
 }
 
 export interface Row {
@@ -57,16 +65,70 @@ export interface Row {
   load: (page?: number) => Promise<Card[]>;
 }
 
+/** cards() checks it anyway; asking TMDB too keeps the rows full. */
+const outOnly = (path: string): Record<string, string> =>
+  path === '/discover/movie' ? { 'primary_release_date.lte': day(0) } : {};
+
 const list = (path: string, type?: 'movie' | 'tv', extra: Record<string, string | number> = {}) =>
-  async (page = 1) => cards((await tmdb(path, { page, ...extra })).results, type);
+  async (page = 1) => cards((await tmdb(path, { page, ...outOnly(path), ...extra })).results, type);
+
+// Animation has its own sections; the rest are kids' shows, news, reality, soaps and talk shows
+const NOT_SERIES = [16, 10762, 10763, 10764, 10766, 10767];
+
+// East, South-East and South Asia, by original language (anime has its own section)
+const ASIAN_SERIES = [
+  'ko', 'zh', 'cn', 'ja', 'th', 'vi', 'id', 'ms', 'tl', 'km', 'lo', 'my', 'mn',
+  'hi', 'ta', 'te', 'ml', 'kn', 'bn', 'mr', 'pa', 'gu', 'ur', 'si', 'ne',
+];
+
+/**
+ * Several TMDB pages as one page of a row: lists filtered on our side would be too short
+ * otherwise. Pages may overlap when the ranking changes, so every title is taken once.
+ */
+async function merged(path: string, extra: Record<string, string | number>, page: number, count: number): Promise<any[]> {
+  const parts = await Promise.all(
+    Array.from({ length: count }, (_, i) => {
+      const r = tmdb(path, { ...extra, page: (page - 1) * count + i + 1 });
+      return i ? r.catch(() => null) : r; // the first one is enough
+    }),
+  );
+  const seen = new Set<number>();
+  return parts
+    .flatMap((r: any) => r?.results || [])
+    .filter((x: any) => !seen.has(x.id) && !!seen.add(x.id));
+}
+
+/**
+ * Series without Asian ones. TMDB has no "without language" filter, so this is done on the results. */
+const seriesList = (path: string, extra: Record<string, string | number> = {}) =>
+  async (page = 1) =>
+    cards((await merged(path, extra, page, 2)).filter((x) => !ASIAN_SERIES.includes(x.original_language)), 'tv');
+
+/**
+ * «Зараз дивляться»: what people watch today. /trending has no filters, so everything is
+ * picked from the results; `count` = TMDB pages per page of the row (few cartoons get there).
+ */
+const trending = (type: 'movie' | 'tv', count: number, keep: (x: any) => boolean) =>
+  async (page = 1) => cards((await merged(`/trending/${type}/day`, {}, page, count)).filter(keep), type);
+const hasGenre = (x: any, ...ids: number[]) => (x.genre_ids || []).some((g: number) => ids.includes(g));
+
+const watchedNow = {
+  films: trending('movie', 2, (x) => !hasGenre(x, 16)),
+  series: trending('tv', 2, (x) => !hasGenre(x, ...NOT_SERIES) && !ASIAN_SERIES.includes(x.original_language)),
+  cartoons: trending('movie', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
+  cartoonSeries: trending('tv', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
+  // no row for anime films: only about 2 of them in 10 pages
+  anime: trending('tv', 5, (x) => hasGenre(x, 16) && x.original_language === 'ja'),
+};
 
 // Home order: (Історія) → these → (Схожі на: …)
 export const homeRows: Row[] = [
   { title: 'У тренді', load: list('/trending/all/week') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
-  { title: 'Популярні серіали', load: list('/tv/popular', 'tv') },
+  { title: 'Фільми, які зараз дивляться', load: watchedNow.films },
+  { title: 'Серіали, які зараз дивляться', load: watchedNow.series },
   { title: 'Популярні фільми', load: list('/movie/popular', 'movie') },
-  { title: 'Найкращі серіали', load: list('/tv/top_rated', 'tv') },
+  { title: 'Найкращі серіали', load: seriesList('/tv/top_rated') },
   { title: 'Найкращі фільми', load: list('/movie/top_rated', 'movie') },
 ];
 
@@ -76,6 +138,7 @@ const ANIME_MOVIE = { with_genres: 16, with_original_language: 'ja' };
 // built per call so "now airing" dates stay current
 export function animeRows(): Row[] {
   return [
+    { title: 'Зараз дивляться', load: watchedNow.anime },
     {
       title: 'Зараз виходять',
       load: list('/discover/tv', 'tv', {
@@ -117,7 +180,7 @@ export function animeRows(): Row[] {
 const ASIAN = ['ja', 'zh', 'ko', 'cn'];
 const cartoonList = (path: string, type: 'movie' | 'tv', extra: Record<string, string | number> = {}) =>
   async (page = 1) => {
-    const r = await tmdb(path, { page, with_genres: 16, ...extra });
+    const r = await tmdb(path, { page, with_genres: 16, ...outOnly(path), ...extra });
     return cards((r.results || []).filter((x: any) => !ASIAN.includes(x.original_language)), type);
   };
 const studio = (title: string, company: number): Row => ({
@@ -127,6 +190,8 @@ const studio = (title: string, company: number): Row => ({
 
 export function cartoonRows(): Row[] {
   return [
+    { title: 'Мультфільми, які зараз дивляться', load: watchedNow.cartoons },
+    { title: 'Мультсеріали, які зараз дивляться', load: watchedNow.cartoonSeries },
     {
       title: 'Нові мультфільми',
       load: cartoonList('/discover/movie', 'movie', {
@@ -171,9 +236,9 @@ export function cartoonRows(): Row[] {
 }
 
 export const movieRows: Row[] = [
+  { title: 'Зараз дивляться', load: watchedNow.films },
   { title: 'Популярні', load: list('/movie/popular', 'movie') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
-  { title: 'Скоро', load: list('/movie/upcoming', 'movie') },
   { title: 'Найкращі', load: list('/movie/top_rated', 'movie') },
   { title: 'Бойовики', load: list('/discover/movie', 'movie', { with_genres: 28, sort_by: 'popularity.desc' }) },
   { title: 'Комедії', load: list('/discover/movie', 'movie', { with_genres: 35, sort_by: 'popularity.desc' }) },
@@ -182,15 +247,52 @@ export const movieRows: Row[] = [
   { title: 'Мультфільми', load: list('/discover/movie', 'movie', { with_genres: 16, sort_by: 'popularity.desc' }) },
 ];
 
-export const tvRows: Row[] = [
-  { title: 'Популярні', load: list('/tv/popular', 'tv') },
-  { title: 'Зараз в ефірі', load: list('/tv/on_the_air', 'tv') },
-  { title: 'Найкращі', load: list('/tv/top_rated', 'tv') },
-  { title: 'Драми', load: list('/discover/tv', 'tv', { with_genres: 18, sort_by: 'popularity.desc' }) },
-  { title: 'Кримінал', load: list('/discover/tv', 'tv', { with_genres: 80, sort_by: 'popularity.desc' }) },
-  { title: 'Фантастика', load: list('/discover/tv', 'tv', { with_genres: 10765, sort_by: 'popularity.desc' }) },
-  { title: 'Анімація', load: list('/discover/tv', 'tv', { with_genres: 16, sort_by: 'popularity.desc' }) },
-];
+const FRESH = -5 * 365; // days: older shows would fill every list sorted by popularity
+const HALF_YEAR = -180;
+
+/** /tv/popular and /tv/on_the_air are not used: mostly decades-old series, soaps and daily shows. */
+export function tvRows(): Row[] {
+  const popular = { sort_by: 'popularity.desc' };
+  // 2 = miniseries, 4 = scripted
+  const series = { ...popular, with_type: '2|4', without_genres: NOT_SERIES.join(',') };
+  const genre = (title: string, id: number): Row => ({
+    title,
+    load: seriesList('/discover/tv', { ...series, with_genres: id, 'first_air_date.gte': day(FRESH), 'vote_count.gte': 20 }),
+  });
+  return [
+    { title: 'Зараз дивляться', load: watchedNow.series },
+    {
+      title: 'Онгоінги',
+      load: seriesList('/discover/tv', {
+        ...series,
+        'air_date.gte': day(-7),
+        'air_date.lte': day(7),
+        'first_air_date.gte': day(FRESH),
+      }),
+    },
+    {
+      title: 'Нові серіали',
+      load: seriesList('/discover/tv', { ...series, 'first_air_date.gte': day(HALF_YEAR), 'first_air_date.lte': day(0) }),
+    },
+    {
+      title: 'Популярні останніх років',
+      load: seriesList('/discover/tv', {
+        ...series,
+        'first_air_date.gte': day(FRESH),
+        'first_air_date.lte': day(HALF_YEAR - 1), // newer ones are in the row above
+        'vote_count.gte': 20,
+      }),
+    },
+    { title: 'Найкращі за весь час', load: seriesList('/tv/top_rated') },
+    genre('Драми', 18),
+    genre('Кримінал', 80),
+    genre('Фантастика', 10765),
+    {
+      title: 'Анімація',
+      load: seriesList('/discover/tv', { ...popular, with_genres: 16, 'first_air_date.gte': day(FRESH) }),
+    },
+  ];
+}
 
 /** "Because you watched X" */
 export async function recommendations(type: 'movie' | 'tv', id: number, page = 1): Promise<Card[]> {
