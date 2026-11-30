@@ -406,6 +406,19 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .flag-hu { background: linear-gradient(to bottom, #ce2939 33.3%, #ffffff 33.3%, #ffffff 66.6%, #477050 66.6%); }
 .flag-ua { background: linear-gradient(to bottom, #0057b7 50%, #ffd700 50%); }
 
+/* torrent filters: rounded frames; chips carry their own right/bottom margin */
+.fbox, .fgroup > .chips {
+  border: 0.15rem solid #434b60;
+  border-radius: 1.6rem;
+  padding: 0.8rem 0.1rem 0.1rem 0.8rem;
+  margin-bottom: 0.9rem;
+}
+.fbox:empty { display: none; }
+.fbox-query .field { max-width: none; margin: 0 0.7rem 0.7rem 0; }
+.fgroup { display: flex; flex-wrap: wrap; align-items: center; }
+.fgroup > .chips { margin-right: 0.9rem; }
+.fgroup > .muted { margin-bottom: 0.9rem; }
+
 /* torrent info line: three zones, equal side columns keep the middle centered */
 .tinfo {
   display: grid;

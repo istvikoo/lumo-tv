@@ -44,7 +44,7 @@ export function openTorrents(card: Card, initialQuery?: string) {
 
   const listEl = h('div', { class: 'tlist' });
   const countEl = h('span', { class: 'muted' });
-  const trackersEl = h('div', { class: 'toolbar trackers' });
+  const trackersEl = h('div', { class: 'fbox trackers' });
   const queryField = textField({
     label: 'Запит',
     value: () => query,
@@ -61,15 +61,20 @@ export function openTorrents(card: Card, initialQuery?: string) {
     'div',
     { class: 'page torrents' },
     h('h1', null, card.title, ' ', h('span', { class: 'muted' }, card.year)),
-    h('div', { class: 'toolbar' }, queryField),
+    // each group sits in its own rounded frame: query · quality · sort · trackers
     h(
       'div',
-      { class: 'chips' },
-      quick.map((q) => h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q)),
+      { class: 'fbox fbox-query' },
+      queryField,
+      h(
+        'div',
+        { class: 'chips' },
+        quick.map((q) => h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q)),
+      ),
     ),
     h(
       'div',
-      { class: 'toolbar' },
+      { class: 'fgroup' },
       chips<Quality>(
         [
           { id: 'all', label: 'Усі' },
@@ -83,7 +88,6 @@ export function openTorrents(card: Card, initialQuery?: string) {
           render();
         },
       ),
-      h('span', { class: 'sep' }),
       chips<Sort>(
         [
           { id: 'seeders', label: 'Сіди' },
