@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.11.1",
+  "version": "0.11.2",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,7 +10,8 @@
     "mac:dev": "npm run build && electron .",
     "mac": "npm run build && electron-builder --mac --arm64",
     "test:episodes": "esbuild dev/episodes.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/episodes.test.cjs && node node_modules/.cache/episodes.test.cjs",
-    "lumo": "node scripts/lumo.mjs"
+    "lumo": "node scripts/lumo.mjs",
+    "test:ukrainian": "esbuild dev/ukrainian.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/ukrainian.test.cjs && node node_modules/.cache/ukrainian.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

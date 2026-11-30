@@ -46,6 +46,22 @@ export function detectQuality(title: string): string {
   return '';
 }
 
+/**
+ * Ukrainian audio or subtitles mentioned in a release title: "2xUkr/Eng", "UKR.DUB",
+ * "UkrDub", "Ukrainian", "UA", "укр.", "український", "украинский".
+ * Whole words only: "Укрытие", "Украденный" or the country "Украина" / "Ukraine" don't count.
+ */
+export function isUkrainian(title: string): boolean {
+  const t = title.toLowerCase();
+  return (
+    /(?:^|[^a-z]|\dx)ukr(?:ainian)?[ ._-]?(?:dub|sub)?s?(?![a-z])/.test(t) ||
+    /(?:^|[^a-z]|\dx)ukr(?:ainian)?(?![a-z])/.test(t) ||
+    /(?:^|[^а-яёіїєґ])укр(?![а-яёіїєґ])/.test(t) ||
+    /українськ|украинск/.test(t) ||
+    /(?:^|[^A-Za-z])UA(?![A-Za-z])/.test(title)
+  );
+}
+
 export function extraTags(title: string): string[] {
   const t = title.toLowerCase();
   const tags: string[] = [];
@@ -53,7 +69,7 @@ export function extraTags(title: string): string[] {
   if (/hdr10\+?|\bhdr\b/.test(t)) tags.push('HDR');
   if (/remux/.test(t)) tags.push('REMUX');
   if (/hevc|x265|h\.?265/.test(t)) tags.push('HEVC');
-  if (/\bukr\b|укр|ukrainian/.test(t)) tags.push('UKR');
+  if (isUkrainian(title)) tags.push('UKR');
   return tags;
 }
 

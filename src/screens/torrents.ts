@@ -1,6 +1,6 @@
 import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { textField, chips } from '../ui/field';
-import { searchTorrents, extraTags, type TorrentResult } from '../api/parser';
+import { searchTorrents, extraTags, isUkrainian, type TorrentResult } from '../api/parser';
 import * as ts from '../api/torrserver';
 import { img } from '../api/tmdb';
 import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '../store';
@@ -11,6 +11,12 @@ import { openFiles } from './files';
 type Quality = 'all' | '4K' | '1080p' | '720p';
 /** Hungarian trackers: their releases get a flag. */
 const HU_TRACKERS = ['nCore', 'HunTorrent'];
+/** Flags before the tracker name. Text is ignored for Hungarian trackers, Toloka is always Ukrainian. */
+function flags(r: TorrentResult): { hu: boolean; ua: boolean } {
+  const hu = r.trackers.some((t) => HU_TRACKERS.includes(t));
+  return { hu, ua: r.trackers.includes('Toloka') || (!hu && isUkrainian(r.title)) };
+}
+
 /** Tags drawn in yellow. */
 const HOT_TAGS = ['4K', 'HEVC'];
 
@@ -165,6 +171,7 @@ export function openTorrents(card: Card, initialQuery?: string) {
 
   function item(r: TorrentResult) {
     const tags = [r.quality, ...extraTags(r.title)].filter(Boolean);
+    const flag = flags(r);
     return h(
       'div',
       { f: true, class: 'titem', onclick: () => select(r) },
@@ -173,7 +180,8 @@ export function openTorrents(card: Card, initialQuery?: string) {
         'div',
         { class: 'tmeta' },
         tags.map((t) => h('span', { class: 'tag' + (HOT_TAGS.includes(t) ? ' hot' : '') }, t)),
-        r.trackers.some((t) => HU_TRACKERS.includes(t)) ? h('span', { class: 'flag-hu', title: 'Угорський трекер' }) : null,
+        flag.ua ? h('span', { class: 'flag flag-ua', title: 'Українська' }) : null,
+        flag.hu ? h('span', { class: 'flag flag-hu', title: 'Угорський трекер' }) : null,
         h('span', { class: 'tracker' }, r.tracker),
         r.source !== 'Prowlarr' && r.source !== 'Jackett' ? h('span', { class: 'muted' }, 'via ' + r.source) : null,
         h('span', null, formatSize(r.size)),

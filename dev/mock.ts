@@ -56,7 +56,7 @@ function jackett(q: URLSearchParams) {
     Indexers: [{ Name: 'mock' }],
     Results: Array.from({ length: 14 }, (_, i) => ({
       Title: `${query} ${quals[i % quals.length]} [${i % 4 === 0 ? 'S01' : 'Movie'}] #${i}`,
-      Tracker: ['ncore', 'HunTorrent, nCore', 'Toloka.to', 'HunTorrent'][i % 4],
+      Tracker: ['ncore', 'rutor', 'Toloka.to', 'HunTorrent'][i % 4],
       Size: (1 + i * 1.7) * 1024 ** 3,
       Seeders: (i * 37) % 120,
       Peers: (i * 13) % 40,

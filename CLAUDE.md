@@ -102,6 +102,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.
 - Search: paged TMDB grid (`pagedGridEl`, focus or scroll), «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
 - Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
+- Torrent flags (CSS-drawn): HU for nCore/HunTorrent; UA for Toloka, or `isUkrainian(title)` on non-Hungarian trackers (whole words only: «Укрытие», country «Украина» don't count). Tests: `npm run test:ukrainian`.
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.
 
 ## Open items / ideas

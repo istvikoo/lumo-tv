@@ -395,11 +395,12 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .tv-info .field-label { width: auto; margin-bottom: 0.6rem; display: block; }
 .chip.current { color: var(--accent); border-color: var(--accent); }
 
-/* Hungarian flag (drawn: emoji flags show as "HU" letters on some Android TVs) */
-.tmeta > .flag-hu {
+/* flags (drawn: emoji flags show as "HU" letters on some Android TVs) */
+.tmeta > .flag {
   flex: none;
   width: 1.8rem; height: 1.2rem;
   margin-right: 0.6rem;
   border-radius: 0.2rem;
-  background: linear-gradient(to bottom, #ce2939 33.3%, #ffffff 33.3%, #ffffff 66.6%, #477050 66.6%);
 }
+.flag-hu { background: linear-gradient(to bottom, #ce2939 33.3%, #ffffff 33.3%, #ffffff 66.6%, #477050 66.6%); }
+.flag-ua { background: linear-gradient(to bottom, #0057b7 50%, #ffd700 50%); }
