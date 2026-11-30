@@ -352,6 +352,19 @@ export interface PlayResult {
 }
 
 const WATCHED_AT = 0.85;
+const CANCELED = 0; // Android's RESULT_CANCELED
+const VIMU_ERROR = 4;
+
+/**
+ * Nothing was played: the system's "open with" window was closed, or the player failed.
+ * `player` can't be trusted if that window was shown: Android names a stub instead of the
+ * real player (XGIMI), so this looks only at the answer itself.
+ */
+export function notStarted(r: PlayResult | null, elapsedMs: number): boolean {
+  if (!r || r.duration) return false;
+  return r.code === VIMU_ERROR || (r.code === CANCELED && elapsedMs < 20000);
+}
+
 const VIMU = 'net.gtvbox.videoplayer';
 
 /**
@@ -360,6 +373,7 @@ const VIMU = 'net.gtvbox.videoplayer';
  */
 export function playedEnough(r: PlayResult | null, elapsedMs: number): boolean {
   if (!r) return true;
+  if (notStarted(r, elapsedMs)) return false;
   if (r.endBy === 'playback_completion') return true;
   if (r.player === VIMU) {
     if (r.code === 1) return true; // played to the end

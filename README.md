@@ -49,7 +49,7 @@ adb install -r LumoTV-debug.apk
 
 - Можна вказати будь-які ключі: `tmdbKey`, `tmdbApi`, `tmdbImg`, `lang`, `parserType`
   (`prowlarr`/`jackett`), `parserUrl`, `parserKey`, `src2On` (`"1"`/`"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`,
-  `autoPick` (`"1"`/`"0"`), `pickQuality` (`1080p`/`4K`/`720p`/`any`), `pickTracker` (напр. `nCore` або `any`),
+  `posterQuality` (`"1"`/`"0"`), `autoPick` (`"1"`/`"0"`), `pickQuality` (`1080p`/`4K`/`720p`/`any`), `pickTracker` (напр. `nCore` або `any`),
   `pickCodec` (`hevc`/`avc`/`any`).
 - `"force": true` перезаписує навіть те, що змінили вручну на ТВ.
 - `configUrl` переносить конфіг на іншу адресу.

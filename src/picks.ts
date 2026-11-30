@@ -9,6 +9,7 @@ import { loadShow } from './follows';
 import { pickMovie, pickSeason, type Picked, type Prefs } from './autopick';
 import { queryName, type Offer } from './releases';
 import { log } from './log';
+import { noteResults } from './badges';
 
 const TTL = 3 * 3600000;
 const RETRY = 10 * 60000; // after an error: no new request on every redraw
@@ -93,5 +94,6 @@ export async function findMovie(card: Card, again: boolean): Promise<{ offer: Of
   const en = await tmdb(`/movie/${card.id}`, { language: 'en-US' }).then((r: any) => r.title || '', () => '');
   const names = [card.original, en, card.title].filter((n, i, all) => n && all.indexOf(n) === i);
   const { results, failed } = await search(`${queryName({ names }, '')} ${card.year}`, '', again);
+  noteResults(card, names, results, !failed.length);
   return { offer: pickMovie(results, names, card.year, prefs(), skipped), failed };
 }

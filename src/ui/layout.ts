@@ -1,6 +1,10 @@
-import { h } from './dom';
+import { h, toast } from './dom';
 import { openSection, type Section } from '../screens/sections';
 import { readyFollows } from '../follows';
+import { read, write } from '../store';
+import { mergeOrder } from '../next';
+import { grabKeys, onHold } from '../input';
+import { focusEl } from '../nav';
 
 const ICONS: Record<Section, string> = {
   home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
@@ -17,7 +21,7 @@ const ICONS: Record<Section, string> = {
     '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
 };
 
-const MENU: [Section, string][] = [
+const LABELS: [Section, string][] = [
   ['home', 'Головна'],
   ['movies', 'Фільми'],
   ['tv', 'Серіали'],
@@ -29,6 +33,54 @@ const MENU: [Section, string][] = [
   ['history', 'Історія'],
   ['settings', 'Налаштування'],
 ];
+
+const ORDER = 'menu-order';
+const menuItems = () => {
+  const order = mergeOrder(read<unknown>(ORDER, []), LABELS.map(([id]) => id));
+  return order.map((id) => LABELS.find((x) => x[0] === id)!);
+};
+export const menuMoved = () => read<unknown[]>(ORDER, []).length > 0;
+export const resetMenu = () => write(ORDER, []);
+
+/**
+ * Holding OK on a section: up / down move it, OK or Back puts it down. With a mouse or a
+ * finger: press the place where it should go, then the section itself (or anywhere else).
+ */
+function moveItem(menu: HTMLElement, el: HTMLElement) {
+  const items = () =>
+    Array.from(menu.querySelectorAll<HTMLElement>('.menu-item')).filter((x) => x.offsetParent !== null);
+  const place = (to: HTMLElement | undefined) => {
+    if (!to || to === el) return;
+    const all = items();
+    if (all.indexOf(to) < all.indexOf(el)) to.before(el);
+    else to.after(el);
+    focusEl(el); // moving an element in the page takes the focus away
+  };
+  const finish = () => {
+    grabKeys(null);
+    document.removeEventListener('click', onClick, true);
+    el.classList.remove('moving');
+    if (!el.isConnected) return;
+    write(ORDER, Array.from(menu.querySelectorAll('.menu-item')).map((x) => x.getAttribute('data-id')));
+    toast('Порядок розділів збережено');
+  };
+  const onClick = (e: MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const to = (e.target as HTMLElement).closest<HTMLElement>('.menu-item');
+    if (to && to !== el && menu.contains(to)) place(to);
+    else finish();
+  };
+  el.classList.add('moving');
+  focusEl(el);
+  document.addEventListener('click', onClick, true);
+  grabKeys((k) => {
+    if (!el.isConnected || k === 'ok' || k === 'back') return finish();
+    const all = items();
+    place(all[all.indexOf(el) + (k === 'up' || k === 'left' ? -1 : 1)]);
+  });
+  toast('Переміщуй кнопками ↑ ↓, потім натисни OK', 4000);
+}
 
 function icon(s: Section) {
   return h('span', {
@@ -50,23 +102,25 @@ document.addEventListener('lumo:follows', () =>
 export function withMenu(active: Section, content: HTMLElement): HTMLElement {
   const badge = h('span', { class: 'menu-badge' });
   paintBadge(badge);
-  const menu = h(
+  const menu: HTMLElement = h(
     'nav',
     { class: 'menu' },
     h('div', { class: 'logo' }, 'Lumo'),
-    MENU.map(([id, label]) =>
-      h(
+    menuItems().map(([id, label]) => {
+      const item: HTMLElement = h(
         'div',
         {
           f: true,
+          'data-id': id,
           class: `menu-item m-${id}` + (id === active ? ' active' : ''),
           onclick: () => openSection(id),
         },
         icon(id),
         id === 'updates' ? badge : null,
         h('span', { class: 'label' }, label),
-      ),
-    ),
+      );
+      return onHold(item, () => moveItem(menu, item));
+    }),
   );
   content.classList.add('content');
   return h('div', { class: 'with-menu' }, menu, content);

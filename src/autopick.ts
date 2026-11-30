@@ -8,6 +8,7 @@ import {
   type Ep, type Offer, type Release, type ShowState,
 } from './releases';
 import { parseContents } from './seasons';
+import { afterYear, cinemaCopy } from './copies';
 
 export interface Prefs {
   quality: string; // '4K' | '1080p' | '720p' | 'any'
@@ -139,9 +140,7 @@ export function mainOffer(found: Map<string, Picked>): Offer | null {
 const COLLECTION =
   /trilog|duolog|quadrilog|antholog|collection|трилог|дилог|антолог|коллекц|колекц|(?:19|20)\d\d\s?[-–]\s?(?:19|20)\d\d/i;
 const SERIES = /(?:^|[^a-z0-9])s\d{1,2}(?:e\d|[\s._-])|[сc]езон|évad/i;
-// recorded in a cinema; 3D versions
-const BAD_COPY =
-  /(?:^|[^a-z0-9])(?:(?:hd)?-?cam(?:rip)?|(?:hd)?-?ts(?:rip)?|(?:hd)?-?tc|telesync|telecine|3d|h-?sbs|h-?ou)(?![a-z0-9])/i;
+const IN_3D = /(?:^|[^a-z0-9])(?:3d|h-?sbs|h-?ou)(?![a-z0-9])/i;
 
 /** The whole name and the exact year must match: no film is better than a wrong one. */
 export function sameMovie(title: string, names: string[], year: string): boolean {
@@ -163,8 +162,8 @@ export function pickMovie(
 ): Offer | null {
   const best = results
     .filter((r) => {
-      const tail = r.title.slice(r.title.lastIndexOf(year) + 4); // "Cam" may be the film's name
-      return suits(r, p) && !skipped(r.link) && sameMovie(r.title, names, year) && !BAD_COPY.test(tail);
+      const tail = afterYear(r.title, year);
+      return suits(r, p) && !skipped(r.link) && sameMovie(r.title, names, year) && !cinemaCopy(tail) && !IN_3D.test(tail);
     })
     .sort(
       (a, b) =>

@@ -21,6 +21,11 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/playback.ts` | `play()` → player's answer → tick, progress, following; `recoverPlay()` if Android killed Lumo meanwhile (localStorage `playing`) |
 | `src/screens/updates.ts`, `open.ts` | «Оновлення» + follow settings; `openRelease()` = add to TorrServer → files (shared with the torrents screen) |
 | `src/siblings.ts` | single-episode torrent → one search for the other episodes of that season (same source, 3 h cache in localStorage `siblings`, filtered by tracker + author when shown; another author = dashed button). Playing them never rebinds |
+| `src/input.ts` | holding OK (`onHold`: 0.6 s or the system's key repeat; long press / right click too; such elements click on key **up**; Android WebView sends a held key as separate `keydown`s with `repeat: false`, so `okRepeats()` tracks key up itself — never use `e.repeat` for OK) and `grabKeys` (a dialog or a menu item being moved takes all keys, Back included) |
+| `src/next.ts` | pure: `episodeToPlay` (what «Продовжити» starts), `resolveNext`, `mergeOrder` (side menu). Tests: `npm run test:next` |
+| `src/ui/keyboard.ts` | on-screen keyboard of the search screen (remote only; Mac / phone have an ordinary input). Languages УКР / ENG / РУС / MAG are always visible above the letters (one «ABC» key below them went unnoticed), remembered in `kb-lang`; ≤ 35 letters each |
+| `src/copies.ts`, `src/quality.ts` | pure: cinema copies in titles (`cinemaCopy`, shared with autopick) and the poster badge (`bestBadge`, `badgeTtl`). Tests: `npm run test:quality` |
+| `src/badges.ts` | poster badges, **no requests of their own**: see «Quality on posters» |
 | `src/autopick.ts` | automatic choice of a release, **pure** part: `pickSeason` (episode → release), `pickMovie`, `sameMovie` (whole name + exact year), `codecOf`. Tests: `npm run test:autopick` |
 | `src/picks.ts` | automatic choice, the search: answers cached in memory per source + query (3 h, 10 min after an error), `skipPick` = dead / incomplete releases until restart |
 | `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by the files screen) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts); not anime; own torrents > 30 episodes per season are split |
@@ -67,7 +72,21 @@ Series only, no anime, each device on its own (stage 3 — server, sync, Telegra
 - Tick: ≥ 85 % played; no answer from the player (Mac always) → ticked as before, except Vimu. ✓/○ next to a file («right» on the remote) sets/removes it. If the app was killed and no answer came back: ticked when ≥ 20 min passed.
 - Opened for one episode that is not there → toast, the release goes to `skip` for that episode.
 - Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
-- **Not tested on an Android device yet:** player answers (VLC extra names are from memory), recovery after a kill.
+- Player answers checked on the XGIMI (Vimu 12.50): `position` / `duration` always come, code 0 = stopped, 1 = to the end, also through the
+  system's "open with" window — but then `player` is a stub (`…frameworkpackagestubs`), so don't rely on it. `notStarted()`: that window was
+  closed or the player failed → no tick, no history, no progress.
+- **Not tested on an Android device yet:** answers of VLC (extra names are from memory) and MX, recovery after a kill.
+
+## Quality on posters (v0.16.1)
+
+Setting `posterQuality`, films only (like in Lampa, which takes `release_quality` ready-made from its private CUB server).
+- **Badges make no requests of their own. Never add per-film lookups.** On 2026-11-30 about 14 test searches on jac.red within a few
+  minutes got the user's whole home network blocked (403 for everything, also in an ordinary browser), so their normal search stopped
+  too. Its other API (`/api/v1.0/…`) worked in a browser until the block; whether it accepts the app is unknown. Don't test limits on
+  jac.red and don't work around a block. Prowlarr is out as well: nCore is private.
+- Source: searches that run anyway — a film's page (`findMovie`; all sources answered → replaces the badge) and the torrents screen (only improves it).
+- A real release beats any TC / TS / CAM; an upscaled 2160p is FHD; only seeded releases; whole name + exact year (`sameMovie`).
+  localStorage `quality` (800 films); 4K and FHD stay, the rest is hidden after 7 days.
 
 ## Automatic choice of a release (v0.14.0)
 
@@ -146,7 +165,9 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
-- Series watched one torrent per episode (anime): `wantsNextEpisode()` → details shows «▶ Наступна серія · S02E07» (torrent search with that query) and «↺ Ще раз»; torrents screen gets a next-episode quick chip.
+- «▶ Продовжити · S02E07» = the last episode if it is under 85 %, else the next unwatched one, and it **starts right away** (`playEpisode`: own torrent → found by following → same author → best release → list of torrents). Nothing more has aired → «↺ Ще раз». Anime: the list of torrents, plus «↺ Ще раз» (no episode buttons there). The torrents screen gets a next-episode quick chip (`wantsNextEpisode()`).
+- Home: «Оновлення» = **all** followed shows with their state (the user missed it when it showed only `ready` ones). On the updates screen the whole frame opens the title, buttons are beside it.
+- Scrolling with the remote glides (`scrollTo` / `goal` in nav.ts): work with positions inside the content and `goal()`, never with the current `scrollTop` alone. `focusEl(el)` without `smooth` jumps. Measure animations on the XGIMI, not on a PC: a transition on `.poster` alone tripled the slow frames.
 - Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.
 - Search: paged TMDB grid (`pagedGridEl`, focus or scroll), «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
 - Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).

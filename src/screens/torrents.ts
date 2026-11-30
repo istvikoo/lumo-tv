@@ -7,6 +7,7 @@ import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '
 import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
 import { openRelease } from './open';
+import { noteResults } from '../badges';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
 /** Hungarian trackers: their releases get a flag. */
@@ -134,6 +135,7 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
       ]);
       if (my !== runId) return;
       results = out.results;
+      noteResults(card, [card.original, card.title].filter(Boolean), results, false); // any query: it can only improve
       show = info;
       contents = new Map();
       if (show)

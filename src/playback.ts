@@ -5,7 +5,7 @@
 import { App } from '@capacitor/app';
 import { read, write, addHistory, isWatched, markWatched, setProgress, type Card } from './store';
 import { playExternal } from './player';
-import { playedEnough, type PlayResult, type Release } from './releases';
+import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
 import { details } from './api/tmdb';
 import { log } from './log';
@@ -45,6 +45,7 @@ export async function play(p: Play, url: string, title: string) {
 function finish(p: Play, watched: boolean, result: PlayResult | null) {
   write('playing', null);
   if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
+  if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
   if (watched) markWatched(p.hash, p.file, p.wkey);
   else if (result?.duration)
     toast(`Зупинено на ${Math.round(((result.position || 0) / result.duration) * 100)} % — поки не позначаю як переглянуте`, 4000);

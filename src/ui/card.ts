@@ -2,23 +2,30 @@ import { h, append } from './dom';
 import { img, type Row } from '../api/tmdb';
 import type { Card } from '../store';
 import { openDetails } from '../screens/details';
+import { onHold } from '../input';
+import { showBadge } from '../badges';
 
-export function cardEl(c: Card): HTMLElement {
-  return h(
+type Hold = (c: Card, el: HTMLElement) => void;
+
+export function cardEl(c: Card, hold?: Hold): HTMLElement {
+  const poster = h(
+    'div',
+    { class: 'poster' },
+    c.poster
+      ? h('img', { src: img(c.poster, 'w342'), loading: 'lazy', alt: '' })
+      : h('div', { class: 'noposter' }, c.title),
+    c.vote ? h('div', { class: 'vote' }, c.vote.toFixed(1)) : null,
+    c.type === 'tv' ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
+  );
+  showBadge(c, poster);
+  const el = h(
     'div',
     { f: true, class: 'card', onclick: () => openDetails(c) },
-    h(
-      'div',
-      { class: 'poster' },
-      c.poster
-        ? h('img', { src: img(c.poster, 'w342'), loading: 'lazy', alt: '' })
-        : h('div', { class: 'noposter' }, c.title),
-      c.vote ? h('div', { class: 'vote' }, c.vote.toFixed(1)) : null,
-      c.type === 'tv' ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
-    ),
+    poster,
     h('div', { class: 'card-title' }, c.title),
     c.note ? h('div', { class: 'card-note' }, c.note) : h('div', { class: 'card-year' }, c.year),
   );
+  return hold ? onHold(el, () => hold(c, el)) : el;
 }
 
 /** Horizontal carousel. If `row.load` is given, more pages load as focus nears the end. */
@@ -36,7 +43,7 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
       seen.add(k);
       return true;
     });
-    append(track, fresh.map(cardEl));
+    append(track, fresh.map((c) => cardEl(c, row?.hold)));
     return fresh.length;
   };
   add(initial);
@@ -76,8 +83,8 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
   return h('section', { class: 'row' }, head, scroller);
 }
 
-export function gridEl(list: Card[]): HTMLElement {
-  return h('div', { class: 'grid' }, list.map(cardEl));
+export function gridEl(list: Card[], hold?: Hold): HTMLElement {
+  return h('div', { class: 'grid' }, list.map((c) => cardEl(c, hold)));
 }
 
 /**
@@ -105,7 +112,7 @@ export function pagedGridEl(
           seen.add(k);
           return true;
         })
-        .map(cardEl),
+        .map((c) => cardEl(c)),
     );
   add(first);
 

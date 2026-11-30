@@ -10,6 +10,7 @@
   --focus: #ffffff;
   --good: #4cd17a;
   --bad: #ff6b5b;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 * { box-sizing: border-box; }
@@ -38,7 +39,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   padding: 2rem 0.8rem;
   background: var(--bg2);
   overflow: hidden;
-  transition: width 0.15s;
+  transition: width 0.24s var(--ease);
   z-index: 2;
 }
 .menu.open { width: 20rem; box-shadow: 1rem 0 3rem rgba(0,0,0,0.6); }
@@ -55,7 +56,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 }
 .menu-item .icon { width: 2.4rem; height: 2.4rem; flex: none; margin-right: 1.2rem; }
 .menu-item .icon svg { width: 100%; height: 100%; }
-.menu-item .label, .logo { opacity: 0; transition: opacity 0.15s; }
+.menu-item .label, .logo { opacity: 0; transition: opacity 0.24s var(--ease); }
 .menu.open .label, .menu.open .logo { opacity: 1; }
 .menu-item.active { color: var(--accent); }
 .menu-item.focused { background: var(--text); color: var(--bg); }
@@ -67,7 +68,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .row-scroll { overflow: hidden; padding: 0.8rem 3rem 1rem; }
 .row-track { display: flex; white-space: nowrap; }
 .row-track .card { margin-right: 1.4rem; }
-.card { width: 13rem; flex: none; white-space: normal; transition: transform 0.12s; }
+.card { width: 13rem; flex: none; white-space: normal; transition: transform 0.22s var(--ease); }
 .poster {
   position: relative;
   width: 100%;
@@ -89,6 +90,18 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 }
 .vote { top: 0.5rem; right: 0.5rem; }
 .badge-tv { bottom: 0.5rem; left: 0.5rem; color: var(--accent); }
+/* best available quality (films only, so it never meets .badge-tv) */
+.badge-q {
+  position: absolute; bottom: 0.5rem; left: 0.5rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 0.4rem;
+  font-size: 1rem; font-weight: 800; letter-spacing: 0.03em;
+  background: #3a4152; color: #fff;
+}
+.badge-q.q-4k { background: var(--accent); color: var(--accent-text); }
+.badge-q.q-fhd { background: var(--good); color: #0b1f12; }
+.badge-q.q-hd { background: #2b63c6; }
+.badge-q.q-tc, .badge-q.q-ts, .badge-q.q-cam { background: #d63a2f; }
 .card-title { font-size: 1.2rem; margin-top: 0.6rem; line-height: 1.25; max-height: 3rem; overflow: hidden; }
 .card-year { font-size: 1.05rem; color: var(--muted); margin-top: 0.2rem; }
 .card.focused { transform: scale(1.06); }
@@ -272,6 +285,10 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   background: var(--bg); color: var(--text); border: 0.2rem solid var(--bg3); border-radius: 0.8rem; outline: none;
 }
 .modal-input:focus { border-color: var(--accent); }
+.modal-choice { width: 44rem; }
+.modal-title { font-size: 1.8rem; font-weight: 700; margin-bottom: 1.6rem; }
+.modal-choice .btn { display: block; width: 100%; margin: 0 0 1rem; }
+.modal-choice .btn:last-child { margin-bottom: 0; }
 .modal-buttons { margin-top: 1.5rem; }
 .modal-buttons .btn:hover { background: var(--focus); color: var(--bg); }
 
@@ -473,15 +490,19 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 
 .upd-head { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 1.4rem; }
 .upd-empty { font-size: 1.4rem; line-height: 1.5; max-width: 60rem; }
-.upd {
-  display: flex;
-  margin-bottom: 0.9rem; padding: 1rem 1.4rem;
+.upd { display: flex; align-items: stretch; margin-bottom: 0.9rem; }
+.upd-card {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center;
+  padding: 1rem 1.4rem;
   border-radius: 1.2rem;
   background: var(--bg2);
+  border: 0.2rem solid transparent;
   border-left: 0.4rem solid var(--bg3);
 }
-.upd-ready { border-left-color: var(--good); }
-.upd-alt, .upd-choose { border-left-color: var(--accent); }
+.upd-ready .upd-card { border-left-color: var(--good); }
+.upd-alt .upd-card, .upd-choose .upd-card { border-left-color: var(--accent); }
+.upd .upd-card.focused { border-color: var(--focus); background: var(--bg3); }
 .upd-poster { flex: none; width: 6.4rem; height: 9.6rem; margin-right: 1.6rem; border-radius: 0.6rem; overflow: hidden; background: var(--bg3); }
 .upd-poster img { width: 100%; height: 100%; object-fit: cover; }
 .upd-main { flex: 1; min-width: 0; }
@@ -491,8 +512,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .upd .dot { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.7rem; border-radius: 50%; background: var(--muted); }
 .upd-ready .dot { background: var(--good); }
 .upd-alt .dot, .upd-choose .dot { background: var(--accent); }
-.upd-buttons { display: flex; flex-wrap: wrap; margin-top: 0.6rem; }
-.upd-buttons .btn { margin: 0.3rem 0.8rem 0.3rem 0; }
+.upd-buttons { flex: none; width: 24rem; margin-left: 1.2rem; display: flex; flex-direction: column; justify-content: center; }
+.upd-buttons .btn { margin: 0.35rem 0.3rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn.dashed { background: none; color: var(--accent); box-shadow: inset 0 0 0 0.15rem var(--bg3); border: 0.15rem dashed var(--accent); }
 .btn.dashed.focused { background: var(--focus); color: var(--bg); }
 .follow-set .buttons .btn { margin-bottom: 0.8rem; }
@@ -524,7 +545,9 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .m-history { display: none; }
   .m-touch .menu-badge { top: 0.2rem; left: 50%; margin-left: 0.4rem; }
   .m-touch .row-action { display: inline-block; float: right; margin: 0 1.6rem 0 0; font-weight: 400; }
-  .m-touch .upd { padding: 1rem; }
+  .m-touch .upd { display: block; }
+  .m-touch .upd-card { padding: 1rem; }
+  .m-touch .upd-buttons { width: auto; margin: 0.4rem 0 1.2rem; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   .m-touch .upd-poster { margin-right: 1.2rem; }
   .m-touch .tick { width: 4.4rem; }
 }
@@ -548,3 +571,84 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .eps-note .chip { margin-left: 1.2rem; }
 .ep-tick { position: absolute; top: 0.2rem; right: 0.6rem; color: var(--good); font-size: 1.2rem; }
 .ep-btn.other:not(.focused) { border: 0.15rem dashed var(--accent); }
+
+.hint { font-size: 1.2rem; margin: -0.6rem 0 0; }
+
+/* a section being moved */
+.menu-item.moving { background: var(--accent); color: var(--accent-text); box-shadow: 0 0.4rem 1.6rem rgba(0,0,0,0.5); }
+
+/* ---------- search ---------- */
+.search-bar {
+  display: flex; align-items: center;
+  height: 5.6rem; padding: 0 2rem; margin-bottom: 1.8rem;
+  border-radius: 2.8rem;
+  background: var(--bg2);
+  border: 0.2rem solid var(--bg3);
+}
+.search-icon { flex: none; width: 2.4rem; height: 2.4rem; margin-right: 1.4rem; color: var(--accent); }
+.search-icon svg { display: block; width: 100%; height: 100%; }
+.search-text { flex: 1; min-width: 0; font-size: 2rem; font-weight: 600; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.search-text.empty { color: var(--muted); font-weight: 400; }
+.search-text:not(.empty)::after { content: ''; display: inline-block; width: 0.2rem; height: 2.2rem; margin-left: 0.3rem; vertical-align: -0.4rem; background: var(--accent); }
+.search-input {
+  flex: 1; min-width: 0; height: 100%;
+  font: inherit; font-size: 1.8rem; color: var(--text);
+  background: none; border: 0; outline: none; user-select: text;
+}
+.search-input::placeholder { color: var(--muted); }
+.search-busy {
+  flex: none; width: 2.2rem; height: 2.2rem; margin-left: 1.4rem;
+  border: 0.25rem solid var(--bg3); border-top-color: var(--accent); border-radius: 50%;
+  opacity: 0; transition: opacity 0.2s;
+}
+.search-bar.busy .search-busy { opacity: 1; animation: spin 0.8s linear infinite; }
+.search-hints .chips { margin-bottom: 0.5rem; }
+.search-hints .chip { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hints-label { color: var(--muted); font-size: 1.2rem; margin: 0 1.2rem 0.7rem 0; }
+.search-hints .search-torrents { display: inline-block; margin: 0; }
+.search-results h2 { margin: 1rem 0 0; }
+.search-results .grid { margin-top: 1.2rem; }
+
+/* remote: keyboard on the left, hints and results on the right */
+.page.search-tv { display: flex; flex-direction: column; padding: 2.2rem 0 0 3rem; overflow: hidden; }
+.search-tv .search-bar { flex: none; margin-right: 3rem; }
+.search-body { flex: 1; min-height: 0; display: flex; }
+.search-tv .search-right { flex: 1; min-width: 0; overflow: hidden; padding: 0.4rem 2rem 4rem 0.8rem; }
+.search-tv .grid .card { width: 10.8rem; margin: 0 1.2rem 1.6rem 0; }
+.keyboard { flex: none; width: 29.5rem; margin-right: 2rem; }
+.keys { display: grid; grid-template-columns: repeat(7, 1fr); grid-gap: 0.45rem; margin-bottom: 0.8rem; }
+.keys.langs { grid-template-columns: repeat(4, 1fr); }
+.key {
+  height: 3.5rem;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 0.8rem;
+  background: var(--bg2);
+  font-size: 1.6rem; font-weight: 600;
+}
+.key.sign { color: var(--muted); }
+.key.lang { font-size: 1.3rem; color: var(--muted); }
+.key.lang.active { background: var(--accent); color: var(--accent-text); }
+.key.w2 { grid-column: span 2; background: var(--bg3); font-size: 1.3rem; }
+.key.w3 { grid-column: span 3; background: var(--bg3); font-size: 1.3rem; }
+.key.w5 { grid-column: span 5; background: var(--bg3); font-size: 1.3rem; }
+.key.w4 { grid-column: span 4; background: var(--bg3); font-size: 1.3rem; }
+.key.focused, .key.lang.focused { background: var(--focus); color: var(--bg); transform: scale(1.08); }
+.key.lang.active.focused { box-shadow: 0 0 0 0.25rem var(--accent); }
+
+/* ---------- motion ---------- */
+/* Measured on the XGIMI (45 slow frames → 13): no transition on a poster's border (the picture is
+   painted again in every frame), and the focused card gets a layer of its own. */
+.row { contain: layout style paint; }
+.card { contain: layout style; }
+.rows, .row-scroll { will-change: scroll-position; }
+.m-remote .card.focused { will-change: transform; }
+.btn, .chip, .field, .titem, .ep-btn, .tick, .key, .menu-item, .upd-card {
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--ease);
+}
+@keyframes appear { from { opacity: 0; } to { opacity: 1; } }
+/* the side menu stays where it is when sections change; inner pages appear as a whole */
+.with-menu > .content, .screen:not(.with-menu), .modal-overlay { animation: appear 0.22s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+  .with-menu > .content, .screen:not(.with-menu), .modal-overlay { animation: none; }
+}

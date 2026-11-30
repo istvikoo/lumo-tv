@@ -8,6 +8,7 @@ installDebug();
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { move, focusFirst, mark, type Dir } from './nav';
+import { grabbed, okDown, okRepeats, okUp, cancelHold } from './input';
 import { back, current, depth } from './router';
 import { openSection, currentSection } from './screens/sections';
 import { toast, h, loader } from './ui/dom';
@@ -31,6 +32,8 @@ const KEYCODE_DIRS: Record<number, Dir> = { 37: 'left', 38: 'up', 39: 'right', 4
 
 let lastBack = 0;
 function goBack() {
+  cancelHold();
+  if (grabbed('back')) return; // a dialog or a menu item being moved
   if (current()?.onBack?.()) return;
   if (back()) return;
   // root screen: first press → go to Home, second press → exit
@@ -59,6 +62,12 @@ document.addEventListener('keydown', (e) => {
   }
   const dir = DIRS[e.key] || KEYCODE_DIRS[e.keyCode];
   const isEnter = e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
+  const repeat = isEnter && okRepeats(e);
+  if (dir) cancelHold();
+  if ((dir && grabbed(dir)) || (isEnter && !repeat && grabbed('ok'))) {
+    e.preventDefault();
+    return;
+  }
   if (screen.busy && (dir || isEnter)) {
     e.preventDefault(); // overlay is up: only Back is allowed
     return;
@@ -73,8 +82,8 @@ document.addEventListener('keydown', (e) => {
     const t = document.activeElement as HTMLElement | null;
     if (t && t.classList.contains('f')) {
       e.preventDefault();
-      t.click();
-    } else {
+      okDown(t, repeat);
+    } else if (!repeat) {
       focusFirst(screen.el);
     }
     return;
@@ -83,6 +92,11 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault();
     goBack();
   }
+});
+
+document.addEventListener('keyup', (e) => {
+  if (e.key !== 'Enter' && e.keyCode !== 13 && e.keyCode !== 23) return;
+  okUp();
 });
 
 // Focus highlight via a class (works even when the window itself is not focused)

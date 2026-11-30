@@ -1,5 +1,6 @@
 import { h } from './dom';
-import { focusEl } from '../nav';
+import { focusEl, move } from '../nav';
+import { grabKeys } from '../input';
 
 /**
  * Text input dialog with a real <input>. Used on macOS / browser
@@ -48,5 +49,36 @@ export function askText(label: string, value: string, secret = false): Promise<s
     document.body.appendChild(overlay);
     input.focus();
     input.select();
+  });
+}
+
+/** A question with buttons (remote, mouse or touch). Resolves null on Back / outside click. */
+export function askChoice<T extends string>(title: string, items: { id: T; label: string }[]): Promise<T | null> {
+  return new Promise((resolve) => {
+    const prev = document.activeElement as HTMLElement | null;
+    const done = (v: T | null) => {
+      grabKeys(null);
+      overlay.remove();
+      if (prev && document.body.contains(prev)) focusEl(prev);
+      resolve(v);
+    };
+    const box = h(
+      'div',
+      { class: 'modal modal-choice' },
+      h('div', { class: 'modal-title' }, title),
+      items.map((x) => h('button', { f: true, class: 'btn', onclick: () => done(x.id) }, x.label)),
+    );
+    const overlay = h(
+      'div',
+      { class: 'modal-overlay', onmousedown: (e: MouseEvent) => e.target === overlay && done(null) },
+      box,
+    );
+    document.body.appendChild(overlay);
+    grabKeys((k) => {
+      if (k === 'back') done(null);
+      else if (k !== 'ok') move(box, k);
+      else if (box.contains(document.activeElement)) (document.activeElement as HTMLElement).click();
+    });
+    focusEl(box.querySelector<HTMLElement>('.btn')!);
   });
 }

@@ -4,7 +4,7 @@ import { episodesEl, type Loaded, type LoadMode } from '../ui/episodes';
 import { showInfo, type ShowInfo } from '../seasons';
 import { focusEl, focusFirst } from '../nav';
 import { details, img, cards } from '../api/tmdb';
-import { isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card, type Progress } from '../store';
+import { isFavorite, toggleFavorite, getProgress, watchedEpisodes, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
@@ -14,6 +14,7 @@ import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 import { mainOffer, offerLabel, type Picked } from '../autopick';
+import { episodeToPlay, ukDate } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
 
 export function openDetails(c: Card) {
@@ -58,17 +59,18 @@ async function load(s: Screen, c: Card) {
   let starting = false;
   const recs = cards(d.recommendations?.results, c.type);
   const prog = getProgress(card);
-  // e.g. "S02E07" when every episode is its own torrent; checked against what has aired
-  const oneEpisodeTorrent = wantsNextEpisode(prog); // watched a single-episode torrent
-  const nextInfo = resolveNext(oneEpisodeTorrent, d);
+  // what «Продовжити» starts: the last episode if it is not finished (85 %), else the next one
+  const nextInfo = prog && c.type === 'tv' ? episodeToPlay(prog.label, watchedEpisodes(card), prog.eps || [], d) : { label: null };
+  const go = nextInfo.label;
   // followed show with a new episode found: one button instead of a search
   const follow = getFollow(card);
   const st = follow ? statusOf(follow) : null;
   const ready = st?.kind === 'ready' ? st : null;
-  const next = ready && ready.ep === nextInfo.label ? null : nextInfo.label;
   const autoMovie = c.type === 'movie' && !prog && !!card.id && !!card.year && autoPickOn();
   const pickNote = h('div', { class: 'pick-note muted' });
-  const focusAt = ready ? 'ready' : next ? 'next' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
+  // the followed author's new episode is exactly the next one → one button is enough
+  const readyBtn = ready && ready.ep !== go ? ready : null;
+  const focusAt = readyBtn ? 'ready' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
   const at = (id: string) => ({ class: 'btn' + (focusAt === id ? ' primary' : ''), 'data-autofocus': focusAt === id ? '' : null });
   const followBtn =
     follow || !cannotFollow(card, d)
@@ -151,19 +153,8 @@ async function load(s: Screen, c: Card) {
           h(
             'div',
             { class: 'buttons' },
-            ready
-              ? h('button', { f: true, ...at('ready'), onclick: () => playOffer(s, card, ready.ep, ready.offer) }, readyLabel(ready))
-              : null,
-            next
-              ? h(
-                  'button',
-                  {
-                    f: true,
-                    ...at('next'),
-                    onclick: () => openTorrents(card, `${showName} ${next}`),
-                  },
-                  '▶ Наступна серія · ' + next,
-                )
+            readyBtn
+              ? h('button', { f: true, ...at('ready'), onclick: () => playOffer(s, card, readyBtn.ep, readyBtn.offer) }, readyLabel(readyBtn))
               : null,
             prog
               ? h(
@@ -171,10 +162,14 @@ async function load(s: Screen, c: Card) {
                   {
                     f: true,
                     ...at('prog'),
-                    onclick: () => openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel }),
+                    onclick: () => (go ? playEpisode(s, card, prog, d, go) : replay(card, prog)),
                   },
-                  (oneEpisodeTorrent ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
+                  !prog.label || go ? '▶ Продовжити' + (go || prog.label ? ' · ' + (go || prog.label) : '') : '↺ Ще раз · ' + prog.label,
                 )
+              : null,
+            // elsewhere the episode buttons below do this
+            prog && !eps && go && go !== prog.label
+              ? h('button', { f: true, class: 'btn', onclick: () => replay(card, prog) }, '↺ Ще раз · ' + prog.label)
               : null,
             autoMovie ? movieButton(s, card, at('auto'), pickNote) : null,
             h(
@@ -202,6 +197,72 @@ async function load(s: Screen, c: Card) {
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
   if (same) focusEl(same);
+}
+
+/** The torrent that was played last; its episode starts right away if there is one. */
+function replay(card: Card, prog: Progress) {
+  openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, ...(prog.label ? { target: prog.label, exact: true } : {}) });
+}
+
+/**
+ * Start an episode with one press: from the user's own torrent, else what following has found,
+ * else by the same author, else the release that suits best; else the list of torrents.
+ */
+async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label: string) {
+  if (s.busy) return;
+  const own = prog.eps || [];
+  if (label === prog.label) return replay(card, prog);
+  if (own.includes(label)) return openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
+
+  const start = async (offer: Offer) => {
+    await playOffer(s, card, label, offer);
+    if (current() === s) s.onShow?.(); // a dead release was skipped: choose again
+  };
+  const follow = getFollow(card);
+  const st = follow ? statusOf(follow) : null;
+  if (st?.kind === 'ready' && st.ep === label) return start(st.offer);
+
+  let offer: Offer | null = null;
+  // anime is not searched automatically: its releases can't be matched reliably
+  if (showInfo(d)) {
+    s.busy = true;
+    const overlay = h('div', { class: 'overlay' }, loader(`Шукаю ${label}…`));
+    s.el.appendChild(overlay);
+    try {
+      offer = await findEpisode(card, prog, d, label);
+    } finally {
+      overlay.remove();
+      s.busy = false;
+    }
+    if (current() !== s) return; // Back was pressed
+    if (offer) return start(offer);
+    toast(`${label}: не знайшов підходящої роздачі`, 4000);
+  }
+  openTorrents(card, `${card.original || card.title} ${label}`);
+}
+
+async function findEpisode(card: Card, prog: Progress, d: any, label: string): Promise<Offer | null> {
+  const season = parseEp(label)!.s;
+  let other: Offer | null = null; // another author on the same tracker
+  const b = siblingBinding(prog);
+  if (b && parseEp(prog.label)?.s === season) {
+    try {
+      const x = (cachedSiblings(prog, b) || (await findSiblings(prog, b, d))).get(label);
+      if (x && !x.other) return x.offer;
+      other = x ? x.offer : null;
+    } catch {
+      /* already in the journal */
+    }
+  }
+  if (autoPickOn()) {
+    try {
+      const x = (await findSeason(card, d, season, false)).found.get(label);
+      if (x) return x.offer;
+    } catch {
+      /* already in the journal */
+    }
+  }
+  return other;
 }
 
 /**
@@ -352,33 +413,6 @@ function favLabel(c: Card) {
 }
 
 const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
-const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('uk-UA') : '');
-
-/**
- * "S07E07" after the last episode of season 7 → "S08E01"; and nothing at all
- * if that episode has not aired yet (then a note with the date, if known).
- */
-function resolveNext(label: string | null, d: any): { label: string | null; note?: string } {
-  const m = label && /^S(\d+)E(\d+)$/.exec(label);
-  if (!m) return { label };
-  let s = +m[1];
-  let e = +m[2];
-  const count = (n: number) => (d.seasons || []).find((x: any) => x.season_number === n)?.episode_count || 0;
-  if (count(s) && e > count(s) && count(s + 1)) {
-    s += 1;
-    e = 1;
-  }
-  const last = d.last_episode_to_air;
-  if (last && (s > last.season_number || (s === last.season_number && e > last.episode_number))) {
-    const nx = d.next_episode_to_air;
-    const note = nx
-      ? `Наступна серія S${pad2(nx.season_number)}E${pad2(nx.episode_number)} вийде ${ukDate(nx.air_date)}`
-      : 'Ти переглянув усі серії, що вийшли';
-    return { label: null, note };
-  }
-  return { label: `S${pad2(s)}E${pad2(e)}` };
-}
-
 /** Series block: last / next episode and one chip per season → torrent search "Show S03". */
 function tvInfo(d: any, base: string, card: Card, watchingLabel?: string): HTMLElement | null {
   const seasons = (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);

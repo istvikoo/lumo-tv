@@ -6,6 +6,7 @@ import { getProgress, type Card } from '../store';
 import { push, back, current, contentReady, type Screen } from '../router';
 import { focusEl, focusFirst } from '../nav';
 import { bindingLabel, bindingOf, queryName, type Binding, type Offer } from '../releases';
+import { ukDate } from '../next';
 import {
   checkFollows, getFollow, isChecking, lastCheckAt, reportBroken, setBinding, sortedFollows, statusOf,
   stopFollowing, undoBinding,
@@ -18,7 +19,6 @@ import { openFiles } from './files';
 import { openRelease } from './open';
 import { openTorrents } from './torrents';
 
-const ukDate = (iso: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('uk-UA') : '');
 const offerText = (o: Offer) => [o.authors.join(', ') || 'автор невідомий', o.quality].filter(Boolean).join(' · ');
 
 /** Start the found release; it never changes who is followed. */
@@ -180,25 +180,29 @@ export function updatesScreen(): Screen {
     return h(
       'div',
       { class: 'upd upd-' + st.kind },
+      // the frame opens the title; its buttons are beside it ("right" on the remote)
       h(
         'div',
-        { class: 'upd-poster' },
-        f.card.poster ? h('img', { src: img(f.card.poster, 'w185'), alt: '' }) : null,
+        { f: true, class: 'upd-card', 'data-k': k('show'), onclick: () => openDetails(f.card) },
+        h(
+          'div',
+          { class: 'upd-poster' },
+          f.card.poster ? h('img', { src: img(f.card.poster, 'w185'), alt: '' }) : null,
+        ),
+        h(
+          'div',
+          { class: 'upd-main' },
+          h('div', { class: 'upd-title' }, f.card.title),
+          h('div', { class: 'upd-text' }, h('span', { class: 'dot' }), text),
+          f.binding ? h('div', { class: 'upd-bind' }, 'Стежу за: ' + bindingLabel(f.binding)) : null,
+        ),
       ),
       h(
         'div',
-        { class: 'upd-main' },
-        h('div', { class: 'upd-title' }, f.card.title),
-        h('div', { class: 'upd-text' }, h('span', { class: 'dot' }), text),
-        f.binding ? h('div', { class: 'upd-bind' }, 'Стежу за: ' + bindingLabel(f.binding)) : null,
-        h(
-          'div',
-          { class: 'upd-buttons' },
-          main,
-          extra,
-          button('show', 'Про серіал', '', () => openDetails(f.card)),
-          button('set', 'Налаштувати', '', () => openFollowSettings(f.card)),
-        ),
+        { class: 'upd-buttons' },
+        main,
+        extra,
+        button('set', 'Налаштувати', '', () => openFollowSettings(f.card)),
       ),
     );
   }

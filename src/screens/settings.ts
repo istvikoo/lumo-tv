@@ -1,5 +1,5 @@
 import { h, toast } from '../ui/dom';
-import { withMenu } from '../ui/layout';
+import { withMenu, menuMoved, resetMenu } from '../ui/layout';
 import { textField, selectField, chips, type SelectItem } from '../ui/field';
 import { settings, saveSettings, sourceOf, resetUserSettings, type Settings, type ParserType } from '../store';
 import { tmdb } from '../api/tmdb';
@@ -10,6 +10,7 @@ import { PLAYERS, MAC_PLAYERS } from '../player';
 import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
+import { openSection } from './sections';
 
 const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
 
@@ -138,6 +139,31 @@ export function settingsScreen(): Screen {
       );
     }
 
+    content.appendChild(h('h2', null, 'Меню'));
+    content.appendChild(
+      h('p', { class: 'muted' }, 'Щоб перемістити розділ, утримуй на ньому OK, переміщуй кнопками ↑ ↓ і натисни OK.'),
+    );
+    if (menuMoved())
+      content.appendChild(
+        h(
+          'div',
+          { class: 'buttons' },
+          h(
+            'button',
+            {
+              f: true,
+              class: 'btn small',
+              onclick: () => {
+                resetMenu();
+                openSection('settings');
+                toast('Повернуто стандартний порядок');
+              },
+            },
+            'Повернути стандартний порядок',
+          ),
+        ),
+      );
+
     content.appendChild(h('h2', null, 'Каталог (TMDB)'));
     content.appendChild(field('Ключ TMDB (v3 або токен v4)', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
     content.appendChild(field('API адреса (для проксі)', 'tmdbApi'));
@@ -177,6 +203,22 @@ export function settingsScreen(): Screen {
     content.appendChild(field('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
     content.appendChild(field('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
     content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити джерело', () => testSource('extra'))));
+
+    content.appendChild(h('h2', null, 'Якість на постерах'));
+    content.appendChild(
+      choice('Показувати для фільмів', 'posterQuality', [
+        { id: '1', label: 'Так' },
+        { id: '0', label: 'Ні' },
+      ]),
+    );
+    content.appendChild(
+      h(
+        'p',
+        { class: 'muted' },
+        'Найкраща знайдена якість: 4K, FHD, HD або SD. TC, TS і CAM — записи з кінотеатру. ' +
+          'Позначка з’являється після відкриття фільму або пошуку його торрентів. Додаткових запитів немає.',
+      ),
+    );
 
     content.appendChild(h('h2', null, 'Автопідбір роздачі'));
     content.appendChild(

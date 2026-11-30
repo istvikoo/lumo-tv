@@ -62,6 +62,8 @@ export interface Row {
   title: string;
   /** button next to the title, phones only */
   action?: { label: string; run: () => void };
+  /** holding OK on a card */
+  hold?: (c: Card, el: HTMLElement) => void;
   load: (page?: number) => Promise<Card[]>;
 }
 

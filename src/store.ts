@@ -27,6 +27,8 @@ export interface Settings {
   src2On: string;
   src2Url: string;
   src2Key: string;
+  /** Best available quality on film posters: '1' / '0' */
+  posterQuality: string;
   /** Find a release by itself when a title is opened: '1' / '0' */
   autoPick: string;
   /** required: 4K | 1080p | 720p | any */
@@ -178,6 +180,11 @@ export function addHistory(c: Card) {
   const list = history().filter((x) => key(x) !== key(c));
   list.unshift(plain(c));
   write('history', list.slice(0, 200));
+}
+
+/** Only the entry: progress and ticks stay. */
+export function removeHistory(c: Pick<Card, 'id' | 'type'>) {
+  write('history', history().filter((x) => key(x) !== key(c)));
 }
 
 /* ---------- watched files (by torrent hash + file index) ---------- */

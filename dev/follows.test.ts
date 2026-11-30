@@ -1,7 +1,7 @@
 // Run: npm run test:follows — titles are real (nCore, HunTorrent, RuTracker, RuTor, Toloka…)
 import {
   authorsOf, sameShow, stemOf, covers, pick, bindingOf, fits, samePage, bindingLabel,
-  showState, rollAired, positionOf, queryName, nextAfter, hasAired, airedAfter, epLabel, playedEnough, type Release, type ShowState,
+  showState, rollAired, positionOf, queryName, nextAfter, hasAired, airedAfter, epLabel, notStarted, playedEnough, type Release, type ShowState,
 } from '../src/releases';
 
 let bad = 0;
@@ -142,6 +142,16 @@ eq('MX: completed', play({ endBy: 'playback_completion' }), true);
 eq('position 0: closed at once / finished', [play({ position: 0, duration: 50 * MIN }, 1), play({ position: 0, duration: 50 * MIN }, 45)], [false, true]);
 const vimu = { player: 'net.gtvbox.videoplayer' };
 eq('Vimu: end / error / silent', [play({ ...vimu, code: 1 }), play({ ...vimu, code: 4 }), play({ ...vimu, code: 0 })], [true, false, false]);
+// real answers of Vimu 12.50 on the XGIMI projector, a clip of 60 s; through the "open with" window
+// `player` is a stub
+const real = (code: number, position: number, player = 'net.gtvbox.videoplayer') => playedEnough({ code, player, position, duration: 60000 }, 60000);
+eq('Vimu, real: early / near the end / to the end', [real(0, 11808), real(0, 58125), real(1, 60002)], [false, true, true]);
+const STUB = 'com.google.android.tv.frameworkpackagestubs';
+eq('through the chooser: early / 85 %', [real(0, 25040, STUB), real(0, 51000, STUB)], [false, true]);
+eq('chooser closed at once', [playedEnough({ code: 0, player: STUB }, 5000), notStarted({ code: 0, player: STUB }, 5000)], [false, true]);
+eq('a silent player after a real watch', [playedEnough({ code: 0, player: STUB }, 40 * MIN), notStarted({ code: 0 }, 40 * MIN)], [true, false]);
+eq('error through the chooser', [playedEnough({ code: 4, player: STUB }, 40 * MIN), notStarted({ code: 4 }, 40 * MIN)], [false, true]);
+eq('started, or no answer at all (Mac)', [notStarted({ code: 0, position: 0, duration: 60000 }, 1000), notStarted(null, 0)], [false, false]);
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
 if (bad) process.exit(1);

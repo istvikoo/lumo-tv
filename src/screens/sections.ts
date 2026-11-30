@@ -2,11 +2,14 @@ import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
 import { homeRows, movieRows, tvRows, animeRows, cartoonRows, recommendations, type Row } from '../api/tmdb';
-import { settings, favorites, history, progressList, type Card } from '../store';
+import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
 import { searchScreen } from './search';
 import { updatesScreen } from './updates';
-import { readyFollows, statusOf } from '../follows';
+import { sortedFollows, type Status } from '../follows';
+import { askChoice } from '../ui/modal';
+import { toast } from '../ui/dom';
+import { focusEl, focusFirst } from '../nav';
 import { settingsScreen } from './settings';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
@@ -26,7 +29,7 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, [newEpisodesRow(), historyRow(), ...homeRows, ...similarRows()].filter((r): r is Row => !!r));
+      return rowsScreen(id, [updatesRow(), historyRow(), ...homeRows, ...similarRows()].filter((r): r is Row => !!r));
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -42,26 +45,38 @@ function make(id: Section): Screen {
     case 'favorites':
       return libraryScreen(id, 'Закладки', favorites, 'Тут з’являться фільми, які ти додаси в закладки.');
     case 'history':
-      return libraryScreen(id, 'Історія', history, 'Тут з’являться фільми й серіали, які ти вмикав.');
+      return libraryScreen(id, 'Історія', history, 'Тут з’являться фільми й серіали, які ти вмикав.', true);
     case 'settings':
       return settingsScreen();
   }
 }
 
-/** «Нові серії»: followed shows with an episode ready to play (its page focuses ▶). */
-function newEpisodesRow(): Row | null {
-  const list = readyFollows();
+/** «Оновлення»: every followed show and what is new there, the ones that can be started first. */
+function updatesRow(): Row | null {
+  const list = sortedFollows().filter(({ st }) => st.kind !== 'done');
   if (!list.length) return null;
   return {
-    title: 'Нові серії',
-    load: async (page = 1) =>
-      page > 1
-        ? []
-        : list.map((f) => {
-            const st = statusOf(f);
-            return { ...f.card, note: st.kind === 'ready' ? [st.ep, st.offer.quality].filter(Boolean).join(' · ') : '' };
-          }),
+    title: 'Оновлення',
+    load: async (page = 1) => (page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st) }))),
   };
+}
+
+function updateNote(st: Status): string {
+  switch (st.kind) {
+    case 'ready':
+      return ['▶ ' + st.ep, st.offer.quality].filter(Boolean).join(' · ');
+    case 'alt':
+      return st.ep + ' · інша роздача';
+    case 'own':
+      return st.ep + ' · можна дивитися';
+    case 'choose':
+    case 'wait':
+      return st.ep + ' · вийшла';
+    case 'soon':
+      return `${st.ep} · ${st.date.slice(8, 10)}.${st.date.slice(5, 7)}`;
+    default:
+      return 'Чекаю на нові серії';
+  }
 }
 
 /** «Історія»: recently played titles, with the last episode if any. */
@@ -71,6 +86,7 @@ function historyRow(): Row | null {
   const prog = new Map(progressList().map((p) => [p.card.type + p.card.id, p]));
   return {
     title: 'Історія',
+    hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
     // phones have no room for «Історія» in the bottom bar
     action: { label: 'Уся історія', run: () => openSection('history') },
     load: async (page = 1) =>
@@ -124,7 +140,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     const sig = () =>
       JSON.stringify([
         progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10),
-        readyFollows().map((f) => [f.card.id, f.target]),
+        sortedFollows().map(({ f, st }) => [f.card.id, st.kind, st.ep]),
       ]);
     const built = sig();
     s.onShow = () => {
@@ -162,14 +178,36 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   return s;
 }
 
-function libraryScreen(active: Section, title: string, src: () => any[], emptyText: string): Screen {
+/** Holding OK on a history card. `last`: the last card has been removed. */
+async function askRemove(c: Card, el: HTMLElement, last: () => void) {
+  const answer = await askChoice(c.title, [
+    { id: 'remove', label: 'Видалити з історії' },
+    { id: 'cancel', label: 'Скасувати' },
+  ]);
+  if (answer !== 'remove') return;
+  removeHistory(c);
+  toast('Видалено з історії: ' + c.title);
+  const screen = el.closest<HTMLElement>('.screen');
+  const near = (el.nextElementSibling || el.previousElementSibling) as HTMLElement | null;
+  if (near) focusEl(near);
+  else last();
+  el.remove();
+  if (!near && screen) focusFirst(screen);
+}
+
+function libraryScreen(active: Section, title: string, src: () => any[], emptyText: string, removable = false): Screen {
   const content = h('div', { class: 'page' });
   const s: Screen = { el: withMenu(active, content) };
   const render = () => {
     content.innerHTML = '';
     const list = src();
     content.appendChild(h('h1', null, title));
-    content.appendChild(list.length ? gridEl(list) : h('p', { class: 'muted' }, emptyText));
+    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, 'Утримуй OK на тайтлі, щоб видалити його з історії.'));
+    content.appendChild(
+      list.length
+        ? gridEl(list, removable ? (c, el) => askRemove(c, el, render) : undefined)
+        : h('p', { class: 'muted' }, emptyText),
+    );
   };
   render();
   s.onShow = render; // refresh after coming back from a details screen

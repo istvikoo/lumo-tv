@@ -30,10 +30,11 @@ export function mark(el: HTMLElement | null) {
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
 }
 
-export function focusEl(el: HTMLElement) {
+/** `smooth`: glide to the element (moving with the remote); otherwise it is there at once. */
+export function focusEl(el: HTMLElement, smooth = false) {
+  ensureVisible(el, smooth); // first: measuring after the changes below would cost a second layout
   el.focus({ preventScroll: true });
   mark(el);
-  ensureVisible(el);
 }
 
 export function move(root: HTMLElement, dir: Dir): boolean {
@@ -105,7 +106,7 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   // up / down into a group that asks for it (seasons) → its active chip, not the nearest one
   const group = horizontal ? null : target.closest<HTMLElement>('[data-enter-active]');
   if (group && !group.contains(cur)) target = group.querySelector<HTMLElement>('.f.active') || target;
-  focusEl(target);
+  focusEl(target, true);
   return true;
 }
 
@@ -113,35 +114,109 @@ export function move(root: HTMLElement, dir: Dir): boolean {
 function scrollUp(el: HTMLElement) {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     if (p.scrollTop > 0 && /(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) {
-      p.scrollTop -= p.clientHeight * 0.6;
+      scrollTo(p, 'scrollTop', goal(p, 'scrollTop') - p.clientHeight * 0.6, true);
       return;
     }
   }
 }
 
+/* ---------- scrolling ---------- */
+
+type Axis = 'scrollTop' | 'scrollLeft';
+interface Glide {
+  to: number;
+  pos: number; // exact: the browser may round what is set
+  seen: number; // what the browser made of it
+}
+const glides: Record<Axis, Map<HTMLElement, Glide>> = { scrollTop: new Map(), scrollLeft: new Map() };
+const GLIDE_MS = 75; // time constant: about 95 % of the way in 3 × this
+let frame = 0;
+let lastFrame = 0;
+
+/** Where the element is going to be scrolled to (or is, if it stands still). */
+const goal = (p: HTMLElement, axis: Axis) => glides[axis].get(p)?.to ?? p[axis];
+
+const still = () =>
+  document.documentElement.classList.contains('m-touch') ||
+  (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
+  const max = axis === 'scrollTop' ? p.scrollHeight - p.clientHeight : p.scrollWidth - p.clientWidth;
+  to = Math.max(0, Math.min(max, to));
+  const map = glides[axis];
+  if (!smooth || still()) {
+    map.delete(p);
+    p[axis] = to;
+    return;
+  }
+  const g = map.get(p);
+  // a new target while moving: just turn there, so holding a key gives one even movement
+  if (g) g.to = to;
+  else map.set(p, { to, pos: p[axis], seen: p[axis] });
+  if (frame) return;
+  lastFrame = performance.now();
+  frame = requestAnimationFrame(step);
+}
+
+function step(now: number) {
+  const dt = Math.max(0, Math.min(50, now - lastFrame));
+  lastFrame = now;
+  let moving = false;
+  for (const axis of ['scrollTop', 'scrollLeft'] as Axis[]) {
+    glides[axis].forEach((g, p) => {
+      // gone, or scrolled by somebody else (wheel, a redraw): leave it alone
+      if (!p.isConnected || Math.abs(p[axis] - g.seen) > 2) return void glides[axis].delete(p);
+      g.pos += (g.to - g.pos) * (1 - Math.exp(-dt / GLIDE_MS));
+      if (Math.abs(g.to - g.pos) < 0.5) {
+        p[axis] = g.to;
+        glides[axis].delete(p);
+        return;
+      }
+      p[axis] = g.pos;
+      g.seen = p[axis];
+      moving = true;
+    });
+  }
+  frame = moving ? requestAnimationFrame(step) : 0;
+}
+
+/** Is there anything to focus above? Usually the very first element answers that. */
+function anyAbove(p: HTMLElement, el: HTMLElement, top: number): boolean {
+  const list = p.getElementsByClassName('f');
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i] as HTMLElement;
+    if (x !== el && x.offsetParent !== null && x.getBoundingClientRect().bottom <= top) return true;
+  }
+  return false;
+}
+
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
-export function ensureVisible(el: HTMLElement) {
-  let p = el.parentElement;
-  while (p && p !== document.body) {
+export function ensureVisible(el: HTMLElement, smooth = false) {
+  const r = el.getBoundingClientRect();
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     const st = getComputedStyle(p);
-    const r = el.getBoundingClientRect();
     const pr = p.getBoundingClientRect();
+    // positions inside the scrolled content, so it doesn't matter if it is moving right now
     if (/(auto|scroll|hidden)/.test(st.overflowX) && p.scrollWidth > p.clientWidth) {
       const m = Math.min(pr.width * 0.08, 80);
-      if (r.left < pr.left + m) p.scrollLeft -= pr.left + m - r.left;
-      else if (r.right > pr.right - m) p.scrollLeft += r.right - (pr.right - m);
+      const left = r.left - pr.left + p.scrollLeft;
+      const from = goal(p, 'scrollLeft');
+      let to = from;
+      if (left - to < m) to = left - m;
+      else if (left + r.width - to > pr.width - m) to = left + r.width - (pr.width - m);
+      if (to !== from) scrollTo(p, 'scrollLeft', to, smooth);
     }
     if (/(auto|scroll|hidden)/.test(st.overflowY) && p.scrollHeight > p.clientHeight) {
       const m = Math.min(pr.height * 0.15, 140);
-      if (r.top < pr.top + m) p.scrollTop -= pr.top + m - r.top;
-      else if (r.bottom > pr.bottom - m) p.scrollTop += r.bottom - (pr.bottom - m);
+      const top = r.top - pr.top + p.scrollTop;
+      const from = goal(p, 'scrollTop');
+      let to = from;
+      if (top - to < m) to = top - m;
+      else if (top + r.height - to > pr.height - m) to = top + r.height - (pr.height - m);
       // the topmost element: also show what is above it (title, poster), as far as it stays visible
-      if (p.scrollTop > 0) {
-        const now = el.getBoundingClientRect();
-        if (!focusables(p).some((x) => x !== el && x.getBoundingClientRect().bottom <= now.top + 1))
-          p.scrollTop = Math.min(p.scrollTop, Math.max(0, p.scrollTop + now.bottom - (pr.bottom - m)));
-      }
+      if (to > 0 && !anyAbove(p, el, r.top + 1))
+        to = Math.min(to, Math.max(0, top + r.height - (pr.height - m)));
+      if (to !== from) scrollTo(p, 'scrollTop', to, smooth);
     }
-    p = p.parentElement;
   }
 }
