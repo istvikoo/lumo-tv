@@ -1,17 +1,20 @@
-import { h, loader, errorBox, toast } from '../ui/dom';
+import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
-import { episodesEl } from '../ui/episodes';
-import { showInfo } from '../seasons';
+import { episodesEl, type Loaded, type LoadMode } from '../ui/episodes';
+import { showInfo, type ShowInfo } from '../seasons';
 import { focusEl, focusFirst } from '../nav';
 import { details, img, cards } from '../api/tmdb';
 import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
+import { openRelease } from './open';
 import { playOffer, readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
-import { bindingLabel, bindingOf, parseEp, type Binding } from '../releases';
+import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
+import { mainOffer, offerLabel, type Picked } from '../autopick';
+import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -64,7 +67,9 @@ async function load(s: Screen, c: Card) {
   const st = follow ? statusOf(follow) : null;
   const ready = st?.kind === 'ready' ? st : null;
   const next = ready && ready.ep === nextInfo.label ? null : nextInfo.label;
-  const focusAt = ready ? 'ready' : next ? 'next' : prog ? 'prog' : 'find';
+  const autoMovie = c.type === 'movie' && !prog && !!card.id && !!card.year && autoPickOn();
+  const pickNote = h('div', { class: 'pick-note muted' });
+  const focusAt = ready ? 'ready' : next ? 'next' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
   const at = (id: string) => ({ class: 'btn' + (focusAt === id ? ' primary' : ''), 'data-autofocus': focusAt === id ? '' : null });
   const followBtn =
     follow || !cannotFollow(card, d)
@@ -100,10 +105,11 @@ async function load(s: Screen, c: Card) {
   const sig = () => {
     const f = getFollow(card);
     const x = f ? statusOf(f) : null;
-    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep]]);
+    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep], skipCount()]);
   };
   // showInfo is null for anime: no buttons there
-  const eps = c.type === 'tv' && prog && showInfo(d) ? episodesBlock(s, card, prog, d) : null;
+  const info = c.type === 'tv' ? showInfo(d) : null;
+  const eps = info ? episodesBlock(s, card, prog, d, info) : null;
   const shown = sig();
   s.onShow = () => {
     if (sig() !== shown) load(s, c);
@@ -171,6 +177,7 @@ async function load(s: Screen, c: Card) {
                   (oneEpisodeTorrent ? '↺ Ще раз' : '▶ Продовжити') + (prog.label ? ' · ' + prog.label : ''),
                 )
               : null,
+            autoMovie ? movieButton(s, card, at('auto'), pickNote) : null,
             h(
               'button',
               {
@@ -183,6 +190,7 @@ async function load(s: Screen, c: Card) {
             followBtn,
             favBtn,
           ),
+          pickNote,
           nextInfo.note ? h('div', { class: 'next-note' }, nextInfo.note) : null,
           eps,
           tv,
@@ -197,66 +205,143 @@ async function load(s: Screen, c: Card) {
   if (same) focusEl(same);
 }
 
+/**
+ * Automatic searches wait until the page has been open for a moment, so flipping through
+ * titles (or going straight to the torrents) doesn't flood the trackers.
+ */
+function settled(s: Screen): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setInterval(() => {
+      if (!s.el.isConnected) return clearInterval(t); // closed: nobody needs the answer
+      if (current() !== s) return;
+      clearInterval(t);
+      resolve();
+    }, 700);
+  });
+}
+
+const noAnswer = (failed: string[]) => (failed.length ? ' · не відповіло: ' + failed.join(', ') : '');
+
+/** Film: one button that is there from the start, so nothing takes the focus away later. */
+function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HTMLElement): HTMLElement {
+  let state: 'search' | 'found' | 'none' | 'failed' = 'search';
+  let offer: Offer | null = null;
+  const btn = h('button', { f: true, ...attrs }, 'Шукаю роздачу…');
+  const search = async (again: boolean) => {
+    state = 'search';
+    btn.textContent = 'Шукаю роздачу…';
+    note.textContent = '';
+    try {
+      const r = await findMovie(card, again);
+      offer = r.offer;
+      state = offer ? 'found' : 'none';
+      btn.textContent = offer ? '▶ Дивитися' : 'Підходящої роздачі немає';
+      note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
+    } catch {
+      state = 'failed'; // already in the journal
+      btn.textContent = '⟳ Пошук не вдався';
+    }
+  };
+  btn.onclick = async () => {
+    if (state === 'search') return toast('Ще шукаю роздачу…');
+    if (state === 'none') return openTorrents(card);
+    if (state === 'failed') return search(true);
+    const o = offer!;
+    if (await openRelease(s, card, o)) return;
+    skipPick(o.link); // dead: offer the next best one
+    search(false);
+  };
+  settled(s).then(() => search(false));
+  return btn;
+}
+
 /** Sibling searches that failed recently: no automatic retry on every redraw. */
 const failedAt = new Map<number, number>();
 
-/** Episodes of the user's torrent; for a single-episode torrent also the ones found beside it. */
-function episodesBlock(s: Screen, card: Card, prog: Progress, d: any): HTMLElement {
-  const box = h('div');
-  const own = prog.eps || [];
-  const openOwn = (label: string) =>
-    openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
-  const draw = (b: Binding | null, found?: Map<string, Sibling>) => {
-    const extra = Array.from(found?.keys() || []);
-    const el = episodesEl({
-      labels: own.concat(extra),
-      watched: watchedEpisodes(card),
-      other: extra.filter((x) => found!.get(x)!.other && !own.includes(x)),
-      last: prog.label,
-      info: b ? bindingLabel(b).replace('автор невідомий · ', '') : '',
-      play: (label) => {
-        if (own.includes(label)) return openOwn(label);
-        const x = found?.get(label);
-        if (x) playOffer(s, card, label, x.offer);
-      },
-    });
-    box.innerHTML = '';
-    if (el) box.appendChild(el);
+/**
+ * Episodes of the user's own torrent. Other seasons are searched for when opened:
+ *  - the season watched one torrent per episode: the same author's other episodes (siblings.ts);
+ *  - the rest, if the setting is on: the release that suits best (picks.ts).
+ */
+function episodesBlock(s: Screen, card: Card, prog: Progress | undefined, d: any, show: ShowInfo): HTMLElement | null {
+  const auto = autoPickOn();
+  const own = Array.from(new Set(prog?.eps || []));
+  const ownIn = (season: number) => own.filter((x) => parseEp(x)?.s === season);
+  const last = parseEp(prog?.label || '');
+  const watched = watchedEpisodes(card);
+
+  const b = prog ? siblingBinding(prog) : null;
+  const siblingSeason = own.length === 1 && last && b ? last.s : 0;
+  const all = Array.from(show.seasons.keys()).sort((x, y) => x - y);
+  // a single-episode torrent does not fill its season
+  const seasons = auto ? all.filter((n) => own.length < 2 || !ownIn(n).length) : [];
+  if (siblingSeason && !seasons.includes(siblingSeason)) seasons.push(siblingSeason);
+
+  // where to go on: the season being watched, or the next one if that was its last episode
+  let at: Ep | null = last;
+  if (!at)
+    for (const x of watched.map(parseEp)) if (x && (!at || x.s > at.s || (x.s === at.s && x.e > at.e))) at = x;
+  const finished =
+    !!at && at.e >= (show.seasons.get(at.s) || Infinity) && watched.includes(`S${pad2(at.s)}E${pad2(at.e)}`);
+  const start = !at ? all[0] : finished && seasons.includes(at.s + 1) ? at.s + 1 : at.s;
+
+  const found = new Map<string, Picked | Sibling>();
+  const loaded = (season: number, list: Map<string, Picked | Sibling>, info: string): Loaded => {
+    const mine = ownIn(season);
+    const extra = Array.from(list.keys()).filter((x) => !mine.includes(x));
+    for (const x of extra) found.set(x, list.get(x)!);
+    return { labels: mine.concat(extra), other: extra.filter((x) => list.get(x)!.other), info };
   };
 
-  const b = siblingBinding(prog);
-  if (new Set(own).size !== 1 || !parseEp(prog.label) || !b) {
-    draw(prog.rel ? { ...bindingOf(prog.rel), any: false } : null);
-    return box;
-  }
-  const cached = cachedSiblings(prog, b);
-  if (cached) {
-    draw(b, cached);
-    return box;
-  }
-  const message = (...children: (Node | string)[]) => {
-    box.innerHTML = '';
-    box.appendChild(h('div', { class: 'eps muted' }, children));
+  const best = async (season: number, mode: LoadMode): Promise<Loaded> => {
+    if (mode === 'auto') await settled(s);
+    const r = await findSeason(card, d, season, mode === 'again');
+    const main = mainOffer(r.found);
+    return loaded(season, r.found, (main ? offerLabel(main, prefs()) : '') + noAnswer(r.failed));
   };
-  const failed = () =>
-    message('Не вдалося знайти інші серії  ', h('span', { f: true, class: 'chip ghost', onclick: () => search(true) }, '⟳ Ще раз'));
-  const search = async (byHand: boolean) => {
-    const focused = box.contains(document.activeElement);
-    message('Шукаю інші серії…');
-    if (focused) focusFirst(s.el);
-    try {
-      const found = await findSiblings(prog, b, d);
-      failedAt.delete(card.id);
-      draw(b, found);
-      if (byHand && !box.firstChild) toast('Інших серій не знайдено');
-    } catch {
-      failedAt.set(card.id, Date.now()); // already in the journal
-      failed();
-    }
+
+  const siblings = (season: number, mode: LoadMode): Loaded | Promise<Loaded> => {
+    const info = bindingLabel(b!).replace('автор невідомий · ', '');
+    const enough = (list: Map<string, Sibling>) => !auto || Array.from(list.keys()).some((x) => !own.includes(x));
+    const cached = mode === 'again' ? null : cachedSiblings(prog!, b!);
+    if (cached) return enough(cached) ? loaded(season, cached, info) : best(season, mode);
+    return (async () => {
+      if (mode !== 'again' && Date.now() - (failedAt.get(card.id) || 0) < 10 * 60000) throw new Error('failed recently');
+      let list: Map<string, Sibling>;
+      try {
+        list = await findSiblings(prog!, b!, d);
+        failedAt.delete(card.id);
+      } catch (e) {
+        failedAt.set(card.id, Date.now());
+        throw e;
+      }
+      if (enough(list)) return loaded(season, list, info);
+      await new Promise((r) => setTimeout(r, 6000)); // jac.red: no back-to-back searches
+      return best(season, mode);
+    })();
   };
-  if (Date.now() - (failedAt.get(card.id) || 0) < 10 * 60000) failed();
-  else search(false);
-  return box;
+
+  return episodesEl({
+    labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
+    watched,
+    last: prog?.label || '',
+    info: prog?.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace('автор невідомий · ', '') : '',
+    play: async (label) => {
+      if (prog && own.includes(label)) {
+        return openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
+      }
+      const x = found.get(label);
+      if (!x) return;
+      await playOffer(s, card, label, x.offer);
+      if (current() === s) s.onShow?.(); // a dead release was skipped: choose again
+    },
+    more: {
+      seasons,
+      start,
+      load: (season, mode) => (season === siblingSeason ? siblings(season, mode) : best(season, mode)),
+    },
+    onFocusLost: () => focusFirst(s.el),
+  });
 }
 
 function followLabel(c: Card) {

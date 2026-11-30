@@ -29,6 +29,7 @@ adb install -r LumoTV-debug.apk
 | API адреса TMDB | `https://api.themoviedb.org/3`, або свій проксі, якщо TMDB заблокований |
 | Парсер | Jackett `192.168.1.10:9117` + API key (або Prowlarr `:9696`) |
 | TorrServer | `192.168.1.10:8090` (логін і пароль, якщо ввімкнена авторизація) |
+| Автопідбір роздачі | якість (обов’язково), бажані трекер і кодек; типово 1080p · nCore · H.265 |
 | Плеєр | Вибір системи / VLC / MX Player / … |
 
 ## Налаштування за замовчуванням і віддалений конфіг
@@ -47,7 +48,9 @@ adb install -r LumoTV-debug.apk
 ```
 
 - Можна вказати будь-які ключі: `tmdbKey`, `tmdbApi`, `tmdbImg`, `lang`, `parserType`
-  (`prowlarr`/`jackett`), `parserUrl`, `parserKey`, `src2On` (`"1"`/`"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`.
+  (`prowlarr`/`jackett`), `parserUrl`, `parserKey`, `src2On` (`"1"`/`"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`,
+  `autoPick` (`"1"`/`"0"`), `pickQuality` (`1080p`/`4K`/`720p`/`any`), `pickTracker` (напр. `nCore` або `any`),
+  `pickCodec` (`hevc`/`avc`/`any`).
 - `"force": true` перезаписує навіть те, що змінили вручну на ТВ.
 - `configUrl` переносить конфіг на іншу адресу.
 - GitHub кешує raw-файл до ~5 хв, тож зміни доходять не миттєво.

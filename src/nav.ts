@@ -79,13 +79,18 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     const overlap = horizontal ? b.top < a.bottom && b.bottom > a.top : b.left < a.right && b.right > a.left;
     cands.push({ el, main, cross, overlap });
   }
-  if (!cands.length) return false;
+  if (!cands.length) {
+    if (dir === 'up') scrollUp(cur); // nothing to focus above, but there may be something to see
+    return false;
+  }
 
   let pool = cands;
   if (horizontal) {
-    // stay in the same row if possible
+    // stay in the same row; only the side menu may be at another height. At the end of a row
+    // stop: the nearest thing elsewhere can be far down the page (seasons → recommendations)
     const same = cands.filter((c) => c.overlap);
-    if (same.length) pool = same;
+    pool = same.length ? same : cands.filter((c) => c.el.classList.contains('menu-item') !== inMenu);
+    if (!pool.length) return false;
   }
   // nearest band, then nearest on cross axis
   const minMain = Math.min(...pool.map((c) => c.main));
@@ -97,8 +102,21 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   if (target.classList.contains('menu-item') && !cur.classList.contains('menu-item')) {
     target = root.querySelector<HTMLElement>('.menu-item.active') || target;
   }
+  // up / down into a group that asks for it (seasons) → its active chip, not the nearest one
+  const group = horizontal ? null : target.closest<HTMLElement>('[data-enter-active]');
+  if (group && !group.contains(cur)) target = group.querySelector<HTMLElement>('.f.active') || target;
   focusEl(target);
   return true;
+}
+
+/** "Up" on the topmost element: scroll the page itself. */
+function scrollUp(el: HTMLElement) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (p.scrollTop > 0 && /(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) {
+      p.scrollTop -= p.clientHeight * 0.6;
+      return;
+    }
+  }
 }
 
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
@@ -117,6 +135,12 @@ export function ensureVisible(el: HTMLElement) {
       const m = Math.min(pr.height * 0.15, 140);
       if (r.top < pr.top + m) p.scrollTop -= pr.top + m - r.top;
       else if (r.bottom > pr.bottom - m) p.scrollTop += r.bottom - (pr.bottom - m);
+      // the topmost element: also show what is above it (title, poster), as far as it stays visible
+      if (p.scrollTop > 0) {
+        const now = el.getBoundingClientRect();
+        if (!focusables(p).some((x) => x !== el && x.getBoundingClientRect().bottom <= now.top + 1))
+          p.scrollTop = Math.min(p.scrollTop, Math.max(0, p.scrollTop + now.bottom - (pr.bottom - m)));
+      }
     }
     p = p.parentElement;
   }

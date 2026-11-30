@@ -10,7 +10,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | Path | What |
 |---|---|
 | `src/main.ts` | boot: cached remote config → UI at once, fresh gist applied in background (first run waits ≤3 s), key handling (D-pad / Esc / ⌘F / ⌘[), back button, focus marking |
-| `src/nav.ts` | spatial navigation: `.f` = focusable; nearest band then cross axis. Up/down never cross menu↔content |
+| `src/nav.ts` | spatial navigation: `.f` = focusable; nearest band then cross axis. Up/down never cross menu↔content; left/right stay in their row (only the menu may be at another height) |
 | `src/router.ts` | screen stack. `Screen.touched` (user moved focus) / `Screen.busy` (blocking overlay, only Back) |
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
@@ -21,7 +21,9 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/playback.ts` | `play()` → player's answer → tick, progress, following; `recoverPlay()` if Android killed Lumo meanwhile (localStorage `playing`) |
 | `src/screens/updates.ts`, `open.ts` | «Оновлення» + follow settings; `openRelease()` = add to TorrServer → files (shared with the torrents screen) |
 | `src/siblings.ts` | single-episode torrent → one search for the other episodes of that season (same source, 3 h cache in localStorage `siblings`, filtered by tracker + author when shown; another author = dashed button). Playing them never rebinds |
-| `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by the files screen) or, if it has one episode, `siblings.ts`; not anime; hidden when there is only one; seasons > 30 are split |
+| `src/autopick.ts` | automatic choice of a release, **pure** part: `pickSeason` (episode → release), `pickMovie`, `sameMovie` (whole name + exact year), `codecOf`. Tests: `npm run test:autopick` |
+| `src/picks.ts` | automatic choice, the search: answers cached in memory per source + query (3 h, 10 min after an error), `skipPick` = dead / incomplete releases until restart |
+| `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by the files screen) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts); not anime; own torrents > 30 episodes per season are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
@@ -67,6 +69,21 @@ Series only, no anime, each device on its own (stage 3 — server, sync, Telegra
 - Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
 - **Not tested on an Android device yet:** player answers (VLC extra names are from memory), recovery after a kill.
 
+## Automatic choice of a release (v0.14.0)
+
+Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, nCore, hevc). Not for anime.
+- **Opening a title only searches; nothing is added to TorrServer before a button is pressed** (nCore: ratio, hit'n'run).
+  Episodes come from release titles + TMDB, so a file may be missing → toast, that release is skipped for that episode.
+- Quality is required. Series: preferred tracker (if it has at least half of the season) → how much of the season one source
+  (a pack or one author's episodes) covers → tracker → codec → seeders. Films: tracker → codec → seeders; no CAM/TS, 3D or discs.
+- Only the opened season is searched, 0.7 s after the page opens (`settled()`). Films without progress get one button that
+  is there from the start — results must not move the focus.
+- The user's own torrent always wins for the seasons it has. Playing a chosen release never rebinds following.
+- `pickTracker` is chosen from a drop-down (`selectField`): Prowlarr's enabled indexers + trackers seen in results of the
+  current sources (localStorage `trackers`, per source URL; jac.red has no list, so while fewer than 6 are known — one sample search).
+  Mock for it: parser type Prowlarr, address `/mock/prowlarr`.
+- Mock: shows whose id does not end in 1 have season packs (S01 H.265 on nCore, S02 only H.264 there).
+
 ## Settings priority
 
 user edits on device > remote config (gist) > `src/defaults.ts`.
@@ -90,6 +107,11 @@ npx tsc --noEmit     # type-check
 Bump version in **both** `package.json` and `android/app/build.gradle` (`versionCode` +1, `versionName`).
 Java 17 (JBR) + Android SDK 34 present; Capacitor 6 (needs Java 17, not 21). Electron 45.
 
+**Windows PC** (no Mac builds): set `JAVA_HOME` to the JDK 17 in `C:\Program Files\Microsoft` for the build only, then
+`npm run build`, `npx cap sync android`, and `.\gradlew.bat assembleDebug` in `android/`. `cap sync` changes only line endings in
+`capacitor.build.gradle` / `capacitor.settings.gradle`: don't commit them. Updates need the Mac's debug key:
+`lumo.debugKeystore=<path>` in `android/local.properties` (gitignored). Never uninstall Lumo to get around a signature error.
+
 Install Mac app: `pkill -x Lumo; rm -rf /Applications/Lumo.app && ditto release/mac-arm64/Lumo.app /Applications/Lumo.app && open /Applications/Lumo.app`
 (Electron testing: launch with `--remote-debugging-port=9333` and drive via CDP.)
 
@@ -103,7 +125,7 @@ If `adb connect` says "No route to host" while `nc -z host port` succeeds, the r
 |---|---|---|
 | Xiaomi Mi TV (`MiTV_AFKR0`, Android TV) | `192.168.178.200:5555` | classic ADB over network. `100.118.100.30` is its Tailscale IP — ADB not reachable there |
 | Motorola Edge 40 Pro (phone) | `192.168.178.58:<port>` | Wireless debugging: port changes each time it is toggled; paired with this Mac. `lumo` tries `lastPort` (saved in devices.local.json) then scans 30000–50000 (~2 min; other open ports like the pairing one are skipped). mDNS discovery does not work here (VPN) |
-| XGIMI projector (`XK03H`, Android TV 11, armeabi-v7a) | `100.65.242.123:5555` (Tailscale) | classic ADB works over Tailscale; screencap may fail ("open mma dev failed") |
+| XGIMI projector (`XK03H`, Android TV 11, armeabi-v7a) | `192.168.1.181:5555` (its LAN), `100.65.242.123:5555` (Tailscale) | screencap prints log lines before the PNG: `lumo … screenshot` cuts them off. The page does not answer while Lumo is in the background: bring it to the front first |
 | Xiaomi Mi TV #2 (`MiTV_AFKR0`, Tailscale «tv-spalyna-ua») | `100.109.15.39:5555` | classic ADB over Tailscale works; `lumo tv2` |
 | (Tailscale names) | phone = `100.67.181.17` (motorola-edge-40-pro), Mi TV #1 = `100.118.100.30` (tv-nl) | ADB closed on both via Tailscale |
 
@@ -115,6 +137,11 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 
 - TorrServer torrents are added with `save_to_db:false` → after a TS restart hash → 404; `Progress.link` is used to re-add.
 - `Card.note` (episode label) is display-only — `store.plain()` strips it before saving.
+- The topmost focusable scrolls its page as far up as it can (`ensureVisible`); "up" on it scrolls further (`scrollUp`).
+- Details page: the buttons are one row on remote / Mac (long texts go to `.pick-note`), so "down" goes to the seasons;
+  `data-enter-active` on a group = up / down enters it at the active chip. The poster must not stretch with the text
+  (`align-items: flex-start`), and the episode grid never gets lower: otherwise pictures flicker when seasons change.
+- `Screen.onBack()` = Back closes something inside the screen first.
 - A screen that redraws itself must restore focus: `redraw()` in updates.ts does it by `data-k` (also after Back, via `Screen.lastFocus`).
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.

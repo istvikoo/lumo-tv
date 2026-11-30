@@ -12,6 +12,7 @@ import {
   type Follow, type Status,
 } from '../follows';
 import { forgetSiblings } from '../siblings';
+import { skipPick } from '../picks';
 import { openDetails } from './details';
 import { openFiles } from './files';
 import { openRelease } from './open';
@@ -25,6 +26,7 @@ export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer)
   if (await openRelease(s, card, offer, { target: ep, exact: offer.sure })) return;
   reportBroken(card, offer.link);
   forgetSiblings(card);
+  skipPick(offer.link);
 }
 
 /** "▶ S04E07 · 1080p" */

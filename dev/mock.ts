@@ -89,15 +89,37 @@ function episodes(show: string) {
   return out;
 }
 
+/** Season packs of a finished show, for the automatic choice: season 2 has no H.265 on nCore. */
+function packs(show: string) {
+  const rel = (s: number, tail: string, tracker: string, seeders: number, id: string) => ({
+    Title: `${show.replace(/ /g, '.')}.S0${s}.1080p.WEB-DL.${tail}`,
+    Tracker: tracker,
+    Details: `https://tracker.test/details/${id}`,
+    Size: 14 * 1024 ** 3,
+    Seeders: seeders,
+    Peers: 5,
+    MagnetUri: `magnet:?xt=urn:btih:pk0${s}${id.padEnd(36, 'b')}`,
+    PublishDate: new Date(Date.now() - 86400000).toISOString(),
+  });
+  return [
+    rel(1, 'H.265.HUN.ENG-PTHD', 'ncore', 20, 'a1'),
+    rel(1, 'H.264.HUN.ENG-CAKES', 'ncore', 900, 'a2'),
+    rel(1, 'H.265.ENG-OTHER', 'rutor', 5000, 'a3'),
+    rel(2, 'H.264.HUN.ENG-CAKES', 'ncore', 30, 'a4'),
+    rel(2, 'H.265.ENG-OTHER', 'rutor', 5000, 'a5'),
+  ];
+}
+
 const SEASONS = ['S01-S03', 'S02', '(3 сезон: 1-7 серии из 13)', 'S03E05', 'S01-S02', 'COMPLETE', 'S03', 'без номера'];
 
 function jackett(q: URLSearchParams) {
   const query = q.get('Query') || '';
   const quals = ['2160p HDR10 HEVC', '1080p BDRip', '720p WEB-DL', '1080p WEB-DL UKR', 'DVDRip'];
   const show = /^(show \d*1)(?: s\d\d(?:e\d\d)?)?$/i.exec(query.trim());
+  const ended = /^(show \d*[02-9])(?: s\d\d)?$/i.exec(query.trim());
   return {
     Indexers: [{ Name: 'mock' }],
-    Results: (show ? episodes(show[1]) : []).concat(Array.from({ length: 14 }, (_, i) => ({
+    Results: (show ? episodes(show[1]) : ended ? packs(ended[1]) : []).concat(Array.from({ length: 14 }, (_, i) => ({
       Title: `${query} ${/^show/i.test(query) ? SEASONS[i % SEASONS.length] : 'Movie'} ${quals[i % quals.length]} #${i}`,
       Tracker: ['ncore', 'torrentby, bitru, kinozal, nnmclub, rutor, megapeer', 'Toloka.to', 'HunTorrent'][i % 4],
       Size: (1 + i * 1.7) * 1024 ** 3,
@@ -127,6 +149,18 @@ function torrserver(body: any) {
         hash: body.hash,
         stat: 3,
         file_stats: nums.map((n) => ({ id: n, path: `Show.S${ep[1]}E0${n}.1080p.mkv`, length: 3 * 1024 ** 3 })),
+      };
+    }
+    const pack = /^pk0(\d)/.exec(body.hash);
+    if (pack) {
+      return {
+        hash: body.hash,
+        stat: 3,
+        file_stats: Array.from({ length: [7, 13, 13][+pack[1] - 1] }, (_, i) => ({
+          id: i + 1,
+          path: `Show.S0${pack[1]}/Show.S0${pack[1]}E${String(i + 1).padStart(2, '0')}.1080p.mkv`,
+          length: 1.4 * 1024 ** 3,
+        })),
       };
     }
     if (/7$/.test(body.hash)) {
@@ -179,6 +213,16 @@ export function mockPlugin(): Plugin {
           return res.end();
         }
         if (url.pathname.startsWith('/jackett/')) return delay(() => send(jackett(url.searchParams)));
+        if (url.pathname === '/prowlarr/api/v1/indexer')
+          return delay(() =>
+            send([
+              { name: 'nCore', enable: true, protocol: 'torrent' },
+              { name: 'HunTorrent', enable: true, protocol: 'torrent' },
+              { name: 'Switched off', enable: false, protocol: 'torrent' },
+              { name: 'Toloka.to', enable: true, protocol: 'torrent' },
+            ]),
+          );
+        if (url.pathname === '/prowlarr/api/v1/search') return delay(() => send([]));
         if (url.pathname === '/ts/echo') return send('MatriX.mock');
         if (url.pathname === '/slow') return; // never answers: for timeout tests
         if (url.pathname === '/ts/torrents') {

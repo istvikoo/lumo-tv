@@ -2,7 +2,8 @@
 //   1) main parser: Prowlarr or Jackett (user's own)
 //   2) extra Jackett-compatible source, e.g. jac.red
 import { request, normalizeUrl } from './http';
-import { settings, type ParserType } from '../store';
+import { read, settings, write, type ParserType } from '../store';
+import { codecOf } from '../autopick';
 
 export interface TorrentResult {
   title: string;
@@ -24,7 +25,7 @@ export interface SearchOutcome {
   errors: string[]; // "jac.red: …" for sources that failed
 }
 
-interface Source {
+export interface Source {
   name: string;
   type: ParserType;
   url: string;
@@ -70,7 +71,7 @@ export function extraTags(title: string): string[] {
   if (/dolby ?vision|\bdv\b|\bdovi\b/.test(t)) tags.push('DV');
   if (/hdr10\+?|\bhdr\b/.test(t)) tags.push('HDR');
   if (/remux/.test(t)) tags.push('REMUX');
-  if (/hevc|x265|h\.?265/.test(t)) tags.push('HEVC');
+  if (codecOf(title) === 'hevc') tags.push('HEVC');
   if (isUkrainian(title)) tags.push('UKR');
   return tags;
 }
@@ -124,7 +125,54 @@ export function sources(): Source[] {
   return list;
 }
 
-async function searchOne(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
+export async function searchOne(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
+  const list = await fetchResults(src, query, indexerId);
+  remember(src, list.flatMap((r) => r.trackers));
+  return list;
+}
+
+/* ---------- tracker names for the settings ---------- */
+
+/** Tracker names each source has answered with (jac.red has no list of its own). */
+type Seen = Record<string, string[]>;
+
+function remember(src: Source, names: string[]) {
+  const all = read<Seen>('trackers', {});
+  const known = all[src.url] || [];
+  const fresh = Array.from(new Set(names)).filter((n) => !known.includes(n));
+  if (fresh.length) write('trackers', { ...all, [src.url]: known.concat(fresh) });
+}
+
+/** Known without asking anybody; only for the sources that are set up now. */
+export function knownTrackers(): string[] {
+  const all = read<Seen>('trackers', {});
+  return Array.from(new Set(sources().flatMap((s) => all[s.url] || []))).sort((a, b) => a.localeCompare(b));
+}
+
+/** Ask the sources: Prowlarr has a list; for the others one sample search shows their trackers. */
+export async function loadTrackers(): Promise<{ list: string[]; failed: string[] }> {
+  const failed: string[] = [];
+  await Promise.all(
+    sources().map(async (src) => {
+      try {
+        if (src.type === 'prowlarr') {
+          const data = await request<any[]>(`${normalizeUrl(src.url)}/api/v1/indexer`, {
+            headers: { 'X-Api-Key': src.key.trim() },
+          });
+          const on = (Array.isArray(data) ? data : []).filter((x) => x.enable && x.protocol !== 'usenet');
+          remember(src, on.flatMap((x) => parseTrackers(x.name)));
+        } else if ((read<Seen>('trackers', {})[src.url] || []).length < 6) {
+          await searchOne(src, 'Matrix 1999');
+        }
+      } catch {
+        failed.push(src.name);
+      }
+    }),
+  );
+  return { list: knownTrackers(), failed };
+}
+
+async function fetchResults(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
   const base = normalizeUrl(src.url);
   if (src.type === 'prowlarr') {
     const url =
@@ -169,7 +217,7 @@ function infoHash(link: string): string | null {
 }
 
 /** Same torrent from two sources → keep the one with more seeders, merge tracker lists. */
-function dedupe(list: TorrentResult[]): TorrentResult[] {
+export function dedupe(list: TorrentResult[]): TorrentResult[] {
   const byKey = new Map<string, TorrentResult>();
   for (const r of list) {
     const key = infoHash(r.link) || (r.title.toLowerCase() + '|' + Math.round(r.size / 1e6));

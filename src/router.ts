@@ -8,6 +8,8 @@ export interface Screen {
   /** a blocking action is running (e.g. adding to TorrServer): only Back works */
   busy?: boolean;
   onShow?(): void;
+  /** Back pressed: true = handled here (e.g. an open list was closed) */
+  onBack?(): boolean;
   destroy?(): void;
 }
 

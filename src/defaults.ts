@@ -24,6 +24,10 @@ export const DEFAULTS: Settings = {
   src2On: '1',
   src2Url: 'https://jac.red',
   src2Key: '',
+  autoPick: '1',
+  pickQuality: '1080p',
+  pickTracker: 'nCore',
+  pickCodec: 'hevc',
   desktopPlayer: '',
   configUrl: env.VITE_CONFIG_URL || '',
 };

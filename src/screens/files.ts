@@ -5,6 +5,7 @@ import { episodeOf, episodeLabel, type Episode } from '../episodes';
 import { push, contentReady, current, type Screen } from '../router';
 import { play, type Play } from '../playback';
 import { watchedChanged, reportMissing } from '../follows';
+import { skipPick } from '../picks';
 import { parseEp, type Release } from '../releases';
 import { focusEl } from '../nav';
 import { img } from '../api/tmdb';
@@ -123,6 +124,7 @@ export function openFiles(card: Card, torrentTitle: string, hash: string, link =
     if (wanted) return wanted.click();
     if (opts.target) {
       toast(`У цій роздачі ще немає ${opts.target}`, 5000);
+      skipPick(link, opts.target);
       return reportMissing(card, opts.target, link);
     }
     // only one video (a film, or nCore film + hidden sample): play it right away

@@ -44,6 +44,89 @@ export function textField(opts: {
   return el;
 }
 
+export interface SelectItem {
+  id: string;
+  label: string;
+}
+
+/**
+ * Closed list: OK opens it right below, choosing closes it again. `items` is shown at once,
+ * `load` may bring a fuller list. `onOpen` gets a function that closes it (null = closed).
+ */
+export function selectField(opts: {
+  label: string;
+  value: () => string;
+  items: () => SelectItem[];
+  load: () => Promise<{ items: SelectItem[]; note: string }>;
+  onSelect: (id: string) => void;
+  onOpen: (close: (() => void) | null) => void;
+}): { el: HTMLElement; field: HTMLElement } {
+  const arrow = h('span', { class: 'select-arrow' }, '▼');
+  const shown = opts.items().find((x) => x.id === opts.value())?.label || opts.value();
+  let panel: HTMLElement | null = null;
+
+  const close = () => {
+    panel?.remove();
+    panel = null;
+    arrow.textContent = '▼';
+    opts.onOpen(null);
+    focusEl(field);
+  };
+
+  const open = async () => {
+    const box = (panel = h('div', { class: 'select-list' }));
+    const fill = (items: SelectItem[], note: string) => {
+      const active = document.activeElement as HTMLElement | null;
+      const focused = active && box.contains(active) ? active.getAttribute('data-id') : null;
+      box.innerHTML = '';
+      box.appendChild(
+        h(
+          'div',
+          { class: 'chips', 'data-enter-active': '' },
+          items.map((x) =>
+            h(
+              'div',
+              {
+                f: true,
+                class: 'chip' + (x.id === opts.value() ? ' active' : ''),
+                'data-id': x.id,
+                onclick: () => {
+                  close(); // first: the focus must be on the field when the page is redrawn
+                  opts.onSelect(x.id);
+                },
+              },
+              x.label,
+            ),
+          ),
+        ),
+      );
+      if (note) box.appendChild(h('div', { class: 'select-note muted' }, note));
+      if (focused === null) return;
+      const all = Array.from(box.querySelectorAll<HTMLElement>('.chip'));
+      const same = all.find((e) => e.getAttribute('data-id') === focused) || all[0];
+      if (same) focusEl(same);
+    };
+    arrow.textContent = '▲';
+    el.appendChild(box);
+    opts.onOpen(close);
+    fill(opts.items(), 'Оновлюю список…');
+    const first = box.querySelector<HTMLElement>('.chip.active') || box.querySelector<HTMLElement>('.chip');
+    if (first) focusEl(first);
+    const r = await opts.load();
+    if (panel === box) fill(r.items, r.note); // still open
+  };
+
+  const field = h(
+    'div',
+    { f: true, class: 'field', onclick: () => (panel ? close() : open()) },
+    h('span', { class: 'field-label' }, opts.label),
+    h('span', { class: 'field-value' }, shown),
+    arrow,
+  );
+  const el = h('div', { class: 'select' }, field);
+  return { el, field };
+}
+
 /** Row of toggle chips; OK selects. */
 export function chips<T extends string>(
   items: { id: T; label: string }[],

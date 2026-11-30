@@ -26,7 +26,9 @@ import os from 'node:os';
 const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
-const ADB = process.env.ADB || path.join(os.homedir(), 'Library/Android/sdk/platform-tools/adb');
+const ADB =
+  process.env.ADB ||
+  path.join(os.homedir(), process.platform === 'win32' ? 'AppData/Local/Android/Sdk/platform-tools/adb.exe' : 'Library/Android/sdk/platform-tools/adb');
 const PKG = 'app.lumo.tv';
 const MAC_PORT = 9333;
 
@@ -78,7 +80,7 @@ async function online() {
   const out = await adb(null, 'devices').catch(() => '');
   return new Set(
     out
-      .split('\n')
+      .split(/\r?\n/) // adb on Windows prints \r\n
       .slice(1)
       .filter((l) => /\tdevice$/.test(l))
       .map((l) => l.split('\t')[0]),
@@ -339,7 +341,10 @@ async function perDevice(name, dev, cmd, args) {
     const serial = await ensureAndroid(name, dev);
     const file = args[0] || `lumo-${name}-${Date.now()}.png`;
     const { stdout } = await run(ADB, ['-s', serial, 'exec-out', 'screencap', '-p'], { encoding: 'buffer', maxBuffer: 50 << 20 });
-    writeFileSync(file, stdout);
+    // XGIMI prints its own log lines ("open mma dev failed") before the image
+    const png = stdout.indexOf(Buffer.from('89504e470d0a1a0a', 'hex'));
+    if (png < 0) throw new Error(`${name}: screencap не повернув PNG`);
+    writeFileSync(file, stdout.subarray(png));
     return console.log(c.green(`✓ ${name}: ${file}`));
   }
 

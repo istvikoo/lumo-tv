@@ -120,7 +120,7 @@ export function positionOf(base: Ep, watched: string[]): Ep {
 }
 
 /** Name to search by: as the followed release spells it, else the first one in Latin letters. */
-export function queryName(show: ShowState, stem: string): string {
+export function queryName(show: Pick<ShowState, 'names'>, stem: string): string {
   const latin = show.names.filter((n) => /[a-z]/i.test(n) && !/[^\u0000-\u024f\u2010-\u2026]/.test(n));
   const name = latin.find((n) => norm(n) === stem) || latin[0] || show.names[0] || '';
   return name.replace(/['’`]/g, '').replace(/[:!?,;]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -234,7 +234,8 @@ export function bindingLabel(b: Binding): string {
 
 /* ---------- same show ---------- */
 
-function norm(s: string): string {
+/** Lower case, no accents or punctuation: "The.Matrix" → "the matrix". */
+export function plainName(s: string): string {
   return s
     .toLowerCase()
     .normalize('NFD')
@@ -242,7 +243,11 @@ function norm(s: string): string {
     .replace(/&amp;|&/g, ' and ')
     .replace(/['’`ʼ]/g, '')
     .replace(/[^a-z0-9а-яієґ]+/g, ' ')
-    .trim()
+    .trim();
+}
+
+function norm(s: string): string {
+  return plainName(s)
     .replace(/ (?:19|20)\d\d$/, '')
     .replace(/ (?:us|uk)$/, '');
 }

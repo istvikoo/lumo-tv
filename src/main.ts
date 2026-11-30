@@ -31,6 +31,7 @@ const KEYCODE_DIRS: Record<number, Dir> = { 37: 'left', 38: 'up', 39: 'right', 4
 
 let lastBack = 0;
 function goBack() {
+  if (current()?.onBack?.()) return;
   if (back()) return;
   // root screen: first press → go to Home, second press → exit
   if (currentSection() !== 'home') return openSection('home');

@@ -1,14 +1,26 @@
 apply plugin: 'com.android.application'
 
+// Optional: lumo.debugKeystore=<path> in android/local.properties (gitignored) signs debug builds
+// with the same key on every computer, so updates install over each other. Not set = this PC's own key.
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) localPropsFile.withInputStream { localProps.load(it) }
+def lumoKeystore = localProps.getProperty('lumo.debugKeystore')
+
 android {
     namespace "app.lumo.tv"
     compileSdk rootProject.ext.compileSdkVersion
+    if (lumoKeystore) {
+        signingConfigs {
+            debug { storeFile file(lumoKeystore) }
+        }
+    }
     defaultConfig {
         applicationId "app.lumo.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 26
-        versionName "0.13.2"
+        versionCode 28
+        versionName "0.14.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

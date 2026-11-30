@@ -1,9 +1,9 @@
 import { h, toast } from '../ui/dom';
 import { withMenu } from '../ui/layout';
-import { textField, chips } from '../ui/field';
+import { textField, selectField, chips, type SelectItem } from '../ui/field';
 import { settings, saveSettings, sourceOf, resetUserSettings, type Settings, type ParserType } from '../store';
 import { tmdb } from '../api/tmdb';
-import { testSource } from '../api/parser';
+import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { PLAYERS, MAC_PLAYERS } from '../player';
@@ -16,6 +16,7 @@ const SOURCE_LABEL = { user: 'змінено вручну', remote: 'відда�
 export function settingsScreen(): Screen {
   const content = h('div', { class: 'page settings' });
   const el = withMenu('settings', content);
+  let closeList: (() => void) | null = null; // a list that is open now
 
   /** Rebuild after a change, keeping focus on the same control. */
   const rerender = () => {
@@ -66,6 +67,37 @@ export function settingsScreen(): Screen {
       }),
       source(key),
     );
+
+  /** Trackers of the sources that are set up, like the filter in the torrent search. */
+  const trackerSelect = () => {
+    const items = (names: string[]): SelectItem[] => {
+      const cur = settings().pickTracker.trim();
+      const list = names.slice();
+      // set by hand (gist, lumo) or not in the list yet
+      if (cur && cur !== 'any' && !list.some((x) => x.toLowerCase() === cur.toLowerCase())) list.unshift(cur);
+      return [{ id: 'any', label: 'Будь-який' }, ...list.map((x) => ({ id: x, label: x }))];
+    };
+    const { el: box, field: f } = selectField({
+      label: 'Бажаний трекер',
+      value: () => {
+        const cur = settings().pickTracker.trim() || 'any';
+        return knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
+      },
+      items: () => items(knownTrackers()),
+      load: async () => {
+        const r = await loadTrackers();
+        return { items: items(r.list), note: r.failed.length ? 'Не відповіло: ' + r.failed.join(', ') : '' };
+      },
+      onSelect: (id) => {
+        saveSettings({ pickTracker: id });
+        rerender();
+      },
+      onOpen: (close) => (closeList = close),
+    });
+    const src = source('pickTracker');
+    if (src) f.appendChild(src);
+    return box;
+  };
 
   const testBtn = (label: string, fn: () => Promise<string>) => {
     const btn = h('button', { f: true, class: 'btn small' }, label);
@@ -145,6 +177,40 @@ export function settingsScreen(): Screen {
     content.appendChild(field('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
     content.appendChild(field('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
     content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити джерело', () => testSource('extra'))));
+
+    content.appendChild(h('h2', null, 'Автопідбір роздачі'));
+    content.appendChild(
+      choice('Шукати одразу', 'autoPick', [
+        { id: '1', label: 'Так' },
+        { id: '0', label: 'Ні' },
+      ]),
+    );
+    if (settings().autoPick === '1') {
+      content.appendChild(
+        choice('Якість (обов’язково)', 'pickQuality', [
+          { id: '1080p', label: '1080p' },
+          { id: '4K', label: '4K' },
+          { id: '720p', label: '720p' },
+          { id: 'any', label: 'Будь-яка' },
+        ]),
+      );
+      content.appendChild(trackerSelect());
+      content.appendChild(
+        choice('Бажаний кодек', 'pickCodec', [
+          { id: 'hevc', label: 'H.265' },
+          { id: 'avc', label: 'H.264' },
+          { id: 'any', label: 'Будь-який' },
+        ]),
+      );
+    }
+    content.appendChild(
+      h(
+        'p',
+        { class: 'muted' },
+        'Коли відкриваєш тайтл, Lumo сам шукає роздачу: з’являються кнопки серій, а для фільму — «Дивитися». ' +
+          'Інша якість не підходить; трекер важливіший за кодек. У TorrServer роздача додається лише після натискання. Аніме не підтримується.',
+      ),
+    );
 
     content.appendChild(h('h2', null, 'TorrServer'));
     if (canLocalTs()) {
@@ -268,5 +334,12 @@ export function settingsScreen(): Screen {
   }
 
   build();
-  return { el };
+  return {
+    el,
+    onBack: () => {
+      if (!closeList) return false;
+      closeList();
+      return true;
+    },
+  };
 }

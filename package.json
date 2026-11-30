@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.13.2",
+  "version": "0.14.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -13,6 +13,7 @@
     "lumo": "node scripts/lumo.mjs",
     "test:ukrainian": "esbuild dev/ukrainian.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/ukrainian.test.cjs && node node_modules/.cache/ukrainian.test.cjs",
     "test:seasons": "esbuild dev/seasons.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/seasons.test.cjs && node node_modules/.cache/seasons.test.cjs",
+    "test:autopick": "esbuild dev/autopick.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/autopick.test.cjs && node node_modules/.cache/autopick.test.cjs",
     "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs"
   },
   "dependencies": {

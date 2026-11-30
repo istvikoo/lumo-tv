@@ -27,6 +27,14 @@ export interface Settings {
   src2On: string;
   src2Url: string;
   src2Key: string;
+  /** Find a release by itself when a title is opened: '1' / '0' */
+  autoPick: string;
+  /** required: 4K | 1080p | 720p | any */
+  pickQuality: string;
+  /** preferred tracker, e.g. nCore; 'any' or '' = all the same */
+  pickTracker: string;
+  /** preferred codec: hevc | avc | any */
+  pickCodec: string;
   /** URL of a JSON file with settings that override the built-in defaults */
   configUrl: string;
 }
