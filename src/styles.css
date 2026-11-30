@@ -527,3 +527,4 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .ep-btn.now { border-color: var(--accent); color: var(--accent); }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
 .ep-tick { position: absolute; top: 0.2rem; right: 0.6rem; color: var(--good); font-size: 1.2rem; }
+.ep-btn.other:not(.focused) { border: 0.15rem dashed var(--accent); }

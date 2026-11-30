@@ -1,4 +1,5 @@
-// Episode buttons on a series page: only what is in the torrent the user watches.
+// Episode buttons on a series page: what is in the torrent the user watches or, when every
+// episode is its own torrent, what was found next to it (see siblings.ts).
 import { h } from './dom';
 import { chips } from './field';
 import { epCompare, epLabel, parseEp, type Ep } from '../releases';
@@ -8,6 +9,8 @@ const GROUP = 30; // longer seasons are split, so the remote has less to scroll
 export function episodesEl(opts: {
   labels: string[];
   watched: string[];
+  /** found, but by another author: dashed */
+  other?: string[];
   /** last played episode */
   last: string;
   info: string;
@@ -46,7 +49,7 @@ export function episodesEl(opts: {
           'div',
           {
             f: true,
-            class: 'ep-btn' + (seen(x) ? ' watched' : '') + (x === now ? ' now' : ''),
+            class: 'ep-btn' + (seen(x) ? ' watched' : '') + (x === now ? ' now' : '') + (opts.other?.includes(label) ? ' other' : ''),
             title: label,
             'data-ep': label,
             onclick: () => opts.play(label),

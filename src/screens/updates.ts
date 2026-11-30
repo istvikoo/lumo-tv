@@ -11,6 +11,7 @@ import {
   stopFollowing, undoBinding,
   type Follow, type Status,
 } from '../follows';
+import { forgetSiblings } from '../siblings';
 import { openDetails } from './details';
 import { openFiles } from './files';
 import { openRelease } from './open';
@@ -23,6 +24,7 @@ const offerText = (o: Offer) => [o.authors.join(', ') || 'автор невід�
 export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer) {
   if (await openRelease(s, card, offer, { target: ep, exact: offer.sure })) return;
   reportBroken(card, offer.link);
+  forgetSiblings(card);
 }
 
 /** "▶ S04E07 · 1080p" */

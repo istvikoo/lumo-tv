@@ -94,7 +94,7 @@ const SEASONS = ['S01-S03', 'S02', '(3 сезон: 1-7 серии из 13)', 'S0
 function jackett(q: URLSearchParams) {
   const query = q.get('Query') || '';
   const quals = ['2160p HDR10 HEVC', '1080p BDRip', '720p WEB-DL', '1080p WEB-DL UKR', 'DVDRip'];
-  const show = /^(show \d*1)(?: s\d\de\d\d)?$/i.exec(query.trim());
+  const show = /^(show \d*1)(?: s\d\d(?:e\d\d)?)?$/i.exec(query.trim());
   return {
     Indexers: [{ Name: 'mock' }],
     Results: (show ? episodes(show[1]) : []).concat(Array.from({ length: 14 }, (_, i) => ({

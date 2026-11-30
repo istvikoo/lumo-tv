@@ -434,6 +434,9 @@ async function main() {
   }
   // not process.exit(): it would cut off long output written to a pipe
   process.exitCode = failed ? 1 : 0;
+// a DevTools socket left open by a timeout must not keep the tool running
+setTimeout(() => process.exit(), 3000).unref();
+process.stdout.write('', () => process.exit());
 }
 
 main();

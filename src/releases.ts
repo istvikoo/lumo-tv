@@ -24,6 +24,12 @@ export interface Release {
   indexerId?: number; // Prowlarr only: lets us ask just this tracker
 }
 
+/** Only the fields worth keeping in localStorage. */
+export function trimRelease(r: Release): Release {
+  const { title, link, trackers, quality, seeders, size, date, source, page, indexerId } = r;
+  return { title, link, trackers, quality, seeders, size, date, source, page, ...(indexerId ? { indexerId } : {}) };
+}
+
 /** Whose releases are followed. */
 export interface Binding {
   trackers: string[];

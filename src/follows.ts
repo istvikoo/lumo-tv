@@ -122,11 +122,16 @@ export function cannotFollow(card: Pick<Card, 'id' | 'type'>, d: any): string | 
 
 /* ---------- start / stop / change ---------- */
 
-async function create(card: Card, d: any, base: Ep | null, binding: Binding | null, own: string[]): Promise<Follow> {
+/** TMDB details → aired state with every name the show may have in titles. */
+export async function loadShow(card: Card, d: any): Promise<ShowState> {
   // releases are often named in English whatever the original language is
   const en = await tmdb(`/tv/${card.id}`, { language: 'en-US' }).then((r: any) => r.name || '', () => '');
   const names = [card.original, en, card.title].filter((n, i, all) => n && all.indexOf(n) === i);
-  const show = showState(d, names, today());
+  return showState(d, names, today());
+}
+
+async function create(card: Card, d: any, base: Ep | null, binding: Binding | null, own: string[]): Promise<Follow> {
+  const show = await loadShow(card, d);
   return settle({
     card: plain(card),
     show,

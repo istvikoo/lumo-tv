@@ -2,15 +2,16 @@ import { h, loader, errorBox, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
 import { episodesEl } from '../ui/episodes';
 import { showInfo } from '../seasons';
-import { focusEl } from '../nav';
+import { focusEl, focusFirst } from '../nav';
 import { details, img, cards } from '../api/tmdb';
-import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card } from '../store';
+import { addHistory, isFavorite, toggleFavorite, getProgress, wantsNextEpisode, watchedEpisodes, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openFiles } from './files';
 import { playOffer, readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
-import { bindingLabel, bindingOf } from '../releases';
+import { bindingLabel, bindingOf, parseEp, type Binding } from '../releases';
+import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -102,16 +103,7 @@ async function load(s: Screen, c: Card) {
     return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep]]);
   };
   // showInfo is null for anime: no buttons there
-  const eps =
-    c.type === 'tv' && prog?.eps && showInfo(d)
-      ? episodesEl({
-          labels: prog.eps,
-          watched: watchedEpisodes(card),
-          last: prog.label,
-          info: prog.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace('автор невідомий · ', '') : '',
-          play: (label) => openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label }),
-        })
-      : null;
+  const eps = c.type === 'tv' && prog && showInfo(d) ? episodesBlock(s, card, prog, d) : null;
   const shown = sig();
   s.onShow = () => {
     if (sig() !== shown) load(s, c);
@@ -203,6 +195,68 @@ async function load(s: Screen, c: Card) {
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
   if (same) focusEl(same);
+}
+
+/** Sibling searches that failed recently: no automatic retry on every redraw. */
+const failedAt = new Map<number, number>();
+
+/** Episodes of the user's torrent; for a single-episode torrent also the ones found beside it. */
+function episodesBlock(s: Screen, card: Card, prog: Progress, d: any): HTMLElement {
+  const box = h('div');
+  const own = prog.eps || [];
+  const openOwn = (label: string) =>
+    openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
+  const draw = (b: Binding | null, found?: Map<string, Sibling>) => {
+    const extra = Array.from(found?.keys() || []);
+    const el = episodesEl({
+      labels: own.concat(extra),
+      watched: watchedEpisodes(card),
+      other: extra.filter((x) => found!.get(x)!.other && !own.includes(x)),
+      last: prog.label,
+      info: b ? bindingLabel(b).replace('автор невідомий · ', '') : '',
+      play: (label) => {
+        if (own.includes(label)) return openOwn(label);
+        const x = found?.get(label);
+        if (x) playOffer(s, card, label, x.offer);
+      },
+    });
+    box.innerHTML = '';
+    if (el) box.appendChild(el);
+  };
+
+  const b = siblingBinding(prog);
+  if (new Set(own).size !== 1 || !parseEp(prog.label) || !b) {
+    draw(prog.rel ? { ...bindingOf(prog.rel), any: false } : null);
+    return box;
+  }
+  const cached = cachedSiblings(prog, b);
+  if (cached) {
+    draw(b, cached);
+    return box;
+  }
+  const message = (...children: (Node | string)[]) => {
+    box.innerHTML = '';
+    box.appendChild(h('div', { class: 'eps muted' }, children));
+  };
+  const failed = () =>
+    message('Не вдалося знайти інші серії  ', h('span', { f: true, class: 'chip ghost', onclick: () => search(true) }, '⟳ Ще раз'));
+  const search = async (byHand: boolean) => {
+    const focused = box.contains(document.activeElement);
+    message('Шукаю інші серії…');
+    if (focused) focusFirst(s.el);
+    try {
+      const found = await findSiblings(prog, b, d);
+      failedAt.delete(card.id);
+      draw(b, found);
+      if (byHand && !box.firstChild) toast('Інших серій не знайдено');
+    } catch {
+      failedAt.set(card.id, Date.now()); // already in the journal
+      failed();
+    }
+  };
+  if (Date.now() - (failedAt.get(card.id) || 0) < 10 * 60000) failed();
+  else search(false);
+  return box;
 }
 
 function followLabel(c: Card) {
