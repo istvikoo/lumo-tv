@@ -296,7 +296,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .p-desktop .screen > .page,
 .p-desktop .screen.page { padding-left: 6.5rem; }
 .p-desktop .details-head { padding-left: 7rem; }
-.tmeta .tracker { color: var(--text); font-weight: 600; }
+.tracker { color: var(--text); font-weight: 600; }
 .trackers .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
 
 /* ---------- touch mode (phones / tablets) ---------- */
@@ -396,7 +396,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .chip.current { color: var(--accent); border-color: var(--accent); }
 
 /* flags (drawn: emoji flags show as "HU" letters on some Android TVs) */
-.tmeta > .flag {
+.flag {
+  display: inline-block;
   flex: none;
   width: 1.8rem; height: 1.2rem;
   margin-right: 0.6rem;
@@ -404,3 +405,34 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 }
 .flag-hu { background: linear-gradient(to bottom, #ce2939 33.3%, #ffffff 33.3%, #ffffff 66.6%, #477050 66.6%); }
 .flag-ua { background: linear-gradient(to bottom, #0057b7 50%, #ffd700 50%); }
+
+/* torrent info line: three zones, equal side columns keep the middle centered */
+.tinfo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  margin-top: 0.6rem;
+  font-size: 1.15rem;
+  color: var(--muted);
+}
+.tinfo-left, .tinfo-mid, .tinfo-right { display: flex; align-items: center; }
+.tinfo-left { flex-wrap: wrap; }
+.twho { display: inline-flex; align-items: center; margin-right: 1.2rem; white-space: nowrap; }
+.tinfo-left .tag { margin-top: 0.1rem; margin-bottom: 0.1rem; }
+.tinfo-mid { margin: 0 2rem; }
+.tinfo-right { justify-content: flex-end; }
+/* fixed widths + equal-width digits: numbers line up from row to row */
+.tsize, .tdate, .seeds, .peers { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tsize { min-width: 7.5rem; text-align: right; }
+.tdate { min-width: 7.5rem; margin-left: 2rem; }
+.tinfo .seeds { text-align: right; }
+.tinfo .peers { min-width: 6rem; margin-left: 1rem; text-align: right; }
+
+/* phone portrait: tracker and tags on top, size/date and seeders below */
+@media (max-width: 700px) {
+  .m-touch .tinfo { grid-template-columns: auto minmax(0, 1fr); }
+  .m-touch .tinfo-left { grid-column: 1 / -1; margin-bottom: 0.5rem; }
+  .m-touch .tinfo-mid { margin: 0; }
+  .m-touch .tsize, .m-touch .tdate, .m-touch .tinfo .peers { min-width: 0; }
+  .m-touch .tdate { margin-left: 1.2rem; }
+}

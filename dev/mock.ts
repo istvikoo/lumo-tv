@@ -56,10 +56,10 @@ function jackett(q: URLSearchParams) {
     Indexers: [{ Name: 'mock' }],
     Results: Array.from({ length: 14 }, (_, i) => ({
       Title: `${query} ${quals[i % quals.length]} [${i % 4 === 0 ? 'S01' : 'Movie'}] #${i}`,
-      Tracker: ['ncore', 'rutor', 'Toloka.to', 'HunTorrent'][i % 4],
+      Tracker: ['ncore', 'torrentby, bitru, kinozal, nnmclub, rutor, megapeer', 'Toloka.to', 'HunTorrent'][i % 4],
       Size: (1 + i * 1.7) * 1024 ** 3,
-      Seeders: (i * 37) % 120,
-      Peers: (i * 13) % 40,
+      Seeders: (i * 377) % 5800,
+      Peers: (i * 1313) % 4400,
       MagnetUri: `magnet:?xt=urn:btih:${String(i).padStart(40, 'a')}`,
       PublishDate: new Date(Date.now() - i * 86400000 * 9).toISOString(),
     })),

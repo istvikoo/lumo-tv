@@ -17,6 +17,12 @@ function flags(r: TorrentResult): { hu: boolean; ua: boolean } {
   return { hu, ua: r.trackers.includes('Toloka') || (!hu && isUkrainian(r.title)) };
 }
 
+/** "Torrent.by, BitRu +4": keeps the line short; the filtered tracker comes first. */
+function trackerLabel(r: TorrentResult, selected: string): string {
+  const list = r.trackers.includes(selected) ? [selected, ...r.trackers.filter((t) => t !== selected)] : r.trackers;
+  return list.slice(0, 2).join(', ') + (list.length > 2 ? ` +${list.length - 2}` : '');
+}
+
 /** Tags drawn in yellow. */
 const HOT_TAGS = ['4K', 'HEVC'];
 
@@ -178,16 +184,32 @@ export function openTorrents(card: Card, initialQuery?: string) {
       h('div', { class: 'ttitle' }, r.title),
       h(
         'div',
-        { class: 'tmeta' },
-        tags.map((t) => h('span', { class: 'tag' + (HOT_TAGS.includes(t) ? ' hot' : '') }, t)),
-        flag.ua ? h('span', { class: 'flag flag-ua', title: 'Українська' }) : null,
-        flag.hu ? h('span', { class: 'flag flag-hu', title: 'Угорський трекер' }) : null,
-        h('span', { class: 'tracker' }, r.tracker),
-        r.source !== 'Prowlarr' && r.source !== 'Jackett' ? h('span', { class: 'muted' }, 'via ' + r.source) : null,
-        h('span', null, formatSize(r.size)),
-        r.date ? h('span', null, new Date(r.date).toLocaleDateString('uk-UA')) : null,
-        h('span', { class: 'seeds' + (r.seeders < 3 ? ' low' : '') }, `▲ ${r.seeders}`),
-        h('span', { class: 'muted' }, `▼ ${r.peers}`),
+        { class: 'tinfo' },
+        // left: who and what · center: size and date · right: seeders and peers
+        h(
+          'div',
+          { class: 'tinfo-left' },
+          h(
+            'span',
+            { class: 'twho' }, // never split the flag from its tracker
+            flag.ua ? h('span', { class: 'flag flag-ua', title: 'Українська' }) : null,
+            flag.hu ? h('span', { class: 'flag flag-hu', title: 'Угорський трекер' }) : null,
+            h('span', { class: 'tracker', title: r.tracker }, trackerLabel(r, tracker)),
+          ),
+          tags.map((t) => h('span', { class: 'tag' + (HOT_TAGS.includes(t) ? ' hot' : '') }, t)),
+        ),
+        h(
+          'div',
+          { class: 'tinfo-mid' },
+          h('span', { class: 'tsize' }, formatSize(r.size)),
+          h('span', { class: 'tdate' }, r.date ? new Date(r.date).toLocaleDateString('uk-UA') : ''),
+        ),
+        h(
+          'div',
+          { class: 'tinfo-right' },
+          h('span', { class: 'seeds' + (r.seeders < 3 ? ' low' : '') }, `▲ ${r.seeders}`),
+          h('span', { class: 'peers' }, `▼ ${r.peers}`),
+        ),
       ),
     );
   }
