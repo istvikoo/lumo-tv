@@ -16,6 +16,7 @@ export function focusFirst(root: HTMLElement) {
   const pick =
     root.querySelector<HTMLElement>('[data-autofocus].f') ||
     list.find((e) => !e.classList.contains('menu-item')) ||
+    list.find((e) => e.classList.contains('active')) || // still loading: the section that was chosen
     list[0];
   if (pick) focusEl(pick);
 }
@@ -46,6 +47,12 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   }
   const a = cur.getBoundingClientRect();
   const horizontal = dir === 'left' || dir === 'right';
+
+  if (dir === 'right' && cur.classList.contains('menu-item')) {
+    const to = besideMenu(cur, list);
+    if (to) focusEl(to, true);
+    return !!to;
+  }
 
   type Cand = { el: HTMLElement; main: number; cross: number; overlap: boolean };
   const cands: Cand[] = [];
@@ -108,6 +115,33 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   if (group && !group.contains(cur)) target = group.querySelector<HTMLElement>('.f.active') || target;
   focusEl(target, true);
   return true;
+}
+
+/**
+ * From the menu into the content: what is straight to the right or nearest to that height, and
+ * only of what is on the screen now; in a row, the first one from the left. The usual rules
+ * don't fit: the open menu covers the first cards.
+ */
+function besideMenu(cur: HTMLElement, list: HTMLElement[]): HTMLElement | null {
+  const a = cur.getBoundingClientRect();
+  const y = a.top + a.height / 2;
+  const all = list
+    .filter((el) => !el.classList.contains('menu-item'))
+    .map((el) => {
+      const r = el.getBoundingClientRect();
+      return { el, r, away: Math.max(0, r.top - y, y - r.bottom) };
+    });
+  if (!all.length) return null;
+  const edge = all[0].el.closest('.content')?.getBoundingClientRect().left ?? 0;
+  const middle = (r: DOMRect) => r.top + r.height / 2;
+  // not scrolled away to the left, above or below
+  const inside = all.filter((x) => x.r.left >= edge - 1 && x.r.left < innerWidth);
+  const shown = inside.filter((x) => middle(x.r) > 0 && middle(x.r) < innerHeight);
+  const pool = shown.length ? shown : inside.length ? inside : all;
+  const best = pool.reduce((x, z) => (z.away < x.away ? z : x));
+  return pool
+    .filter((x) => x.r.top < best.r.bottom && x.r.bottom > best.r.top)
+    .reduce((x, z) => (z.r.left < x.r.left - 1 || (Math.abs(z.r.left - x.r.left) <= 1 && z.away < x.away) ? z : x)).el;
 }
 
 /** "Up" on the topmost element: scroll the page itself. */

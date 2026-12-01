@@ -1,18 +1,23 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, animeRows, cartoonRows, recommendations, type Row } from '../api/tmdb';
+import { homeRows, movieRows, tvRows, cartoonRows, type Row } from '../api/tmdb';
+import { animeRows, isAni } from '../api/anilist';
+import { recommendations } from '../api/title';
 import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
 import { reset, contentReady, type Screen } from '../router';
+import { epName } from '../episodes';
 import { searchScreen } from './search';
 import { updatesScreen } from './updates';
 import { sortedFollows, type Status } from '../follows';
 import { askChoice } from '../ui/modal';
 import { toast } from '../ui/dom';
-import { focusEl, focusFirst } from '../nav';
+import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen } from './settings';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
+
+const SLOW_ROW = 3000; // ms
 
 let shown: Section = 'home';
 
@@ -29,7 +34,7 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, [updatesRow(), historyRow(), ...homeRows, ...similarRows()].filter((r): r is Row => !!r));
+      return rowsScreen(id, [updatesRow(), ...homeRows, ...similarRows(false)].filter((r): r is Row => !!r));
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -37,7 +42,7 @@ function make(id: Section): Screen {
     case 'cartoons':
       return rowsScreen(id, cartoonRows());
     case 'anime':
-      return rowsScreen(id, animeRows());
+      return rowsScreen(id, [...animeRows(), ...similarRows(true)]);
     case 'search':
       return searchScreen();
     case 'updates':
@@ -45,7 +50,7 @@ function make(id: Section): Screen {
     case 'favorites':
       return libraryScreen(id, 'Закладки', favorites, 'Тут з’являться фільми, які ти додаси в закладки.');
     case 'history':
-      return libraryScreen(id, 'Історія', history, 'Тут з’являться фільми й серіали, які ти вмикав.', true);
+      return libraryScreen(id, 'Історія', historyCards, 'Тут з’являться фільми й серіали, які ти вмикав.', true);
     case 'settings':
       return settingsScreen();
   }
@@ -79,38 +84,23 @@ function updateNote(st: Status): string {
   }
 }
 
-/** «Історія»: recently played titles, with the last episode if any. */
-function historyRow(): Row | null {
-  const hist = history();
-  if (!hist.length) return null;
+/** Recently played titles, series with the last episode. */
+function historyCards(): Card[] {
   const prog = new Map(progressList().map((p) => [p.card.type + p.card.id, p]));
-  return {
-    title: 'Історія',
-    hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
-    // phones have no room for «Історія» in the bottom bar
-    action: { label: 'Уся історія', run: () => openSection('history') },
-    load: async (page = 1) =>
-      page > 1
-        ? []
-        : hist.slice(0, 40).map((c) => {
-            const p = prog.get(c.type + c.id);
-            // episode progress only makes sense for series (a film's extra files are samples/extras)
-            const note =
-              p && c.type === 'tv'
-                ? [p.label, p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ')
-                : '';
-            return note ? { ...c, note } : c;
-          }),
-  };
+  return history().map((c) => {
+    const p = c.type === 'tv' ? prog.get(c.type + c.id) : undefined;
+    const note = p ? [epName(p.label), p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ') : '';
+    return note ? { ...c, note } : c;
+  });
 }
 
-/** «Схожі на: …» — recommendations for the 2 latest played titles. */
-function similarRows(): Row[] {
+/** «Схожі на: …» — recommendations for the 2 latest played titles; anime has its own in its section. */
+function similarRows(anime: boolean): Row[] {
   const seen = new Set<string>();
   const seeds: Card[] = [];
   for (const c of [...progressList().map((p) => p.card), ...history()]) {
     const k = c.type + c.id;
-    if (seen.has(k)) continue;
+    if (seen.has(k) || isAni(c) !== anime) continue;
     seen.add(k);
     seeds.push(c);
   }
@@ -118,7 +108,7 @@ function similarRows(): Row[] {
   return seeds.slice(0, 2).map((seed) => ({
     title: `Схожі на: ${seed.title}`,
     load: async (page = 1) =>
-      (await recommendations(seed.type, seed.id, page)).filter((c) => !watched.has(c.type + c.id)),
+      (await recommendations(seed, page)).filter((c) => !watched.has(c.type + c.id)),
   }));
 }
 
@@ -147,7 +137,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       if (sig() !== built) setTimeout(() => openSection('home'), 0);
     };
   }
-  if (!settings().tmdbKey.trim()) {
+  if (!settings().tmdbKey.trim() && active !== 'anime') {
     content.appendChild(noKeyBox());
     return s;
   }
@@ -158,19 +148,44 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   let shown = 0;
   let firstError: unknown = null;
 
+  // Rows load at the same time but appear from top to bottom: the focus goes to the first one
+  // that is there, and it must not be «Містика» at the very end. undefined = still loading.
+  const lists: (Card[] | undefined)[] = rows.map(() => undefined);
+  const placed = rows.map(() => false);
+  let wait = true; // …but one slow row doesn't hold back the others for long
+  const place = () => {
+    const ready = lists.indexOf(undefined) < 0 ? rows.length : lists.indexOf(undefined);
+    let added = false;
+    rows.forEach((r, i) => {
+      const list = lists[i];
+      if (placed[i] || !list || !list.length || (wait && i > ready)) return;
+      placed[i] = true;
+      slots[i].replaceWith(rowEl(r.title, list, r));
+      shown++;
+      added = true;
+      spin.remove();
+    });
+    if (!added && pending) return;
+    const focused = document.activeElement as HTMLElement | null;
+    if (added && focused && content.contains(focused)) ensureVisible(focused); // a row came in above
+    const first = placed.indexOf(true);
+    if (first >= 0 && first < ready) contentReady(s); // nothing more will appear above it
+  };
+  setTimeout(() => {
+    wait = false;
+    if (pending) place();
+  }, SLOW_ROW);
+
   rows.forEach(async (r, i) => {
     try {
-      const list = await r.load(1);
-      if (list.length) {
-        slots[i].replaceWith(rowEl(r.title, list, r));
-        shown++;
-        spin.remove();
-        contentReady(s);
-      }
+      lists[i] = await r.load(1);
     } catch (e) {
+      lists[i] = [];
       firstError = firstError || e;
     }
-    if (--pending === 0 && !shown) {
+    pending--;
+    place();
+    if (!pending && !shown) {
       spin.replaceWith(errorBox(firstError || 'Нічого не знайдено', () => openSection(active)));
       contentReady(s);
     }

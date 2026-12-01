@@ -46,7 +46,13 @@ function tmdb(path: string, q: URLSearchParams) {
       recommendations: list(id % 97, 1, type),
     };
   }
-  if (path === '/search/multi') return list((q.get('query') || '').length, 1);
+  // films only for "film", series only for "show", nothing for "none"; otherwise both
+  const found = /^\/search\/(movie|tv)$/.exec(path);
+  if (found) {
+    const query = q.get('query') || '';
+    const none = query === 'none' || query === (found[1] === 'movie' ? 'show' : 'film');
+    return none ? { page: 1, results: [] } : list(query.length, page, found[1] as 'movie' | 'tv');
+  }
   if (path === '/configuration') return { images: {} };
   const seed = path.split('').reduce((a, c) => a + c.charCodeAt(0), 0) % 90;
   const type = path.includes('/movie') ? 'movie' : path.includes('/tv') ? 'tv' : undefined;

@@ -20,11 +20,6 @@ export interface TorrentResult {
   indexerId?: number; // Prowlarr only
 }
 
-export interface SearchOutcome {
-  results: TorrentResult[];
-  errors: string[]; // "jac.red: …" for sources that failed
-}
-
 export interface Source {
   name: string;
   type: ParserType;
@@ -233,32 +228,13 @@ export function dedupe(list: TorrentResult[]): TorrentResult[] {
   return Array.from(byKey.values());
 }
 
-export async function searchTorrents(query: string): Promise<SearchOutcome> {
-  const list = sources();
-  if (!list.length) throw new Error('Не налаштовано жодного джерела торрентів (Налаштування → Парсер)');
-  const settled = await Promise.all(
-    list.map((src) =>
-      searchOne(src, query).then(
-        (r) => ({ ok: true as const, r }),
-        (e) => ({ ok: false as const, err: `${src.name}: ${e?.message || e}` }),
-      ),
-    ),
-  );
-  const errors = settled.filter((x) => !x.ok).map((x) => (x as any).err as string);
-  const all = settled.flatMap((x) => (x.ok ? x.r : []));
-  if (!all.length && errors.length === list.length) throw new Error(errors.join('\n'));
-  return { results: dedupe(all.filter((r) => r.link)), errors };
-}
-
 /**
  * Narrow search for a followed show: only the source (and, in Prowlarr, only the
- * tracker) its releases come from. Prowlarr understands "Name S04E05"; jac.red-like
- * sources write "4 сезон" in titles, so there we search by name.
+ * tracker) its releases come from. `query`: see searchText() in releases.ts.
  */
 export async function searchBound(
   bound: { source: string; indexerId?: number },
-  name: string,
-  episode: string,
+  query: (src: Source) => string,
 ): Promise<TorrentResult[]> {
   const list = sources();
   // the source may have been renamed / replaced in settings: then ask all of them
@@ -269,7 +245,7 @@ export async function searchBound(
     use.map((src) =>
       searchOne(
         src,
-        src.type === 'prowlarr' ? `${name} ${episode}` : name,
+        query(src),
         own.length ? bound.indexerId : undefined,
       ).then(
         (r) => ({ r, e: null as unknown }),

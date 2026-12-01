@@ -2,19 +2,24 @@ import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
 import { episodesEl, type Loaded, type LoadMode } from '../ui/episodes';
 import { showInfo, type ShowInfo } from '../seasons';
+import { fixLabel, isAnime, withAnime, type Anime } from '../anime';
+import { aniIdOf, animeOf, isAni } from '../api/anilist';
+import { epName } from '../episodes';
 import { focusEl, focusFirst } from '../nav';
-import { details, img, cards } from '../api/tmdb';
-import { isFavorite, toggleFavorite, getProgress, watchedEpisodes, type Card, type Progress } from '../store';
+import { img, cards } from '../api/tmdb';
+import { details } from '../api/title';
+import { isFavorite, toggleFavorite, getProgress, moveTitle, watchedEpisodes, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
-import { openFiles } from './files';
-import { openRelease } from './open';
+import { openRelease, openTorrent, type Torrent } from './open';
+import { isTicked, toggleTick } from '../ticks';
+import { onHold } from '../input';
 import { playOffer, readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 import { mainOffer, offerLabel, type Picked } from '../autopick';
-import { episodeToPlay, ukDate } from '../next';
+import { episodeToPlay, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
 
 export function openDetails(c: Card) {
@@ -27,8 +32,17 @@ export function openDetails(c: Card) {
 
 async function load(s: Screen, c: Card) {
   let d: any;
+  let anime: Anime | null = null;
   try {
     d = await details(c.type, c.id);
+    const ani = isAnime(d) ? await toAniList(c, d) : null;
+    if (ani) {
+      if (s.el.isConnected) load(s, ani);
+      return;
+    }
+    // English name and seasons; a slow answer must not hold the page
+    anime = await Promise.race([animeOf(c, d), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    if (!isAni(c)) d = withAnime(d, anime);
   } catch (e) {
     s.el.innerHTML = '';
     s.el.appendChild(errorBox(e, () => load(s, c)));
@@ -38,7 +52,8 @@ async function load(s: Screen, c: Card) {
   // refresh card with full data (poster may be missing in some lists)
   const { note, ...base } = c; // the history row's episode note is display-only
   void note;
-  const card: Card = { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
+  // AniList: whatever season was opened, everything is stored under the whole show
+  const card: Card = d.card ? { ...d.card } : { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
 
   const genres = (d.genres || []).map((g: any) => g.name).join(', ');
   const meta: string[] = [];
@@ -49,7 +64,7 @@ async function load(s: Screen, c: Card) {
   const cast = (d.credits?.cast || []).slice(0, 8).map((p: any) => p.name).join(', ');
   const director = (d.credits?.crew || []).find((p: any) => p.job === 'Director')?.name || (d.created_by || [])[0]?.name;
 
-  const favBtn = h('button', { f: true, class: 'btn' }, favLabel(card));
+  const favBtn = h('button', { f: true, class: 'btn', 'data-b': 'fav' }, favLabel(card));
   favBtn.onclick = () => {
     const on = toggleFavorite(card);
     favBtn.textContent = favLabel(card);
@@ -57,28 +72,24 @@ async function load(s: Screen, c: Card) {
   };
 
   let starting = false;
-  const recs = cards(d.recommendations?.results, c.type);
-  const prog = getProgress(card);
-  // what «Продовжити» starts: the last episode if it is not finished (85 %), else the next one
-  const nextInfo = prog && c.type === 'tv' ? episodeToPlay(prog.label, watchedEpisodes(card), prog.eps || [], d) : { label: null };
-  const go = nextInfo.label;
-  // followed show with a new episode found: one button instead of a search
-  const follow = getFollow(card);
-  const st = follow ? statusOf(follow) : null;
-  const ready = st?.kind === 'ready' ? st : null;
+  const recs: Card[] = d.recs || cards(d.recommendations?.results, c.type);
+  const related: Card[] = d.related || [];
+  // labels saved by TMDB's numbers: "S01E29" is S02E01 on AniList
+  const fix = (label: string) => fixLabel(anime, label);
+  const stored = getProgress(card);
+  const prog = stored && { ...stored, label: fix(stored.label), ...(stored.eps ? { eps: stored.eps.map(fix) } : {}) };
+  const seen = () => watchedEpisodes(card).map(fix);
+  const film = c.type === 'movie';
   const autoMovie = c.type === 'movie' && !prog && !!card.id && !!card.year && autoPickOn();
   const pickNote = h('div', { class: 'pick-note muted' });
-  // the followed author's new episode is exactly the next one → one button is enough
-  const readyBtn = ready && ready.ep !== go ? ready : null;
-  const focusAt = readyBtn ? 'ready' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
-  const at = (id: string) => ({ class: 'btn' + (focusAt === id ? ' primary' : ''), 'data-autofocus': focusAt === id ? '' : null });
   const followBtn =
-    follow || !cannotFollow(card, d)
+    getFollow(card) || !cannotFollow(card, d)
       ? h(
           'button',
           {
             f: true,
             class: 'btn',
+            'data-b': 'follow',
             onclick: async () => {
               if (getFollow(card)) return openFollowSettings(card);
               if (starting) return;
@@ -100,22 +111,94 @@ async function load(s: Screen, c: Card) {
           followLabel(card),
         )
       : null;
-  const showName = card.original || card.title;
-  const tv = c.type === 'tv' ? tvInfo(d, showName, card, prog?.label) : null;
+  const tv = c.type === 'tv' ? tvInfo(d, card, anime, prog?.label) : null;
+  // following may start a moment after the player is closed
+  const relabel = () => void (followBtn && (followBtn.textContent = followLabel(card)));
+  s.destroy?.(); // the page is being redrawn: drop the old one
+  document.addEventListener('lumo:follows', relabel);
+  s.destroy = () => document.removeEventListener('lumo:follows', relabel);
   // back from watching → redraw so "Продовжити" shows the latest episode
   const sig = () => {
     const f = getFollow(card);
     const x = f ? statusOf(f) : null;
-    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep], skipCount()]);
+    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep], isTicked(card, null), skipCount()]);
   };
-  // showInfo is null for anime: no buttons there
-  const info = c.type === 'tv' ? showInfo(d) : null;
-  const eps = info ? episodesBlock(s, card, prog, d, info) : null;
-  const shown = sig();
+  let shown = sig();
   s.onShow = () => {
-    if (sig() !== shown) load(s, c);
+    const now = sig();
+    if (now === shown) return;
+    shown = now; // it may be called again before the page is redrawn
+    load(s, c);
   };
 
+  /** Holding OK: set or remove the tick of an episode, or of the film (null). */
+  const tick = (label: string | null) => {
+    const on = toggleTick(card, label);
+    if (on === null) return;
+    toast((on ? '✓ Переглянуто' : 'Позначку знято') + (label ? ': ' + epName(label) : ''));
+    shown = sig(); // what has changed is redrawn here, the page stays as it is
+    drawButtons();
+    eps?.refresh();
+  };
+  // showInfo is null for anime: only the episodes of the user's own torrent there
+  const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
+  const buttons = h('div', { class: 'buttons' });
+  const nextNote = h('div', { class: 'next-note' });
+  const seenMark = h('span', { class: 'seen-mark' });
+  const movieBtn = autoMovie
+    ? onHold(movieButton(s, card, { class: 'btn primary', 'data-autofocus': '', 'data-b': 'auto' }, pickNote), () => tick(null))
+    : null;
+
+  const drawButtons = () => {
+    const active = document.activeElement;
+    const focused = active && buttons.contains(active) ? active.getAttribute('data-b') : null;
+    // what «Продовжити» starts: the last episode if it is not finished (85 %), else the next one
+    const next: Next = prog && !film ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
+    const go = next.label;
+    // followed show with a new episode found: its own button, unless it is exactly the next one
+    const follow = getFollow(card);
+    const st = follow ? statusOf(follow) : null;
+    const ready = st?.kind === 'ready' && st.ep !== go ? st : null;
+    const main = ready ? 'ready' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
+    /** `hold`: what holding OK ticks (null = the film, undefined = nothing) */
+    const button = (id: string, label: string, onclick: () => void, hold?: string | null) => {
+      const el = h(
+        'button',
+        { f: true, class: 'btn' + (main === id ? ' primary' : ''), 'data-b': id, 'data-autofocus': main === id ? '' : null, onclick },
+        label,
+      );
+      return hold === undefined ? el : onHold(el, () => tick(hold));
+    };
+    const list = [
+      ready ? button('ready', readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
+      prog
+        ? button(
+            'prog',
+            !prog.label || go ? '▶ Продовжити' + (go || prog.label ? ' · ' + epName(go || prog.label) : '') : '↺ Ще раз · ' + epName(prog.label),
+            () => (go ? playEpisode(s, card, prog, d, go) : replay(s, card, prog)),
+            film ? null : go || prog.label || undefined,
+          )
+        : null,
+      // elsewhere the episode buttons below do this
+      prog && !eps && go && go !== prog.label
+        ? button('again', '↺ Ще раз · ' + epName(prog.label), () => replay(s, card, prog), prog.label)
+        : null,
+      movieBtn,
+      button('find', prog ? 'Інша роздача' : '▶ Торренти', () => openTorrents(card), film && main === 'find' ? null : undefined),
+      followBtn,
+      favBtn,
+    ];
+    buttons.innerHTML = '';
+    for (const x of list) if (x) buttons.appendChild(x);
+    nextNote.textContent = next.note || '';
+    seenMark.textContent = film && isTicked(card, null) ? '✓ Переглянуто' : '';
+    if (focused === null) return;
+    const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
+    if (same) focusEl(same);
+  };
+  drawButtons();
+
+  const subtitle = anime && !isAni(card) ? anime.names[0] : card.original;
   const active = document.activeElement;
   const keep = active && s.el.contains(active) ? active.getAttribute('data-ep') : null;
   s.el.innerHTML = '';
@@ -139,58 +222,35 @@ async function load(s: Screen, c: Card) {
           'div',
           { class: 'details-info' },
           h('h1', null, card.title),
-          card.original && card.original !== card.title ? h('div', { class: 'original' }, card.original) : null,
+          subtitle && subtitle !== card.title ? h('div', { class: 'original' }, subtitle) : null,
           h(
             'div',
             { class: 'meta' },
             card.vote ? h('span', { class: 'vote-big' }, '★ ' + card.vote.toFixed(1)) : null,
             meta.join(' · '),
+            seenMark,
           ),
           genres ? h('div', { class: 'genres' }, genres) : null,
           h('p', { class: 'overview' }, d.overview || 'Опису немає.'),
+          d.studio ? h('div', { class: 'credits' }, h('b', null, 'Студія: '), d.studio) : null,
           director ? h('div', { class: 'credits' }, h('b', null, 'Режисер: '), director) : null,
           cast ? h('div', { class: 'credits' }, h('b', null, 'У ролях: '), cast) : null,
-          h(
-            'div',
-            { class: 'buttons' },
-            readyBtn
-              ? h('button', { f: true, ...at('ready'), onclick: () => playOffer(s, card, readyBtn.ep, readyBtn.offer) }, readyLabel(readyBtn))
-              : null,
-            prog
-              ? h(
-                  'button',
-                  {
-                    f: true,
-                    ...at('prog'),
-                    onclick: () => (go ? playEpisode(s, card, prog, d, go) : replay(card, prog)),
-                  },
-                  !prog.label || go ? '▶ Продовжити' + (go || prog.label ? ' · ' + (go || prog.label) : '') : '↺ Ще раз · ' + prog.label,
-                )
-              : null,
-            // elsewhere the episode buttons below do this
-            prog && !eps && go && go !== prog.label
-              ? h('button', { f: true, class: 'btn', onclick: () => replay(card, prog) }, '↺ Ще раз · ' + prog.label)
-              : null,
-            autoMovie ? movieButton(s, card, at('auto'), pickNote) : null,
-            h(
-              'button',
-              {
-                f: true,
-                ...at('find'),
-                onclick: () => openTorrents(card),
-              },
-              prog ? 'Інша роздача' : '▶ Торренти',
-            ),
-            followBtn,
-            favBtn,
-          ),
+          buttons,
           pickNote,
-          nextInfo.note ? h('div', { class: 'next-note' }, nextInfo.note) : null,
-          eps,
+          film ? h('div', { class: 'tick-hint' }, 'Утримуй OK на першій кнопці, щоб поставити або зняти ✓') : null,
+          nextNote,
+          eps?.el,
           tv,
         ),
       ),
-      recs.length ? h('div', { class: 'details-rows' }, rowEl('Рекомендації', recs)) : null,
+      related.length || recs.length
+        ? h(
+            'div',
+            { class: 'details-rows' },
+            related.length ? rowEl('Пов’язане', related) : null,
+            recs.length ? rowEl('Рекомендації', recs) : null,
+          )
+        : null,
     ),
   );
   contentReady(s);
@@ -199,9 +259,36 @@ async function load(s: Screen, c: Card) {
   if (same) focusEl(same);
 }
 
-/** The torrent that was played last; its episode starts right away if there is one. */
-function replay(card: Card, prog: Progress) {
-  openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, ...(prog.label ? { target: prog.label, exact: true } : {}) });
+/** An anime from TMDB (an old bookmark…) → its AniList card, with everything stored for it. */
+async function toAniList(c: Card, d: any): Promise<Card | null> {
+  const id = await aniIdOf(c, d);
+  if (!id) return null;
+  try {
+    const x = await details(c.type, id);
+    const card: Card = x.card;
+    if (card.type !== c.type) return null;
+    // "S01E29" by TMDB → S02E01; and a TMDB title may begin with a later season
+    const tmdb = (d.seasons || [])
+      .filter((y: any) => y.season_number > 0 && y.episode_count > 0)
+      .map((y: any): [number, number] => [y.season_number, y.episode_count]);
+    const a: Anime = { ...x.anime, ...(tmdb.length > x.anime.seasons.length ? { tmdb } : {}) };
+    const shift = Math.max(0, (x.entry || 1) - 1);
+    moveTitle(c, card, (label) => {
+      const ep = parseEp(label);
+      return ep && ep.s && shift ? fixLabel(a, `S${pad2(ep.s + shift)}E${pad2(ep.e)}`) : fixLabel(a, label);
+    });
+    return card;
+  } catch {
+    return null; // AniList doesn't answer: TMDB's page
+  }
+}
+
+const torrentOf = (p: Progress): Torrent => ({ title: p.torrent, hash: p.hash, link: p.link || '' });
+
+/** What was played last, once more. */
+function replay(s: Screen, card: Card, prog: Progress) {
+  const what = prog.label ? { target: prog.label, exact: true } : card.type === 'movie' ? { file: prog.file } : {};
+  return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, ...what });
 }
 
 /**
@@ -211,8 +298,8 @@ function replay(card: Card, prog: Progress) {
 async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label: string) {
   if (s.busy) return;
   const own = prog.eps || [];
-  if (label === prog.label) return replay(card, prog);
-  if (own.includes(label)) return openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
+  if (label === prog.label) return replay(s, card, prog);
+  if (own.includes(label)) return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, target: label });
 
   const start = async (offer: Offer) => {
     await playOffer(s, card, label, offer);
@@ -223,7 +310,7 @@ async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label:
   if (st?.kind === 'ready' && st.ep === label) return start(st.offer);
 
   let offer: Offer | null = null;
-  // anime is not searched automatically: its releases can't be matched reliably
+  // showInfo is null only for anime that AniList couldn't be asked about
   if (showInfo(d)) {
     s.busy = true;
     const overlay = h('div', { class: 'overlay' }, loader(`Шукаю ${label}…`));
@@ -238,7 +325,8 @@ async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label:
     if (offer) return start(offer);
     toast(`${label}: не знайшов підходящої роздачі`, 4000);
   }
-  openTorrents(card, `${card.original || card.title} ${label}`);
+  if (isAni(card) || isAnime(d)) openTorrents(card, undefined, { episode: label });
+  else openTorrents(card, `${card.original || card.title} ${label}`);
 }
 
 async function findEpisode(card: Card, prog: Progress, d: any, label: string): Promise<Offer | null> {
@@ -323,16 +411,25 @@ const failedAt = new Map<number, number>();
  *  - the season watched one torrent per episode: the same author's other episodes (siblings.ts);
  *  - the rest, if the setting is on: the release that suits best (picks.ts).
  */
-function episodesBlock(s: Screen, card: Card, prog: Progress | undefined, d: any, show: ShowInfo): HTMLElement | null {
-  const auto = autoPickOn();
+function episodesBlock(
+  s: Screen,
+  card: Card,
+  prog: Progress | undefined,
+  d: any,
+  /** null (anime): only what is in the user's own torrent */
+  show: ShowInfo | null,
+  tick: (label: string) => void,
+  seen: () => string[],
+) {
+  const auto = !!show && autoPickOn();
   const own = Array.from(new Set(prog?.eps || []));
   const ownIn = (season: number) => own.filter((x) => parseEp(x)?.s === season);
   const last = parseEp(prog?.label || '');
-  const watched = watchedEpisodes(card);
+  const watched = seen();
 
   const b = prog ? siblingBinding(prog) : null;
-  const siblingSeason = own.length === 1 && last && b ? last.s : 0;
-  const all = Array.from(show.seasons.keys()).sort((x, y) => x - y);
+  const siblingSeason = show && own.length === 1 && last && b ? last.s : 0;
+  const all = Array.from(show ? show.seasons.keys() : []).sort((x, y) => x - y);
   // a single-episode torrent does not fill its season
   const seasons = auto ? all.filter((n) => own.length < 2 || !ownIn(n).length) : [];
   if (siblingSeason && !seasons.includes(siblingSeason)) seasons.push(siblingSeason);
@@ -342,8 +439,8 @@ function episodesBlock(s: Screen, card: Card, prog: Progress | undefined, d: any
   if (!at)
     for (const x of watched.map(parseEp)) if (x && (!at || x.s > at.s || (x.s === at.s && x.e > at.e))) at = x;
   const finished =
-    !!at && at.e >= (show.seasons.get(at.s) || Infinity) && watched.includes(`S${pad2(at.s)}E${pad2(at.e)}`);
-  const start = !at ? all[0] : finished && seasons.includes(at.s + 1) ? at.s + 1 : at.s;
+    !!at && at.e >= (show?.seasons.get(at.s) || Infinity) && watched.includes(`S${pad2(at.s)}E${pad2(at.e)}`);
+  const start = !at ? (all.includes(d.entry) ? d.entry : all[0]) : finished && seasons.includes(at.s + 1) ? at.s + 1 : at.s;
 
   const found = new Map<string, Picked | Sibling>();
   const loaded = (season: number, list: Map<string, Picked | Sibling>, info: string): Loaded => {
@@ -383,12 +480,13 @@ function episodesBlock(s: Screen, card: Card, prog: Progress | undefined, d: any
 
   return episodesEl({
     labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
-    watched,
+    watched: seen,
+    tick,
     last: prog?.label || '',
     info: prog?.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace('автор невідомий · ', '') : '',
     play: async (label) => {
       if (prog && own.includes(label)) {
-        return openFiles(card, prog.torrent, prog.hash, prog.link, { rel: prog.rel, target: label });
+        return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, target: label });
       }
       const x = found.get(label);
       if (!x) return;
@@ -414,7 +512,7 @@ function favLabel(c: Card) {
 
 const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
 /** Series block: last / next episode and one chip per season → torrent search "Show S03". */
-function tvInfo(d: any, base: string, card: Card, watchingLabel?: string): HTMLElement | null {
+function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string): HTMLElement | null {
   const seasons = (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);
   if (!seasons.length) return null;
   const last = d.last_episode_to_air;
@@ -439,7 +537,7 @@ function tvInfo(d: any, base: string, card: Card, watchingLabel?: string): HTMLE
             f: true,
             class: 'chip ghost' + (x.season_number === current ? ' current' : ''),
             title: x.air_date ? ukDate(x.air_date) : '',
-            onclick: () => openTorrents(card, `${base} S${pad2(x.season_number)}`, x.season_number),
+            onclick: () => openTorrents(card, anime ? undefined : `${card.original || card.title} S${pad2(x.season_number)}`, { season: x.season_number }),
           },
           `Сезон ${x.season_number} · ${x.episode_count} сер.`,
         ),

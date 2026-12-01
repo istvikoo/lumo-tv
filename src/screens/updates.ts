@@ -2,6 +2,7 @@
 import { h, toast } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { img } from '../api/tmdb';
+import { isAni } from '../api/anilist';
 import { getProgress, type Card } from '../store';
 import { push, back, current, contentReady, type Screen } from '../router';
 import { focusEl, focusFirst } from '../nav';
@@ -15,8 +16,7 @@ import {
 import { forgetSiblings } from '../siblings';
 import { skipPick } from '../picks';
 import { openDetails } from './details';
-import { openFiles } from './files';
-import { openRelease } from './open';
+import { openRelease, openTorrent } from './open';
 import { openTorrents } from './torrents';
 
 const offerText = (o: Offer) => [o.authors.join(', ') || 'автор невідомий', o.quality].filter(Boolean).join(' · ');
@@ -35,7 +35,8 @@ export function readyLabel(st: Status): string {
 }
 
 function searchEpisode(f: Follow, ep: string) {
-  openTorrents(f.card, `${queryName(f.show, '')} ${ep}`);
+  if (isAni(f.card)) openTorrents(f.card, undefined, { episode: ep });
+  else openTorrents(f.card, `${queryName(f.show, '')} ${ep}`);
 }
 
 /** Keep the focus where it was after the list is redrawn (by `data-k`). */
@@ -84,8 +85,8 @@ export function updatesScreen(): Screen {
         h(
           'p',
           { class: 'muted upd-empty' },
-          'Тут з’являться нові серії. Увімкни серію серіалу, який ще виходить, або натисни «🔔 Стежити» на його сторінці. ' +
-            'Аніме й завершені серіали не відстежуються.',
+          'Тут з’являться нові серії. Увімкни серію серіалу чи аніме, що ще виходить, або натисни «🔔 Стежити» на його сторінці. ' +
+            'Те, що вже завершилося, не відстежується.',
         ),
       );
       return;
@@ -155,7 +156,7 @@ export function updatesScreen(): Screen {
         text = `${st.ep} є у твоїй роздачі`;
         const p = getProgress(f.card)!;
         main = button('main', '▶ ' + st.ep, '', () =>
-          openFiles(f.card, p.torrent, p.hash, p.link, { rel: p.rel, target: st.ep, exact: true }),
+          openTorrent(s, f.card, { title: p.torrent, hash: p.hash, link: p.link || '' }, { rel: p.rel, target: st.ep, exact: true }),
         );
         break;
       }

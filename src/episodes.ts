@@ -24,6 +24,21 @@ export function episodeLabel(ep: Episode) {
   return `S${pad(ep.s)}E${pad(ep.e)}`;
 }
 
+/**
+ * Anime extras live in season 0, each kind with its own numbers: special 1 = S00E01,
+ * OVA 1 = S00E101, ONA 1 = S00E201. So their ticks don't get mixed up.
+ */
+export type Extra = 'SP' | 'OVA' | 'ONA';
+export const EXTRA_BASE: Record<Extra, number> = { SP: 0, OVA: 100, ONA: 200 };
+
+/** How a label is shown: "S01E05", "OVA 1", "Спешл 3". */
+export function epName(label: string): string {
+  const m = /^S00E(\d+)$/.exec(label);
+  if (!m || +m[1] > 299) return label;
+  const n = +m[1] % 100;
+  return +m[1] > 200 ? `ONA ${n}` : +m[1] > 100 ? `OVA ${n}` : `Спешл ${n}`;
+}
+
 function seasonIn(text: string): number | null {
   const m =
     text.match(/s(\d{1,2})[ ._-]?e\d/i) || // "Show - S02E06" in a torrent title

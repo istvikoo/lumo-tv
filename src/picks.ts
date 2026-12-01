@@ -1,4 +1,4 @@
-// Choosing a release automatically, the part that asks the sources (rules: autopick.ts).
+// Asking the sources: for the automatic choice (rules: autopick.ts) and the torrents screen.
 // Answers are kept in memory per source and query, so changed preferences apply at once,
 // and jac.red — always asked just by name — gets one request per show, not one per season.
 
@@ -6,14 +6,17 @@ import { settings, type Card } from './store';
 import { tmdb } from './api/tmdb';
 import { dedupe, searchOne, sources, type Source, type TorrentResult } from './api/parser';
 import { loadShow } from './follows';
-import { pickMovie, pickSeason, type Picked, type Prefs } from './autopick';
-import { queryName, type Offer } from './releases';
+import { pickMovie, pickSeason, sameMovie, type Picked, type Prefs } from './autopick';
+import { foundEnough, queryName, searchText, type Offer } from './releases';
+import { animeQueries, sourceQuery } from './anime';
+import { animeOf, isAni, releaseNames } from './api/anilist';
 import { log } from './log';
 import { noteResults } from './badges';
 
 const TTL = 3 * 3600000;
 const RETRY = 10 * 60000; // after an error: no new request on every redraw
 const KEEP = 24;
+const PAUSE = 6000; // jac.red answers 429 to requests that come one after another
 
 interface Answer {
   at: number; // 0 = still waiting
@@ -43,10 +46,20 @@ export const skipCount = () => skips.size;
 
 /* ---------- search ---------- */
 
-function ask(src: Source, query: string, again: boolean): Answer {
+const askedAt = new Map<string, number>();
+
+/** `maxAge`: how old an answer may be, ms (0 = ask again). */
+function known(src: Source, query: string, maxAge: number): Answer | null {
+  const old = answers.get([src.type, src.url, src.key, query].join('|'));
+  if (!old) return null;
+  return !old.at || Date.now() - old.at < (old.error ? Math.min(RETRY, maxAge) : maxAge) ? old : null;
+}
+
+function ask(src: Source, query: string, maxAge: number): Answer {
   const key = [src.type, src.url, src.key, query].join('|');
-  const old = answers.get(key);
-  if (old && (!old.at || (!again && Date.now() - old.at < (old.error ? RETRY : TTL)))) return old;
+  const old = known(src, query, maxAge);
+  if (old) return old;
+  askedAt.set(src.url, Date.now());
   const a: Answer = { at: 0, error: '', list: [], done: Promise.resolve() };
   a.done = searchOne(src, query)
     .then(
@@ -63,18 +76,41 @@ function ask(src: Source, query: string, again: boolean): Answer {
   return a;
 }
 
-/** Prowlarr understands "Name S04"; jac.red-like sources write "4 сезон", so they get just the name. */
-async function search(name: string, season: string, again: boolean) {
-  const list = sources();
-  if (!list.length) throw new Error('Не налаштовано жодного джерела торрентів');
-  const asked = list.map((src) => ({
-    src,
-    a: ask(src, season && src.type === 'prowlarr' ? `${name} ${season}` : name, again),
-  }));
-  await Promise.all(asked.map((x) => x.a.done));
-  const failed = asked.filter((x) => x.a.error).map((x) => x.src.name);
-  if (failed.length === list.length) throw new Error(asked[0].a.error);
-  return { results: dedupe(asked.flatMap((x) => x.a.list)), failed };
+/**
+ * Asks every source. `texts` = what to ask for and (or '') another way to say it: a source
+ * that found too little is asked once more, after a pause. Never more than two requests.
+ */
+export async function search(
+  texts: (src: Source) => string[],
+  enough: (list: TorrentResult[]) => boolean,
+  maxAge = TTL,
+  onMore: (text: string) => void = () => {},
+): Promise<{ results: TorrentResult[]; failed: string[]; errors: string[] }> {
+  const all = sources();
+  if (!all.length) throw new Error('Не налаштовано жодного джерела торрентів (Налаштування → Парсер)');
+  const asked = await Promise.all(
+    all.map(async (src) => {
+      const [text, other] = texts(src);
+      const a = ask(src, text, maxAge);
+      await a.done;
+      if (a.error || !other || other === text || enough(a.list)) return { src, error: a.error, none: !!a.error, list: a.list };
+      onMore(other);
+      if (src.type !== 'prowlarr' && !known(src, other, maxAge)) {
+        const rest = (askedAt.get(src.url) || 0) + PAUSE - Date.now();
+        if (rest > 0) await new Promise((r) => setTimeout(r, rest));
+      }
+      const b = ask(src, other, maxAge);
+      await b.done;
+      return { src, error: b.error, none: false, list: a.list.concat(b.list) };
+    }),
+  );
+  if (asked.every((x) => x.none)) throw new Error(asked[0].error);
+  const bad = asked.filter((x) => x.error);
+  return {
+    results: dedupe(asked.flatMap((x) => x.list)),
+    failed: bad.map((x) => x.src.name),
+    errors: bad.map((x) => `${x.src.name}: ${x.error}`),
+  };
 }
 
 /** `failed`: sources that did not answer, so a better release may exist. */
@@ -85,15 +121,28 @@ export async function findSeason(
   again: boolean,
 ): Promise<{ found: Map<string, Picked>; failed: string[] }> {
   const show = await loadShow(card, d);
-  const { results, failed } = await search(queryName(show, ''), 'S' + (season < 10 ? '0' : '') + season, again);
+  const what = 'S' + (season < 10 ? '0' : '') + season;
+  const { results, failed } = await search(
+    (src) => [searchText(show, '', src.type, what), searchText(show, '', src.type, what, 1)],
+    (list) => foundEnough(list, show),
+    again ? 0 : TTL,
+  );
   return { found: pickSeason(results, season, show, prefs(), skipped), failed };
 }
 
 export async function findMovie(card: Card, again: boolean): Promise<{ offer: Offer | null; failed: string[] }> {
   // releases are often named in English whatever the original language is
-  const en = await tmdb(`/movie/${card.id}`, { language: 'en-US' }).then((r: any) => r.title || '', () => '');
-  const names = [card.original, en, card.title].filter((n, i, all) => n && all.indexOf(n) === i);
-  const { results, failed } = await search(`${queryName({ names }, '')} ${card.year}`, '', again);
+  const d = isAni(card) ? null : await tmdb(`/movie/${card.id}`, { language: 'en-US' }).catch(() => null);
+  const anime = isAni(card) || d ? await animeOf(card, d || undefined) : null;
+  const names = [...(anime ? releaseNames(anime) : []), card.original, d?.title || '', card.title].filter((n, i, all) => n && all.indexOf(n) === i);
+  const { results, failed } = await search(
+    (src) =>
+      anime
+        ? animeQueries(anime, '', card.year).map((q) => sourceQuery(q, src.type))
+        : [`${queryName({ names }, '')} ${card.year}`],
+    (list) => list.some((r) => sameMovie(r.title, names, card.year)),
+    again ? 0 : TTL,
+  );
   noteResults(card, names, results, !failed.length);
   return { offer: pickMovie(results, names, card.year, prefs(), skipped), failed };
 }

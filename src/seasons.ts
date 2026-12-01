@@ -1,6 +1,6 @@
 // What a series torrent contains, read from its TITLE (files are unknown until it is
 // added to TorrServer), and checked against TMDB. Unknown format → null: no label is
-// better than a wrong one. Anime is skipped completely (see showInfo).
+// better than a wrong one. showInfo is null for anime: anime.ts does it by AniList's seasons.
 // Tests with real titles: npm run test:seasons
 
 export interface Contents {

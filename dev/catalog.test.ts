@@ -28,6 +28,12 @@ eq(
   ]),
   ['film out', 'series later', 'series without a date'],
 );
+const cartoon = (title: string, original_language: string) => ({ ...film(title, day(-1)), original_language, genre_ids: [16] });
+eq(
+  'anime is only in its own section; other animation and Japanese films stay',
+  titles([cartoon('anime', 'ja'), cartoon('cartoon', 'en'), cartoon('donghua', 'zh'), { ...film('japanese film', day(-1)), original_language: 'ja', genre_ids: [18] }], 'movie'),
+  ['cartoon', 'donghua', 'japanese film'],
+);
 eq('nothing at all', titles(undefined as any), []);
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED');

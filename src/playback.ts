@@ -7,7 +7,7 @@ import { read, write, addHistory, isWatched, markWatched, setProgress, type Card
 import { playExternal } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
-import { details } from './api/tmdb';
+import { details } from './api/title';
 import { log } from './log';
 import { toast } from './ui/dom';
 import { isAndroid } from './platform';
@@ -89,6 +89,7 @@ function saveProgress(p: Play) {
     total: p.videos.length,
     at: p.at,
     eps: p.labels,
+    file: p.file,
     ...(p.rel ? { rel: p.rel } : {}),
   });
 }

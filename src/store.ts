@@ -200,23 +200,29 @@ export function watchKey(c: Pick<Card, 'id' | 'type'>, episode: string | null): 
   return c.type === 'movie' ? `movie:${c.id}` : null;
 }
 
+/**
+ * A film or an episode is watched by its key alone, so a tick removed on the title's page is
+ * gone everywhere; files without a key (parts, extras) are remembered one by one.
+ */
 export function isWatched(hash: string, index: number, wkey?: string | null) {
+  return wkey ? isKeyWatched(wkey) : !!read<Record<string, number>>('watched', {})[hash + ':' + index];
+}
+
+export function isKeyWatched(wkey: string) {
+  return !!read<Record<string, number>>('watched', {})['ep:' + wkey];
+}
+
+export function setKeyWatched(wkey: string, on: boolean) {
   const w = read<Record<string, number>>('watched', {});
-  return !!w[hash + ':' + index] || (!!wkey && !!w['ep:' + wkey]);
+  if (on) w['ep:' + wkey] = Date.now();
+  else delete w['ep:' + wkey];
+  write('watched', w);
 }
 
 export function markWatched(hash: string, index: number, wkey?: string | null) {
   const w = read<Record<string, number>>('watched', {});
   w[hash + ':' + index] = Date.now();
   if (wkey) w['ep:' + wkey] = Date.now();
-  write('watched', w);
-}
-
-/** Remove the tick (a player may have answered wrong, or the file was opened by mistake). */
-export function unmarkWatched(hash: string, index: number, wkey?: string | null) {
-  const w = read<Record<string, number>>('watched', {});
-  delete w[hash + ':' + index];
-  if (wkey) delete w['ep:' + wkey];
   write('watched', w);
 }
 
@@ -254,6 +260,7 @@ export interface Progress {
   at: number;
   eps?: string[]; // episodes in this torrent
   rel?: Release; // the search result it came from (who to follow)
+  file?: number; // last played file
 }
 
 export function progressList(): Progress[] {
@@ -269,6 +276,47 @@ export function setProgress(p: Progress) {
   const list = progressList().filter((x) => key(x.card) !== key(p.card));
   list.unshift({ ...p, card: plain(p.card) });
   write('progress', list.slice(0, 50));
+}
+
+/** Change some fields; the title keeps its place in the list. */
+export function updateProgress(c: Pick<Card, 'id' | 'type'>, patch: Partial<Progress>) {
+  write('progress', progressList().map((p) => (key(p.card) === key(c) ? { ...p, ...patch } : p)));
+}
+
+/**
+ * A title has got another id (an anime from TMDB → AniList): bookmarks, history, progress and
+ * ticks go with it. The old ticks stay and the old progress is kept in `moved`, so nothing is lost.
+ */
+export function moveTitle(from: Card, to: Card, fix: (label: string) => string) {
+  const a = key(from);
+  const b = key(to);
+  if (a === b || !from.id || !to.id) return;
+  const card = plain(to);
+  for (const name of ['favorites', 'history']) {
+    const list = read<Card[]>(name, []);
+    if (!list.some((x) => key(x) === a)) continue;
+    const has = list.some((x) => key(x) === b);
+    write(name, has ? list.filter((x) => key(x) !== a) : list.map((x) => (key(x) === a ? card : x)));
+  }
+  const moved = read<Record<string, { to: string; progress?: Progress }>>('moved', {});
+  const p = getProgress(from);
+  if (p) {
+    const now = getProgress(to);
+    const keep = now && now.at >= p.at ? now : { ...p, card, label: fix(p.label), ...(p.eps ? { eps: p.eps.map(fix) } : {}) };
+    const rest = progressList().filter((x) => key(x.card) !== b);
+    write('progress', rest.map((x) => (key(x.card) === a ? keep : x)));
+  }
+  const w = read<Record<string, number>>('watched', {});
+  if (!moved[a]) {
+    const film = `ep:${a}`;
+    for (const k of Object.keys(w)) {
+      const label = k.startsWith(film + ':') ? k.slice(film.length + 1) : null;
+      const next = label !== null ? `ep:${b}:${fix(label)}` : k === film ? `ep:${b}` : '';
+      if (next) w[next] = Math.max(w[next] || 0, w[k]);
+    }
+    write('watched', w);
+  }
+  if (p || !moved[a]) write('moved', { ...moved, [a]: { to: b, ...(p ? { progress: p } : moved[a]?.progress ? { progress: moved[a].progress } : {}) } });
 }
 
 /** "S02E06" → "S02E07" (null if the label is not an episode). */

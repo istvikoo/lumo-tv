@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.16.1",
+  "version": "0.19.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -17,6 +17,9 @@
     "test:catalog": "esbuild dev/catalog.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/catalog.test.cjs && node node_modules/.cache/catalog.test.cjs",
     "test:next": "esbuild dev/next.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/next.test.cjs && node node_modules/.cache/next.test.cjs",
     "test:quality": "esbuild dev/quality.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/quality.test.cjs && node node_modules/.cache/quality.test.cjs",
+    "test:pickfile": "esbuild dev/pickfile.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/pickfile.test.cjs && node node_modules/.cache/pickfile.test.cjs",
+    "test:anime": "esbuild dev/anime.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/anime.test.cjs && node node_modules/.cache/anime.test.cjs",
+    "test:animeshow": "esbuild dev/animeshow.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/animeshow.test.cjs && node node_modules/.cache/animeshow.test.cjs",
     "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs"
   },
   "dependencies": {

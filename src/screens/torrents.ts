@@ -1,8 +1,16 @@
 import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
-import { textField, chips } from '../ui/field';
-import { searchTorrents, extraTags, isUkrainian, type TorrentResult } from '../api/parser';
-import { details } from '../api/tmdb';
+import { chips } from '../ui/field';
+import { editField } from '../ui/editfield';
+import { extraTags, isUkrainian, type TorrentResult } from '../api/parser';
+import { details } from '../api/title';
+import { animeOf, releaseNames } from '../api/anilist';
+import { search } from '../picks';
+import {
+  animeLabel, animeQueries, animeShow, hasCJK, hasEpisode, isNameOf, parseAnime, queryOf, sourceQuery,
+  type Anime, type AnimeContents,
+} from '../anime';
 import { parseContents, seasonLabel, showInfo, hasSeason, type Contents, type ShowInfo } from '../seasons';
+import { foundEnough, parseEp } from '../releases';
 import { lastQuery, saveQuery, getProgress, wantsNextEpisode, type Card } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
@@ -24,25 +32,41 @@ function trackerLabel(r: TorrentResult, selected: string): string {
   return list.slice(0, 2).join(', ') + (list.length > 2 ? ` +${list.length - 2}` : '');
 }
 
+const FRESH = 10 * 60000; // ms
+
 /** Tags drawn in yellow. */
 const HOT_TAGS = ['4K', 'HEVC'];
 
 type Sort = 'seeders' | 'size' | 'date' | 'tracker';
 
-/** `initialQuery` (e.g. "Black Clover S02E07") overrides the remembered one. */
-export function openTorrents(card: Card, initialQuery?: string, initialSeason = 0) {
-  const base = card.original || card.title;
-  const defaultQuery = card.type === 'movie' && card.year ? `${base} ${card.year}` : base;
-  const next = wantsNextEpisode(getProgress(card));
-  const nextQuery = next ? `${base} ${next}` : '';
-  let query = initialQuery || lastQuery(card) || defaultQuery;
+/** Anime AniList doesn't know: TMDB's own seasons. */
+function tmdbShow(d: any): ShowInfo | null {
+  return showInfo({ ...d, genres: [] });
+}
+
+export interface TorrentsOptions {
+  /** what is needed: that season is preselected, for anime releases with the episode go first */
+  season?: number;
+  episode?: string;
+}
+
+/**
+ * `initialQuery` (e.g. "Black Clover S02E07") overrides the remembered one. Anime is searched
+ * by its English name alone (see animeQueries): S02, TV-2 and "2nd Season" are told apart
+ * here, not by trackers.
+ */
+export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOptions = {}) {
+  let query = initialQuery || '';
+  let anime: Anime | null = null;
+  const wantEp = parseEp(want.episode || '');
   let quality: Quality = 'all';
   let sort: Sort = 'seeders';
   let tracker = ''; // '' = all trackers
   let season = ''; // '' = all, 'full', or a season number
-  let wantSeason = initialSeason; // opened from a season chip: preselect it once
-  let show: ShowInfo | null = null; // null: film, anime or no TMDB data → no season labels
+  let wantSeason = want.season || wantEp?.s || 0; // opened from a season chip: preselect it once
+  let show: ShowInfo | null = null; // null: film or no data → no season labels
   let contents = new Map<TorrentResult, Contents>();
+  let animes = new Map<TorrentResult, AnimeContents>();
   let results: TorrentResult[] = [];
   let runId = 0; // bumps on every search; older responses are ignored
 
@@ -50,17 +74,9 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
   const countEl = h('span', { class: 'muted' });
   const seasonsEl = h('div', { class: 'fbox seasons-filter' });
   const trackersEl = h('div', { class: 'fbox trackers' });
-  const queryField = textField({
-    label: 'Запит',
-    value: () => query,
-    onChange: (v) => {
-      if (v) run(v);
-    },
-  });
+  const queryField = editField({ label: 'Запит', value: () => query, onSubmit: (v) => run(v) });
 
-  const quick: string[] = Array.from(
-    new Set([nextQuery, defaultQuery, base, card.title, card.year ? `${card.title} ${card.year}` : ''].filter(Boolean)),
-  );
+  const quickEl = h('div', { class: 'chips' });
 
   const el = h(
     'div',
@@ -70,12 +86,8 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
     h(
       'div',
       { class: 'fbox fbox-query' },
-      queryField,
-      h(
-        'div',
-        { class: 'chips' },
-        quick.map((q) => h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q)),
-      ),
+      queryField.el,
+      quickEl,
     ),
     h(
       'div',
@@ -112,35 +124,87 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
     trackersEl,
     listEl,
   );
-  const s: Screen = { el };
+  const s: Screen = { el, onBack: () => queryField.cancel() };
   push(s);
-  run(query);
+  start();
 
-  async function run(q: string) {
+  async function start() {
+    listEl.appendChild(loader('Шукаю торренти…'));
+    anime = await animeOf(card); // the title's page has already asked, so usually at once
+    if (current() !== s && !s.el.isConnected) return;
+    const full = anime ? queryOf(anime.names[0]) : card.original || card.title;
+    const year = card.type === 'movie' ? card.year : '';
+    const dated = card.type === 'movie' && card.year ? `${full} ${card.year}` : full;
+    let quick: string[];
+    if (anime) {
+      const names = animeQueries(anime, '', year);
+      const n = wantSeason > 1 ? ` S${wantSeason < 10 ? '0' : ''}${wantSeason}` : '';
+      quick = [...names, ...anime.names.map(queryOf), n && names[0] + n, queryOf(card.title)];
+    } else {
+      const next = wantsNextEpisode(getProgress(card));
+      quick = [next ? `${full} ${next}` : '', dated, full, card.title, card.year ? `${card.title} ${card.year}` : ''];
+    }
+    for (const q of Array.from(new Set(quick.filter((x) => x && !(anime && hasCJK(x))))))
+      quickEl.appendChild(h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q));
+    if (runId || queryField.editing()) return; // the user was faster
+    let saved = lastQuery(card) || '';
+    // before 0.18 anime was searched in Japanese; and a wanted season needs the usual query
+    if (anime && (hasCJK(saved) || wantSeason || saved === full)) saved = ''; // `full`: the usual one in 0.18–0.19.0
+    run(query || saved || (anime ? quick[0] : dated), true);
+  }
+
+  /** What each source is asked for, and what it is asked for if that finds too little. */
+  function ways(q: string): { texts: (src: { type: string }) => string[]; enough: (list: TorrentResult[]) => boolean } {
+    const a = anime;
+    const year = card.type === 'movie' ? card.year : '';
+    const name = year && q.endsWith(' ' + year) ? q.slice(0, -year.length - 1) : q;
+    if (a && isNameOf(a, name)) {
+      const other = animeQueries(a, '', year).find((x) => x !== q) || '';
+      const show = { names: releaseNames(a), anime: a };
+      return {
+        texts: (src) => [sourceQuery(q, src.type), other && sourceQuery(other, src.type)],
+        enough: (list) => (year ? list.length > 2 : foundEnough(list, show)),
+      };
+    }
+    // typed by hand or not anime: as it is; if nothing is found, without ":" and the like
+    return { texts: () => [q, queryOf(q)], enough: (list) => list.length > 0 };
+  }
+
+  /** `opening`: opened just now, so what the title's page has found a moment ago will do. */
+  async function run(q: string, opening = false) {
     const my = ++runId; // a newer query makes this one stale
     query = q;
-    (queryField as any).refresh();
+    queryField.refresh();
     listEl.innerHTML = '';
-    listEl.appendChild(loader('Шукаю торренти…'));
+    const box = loader('Шукаю торренти…');
+    listEl.appendChild(box);
     countEl.textContent = '';
     trackersEl.innerHTML = '';
     seasonsEl.innerHTML = '';
     tracker = '';
     season = '';
+    const way = ways(q);
     try {
       // TMDB (already cached by the details screen) tells how many seasons there are
       const [out, info] = await Promise.all([
-        searchTorrents(q),
-        card.id && card.type === 'tv' ? details('tv', card.id).then(showInfo, () => null) : null,
+        search(way.texts, way.enough, opening ? FRESH : 0, (other) => {
+          if (my === runId) box.lastElementChild!.textContent = `Мало знайдено, шукаю ще: «${other}»…`;
+        }),
+        card.id && card.type === 'tv'
+          ? (anime && animeShow(anime)) || details('tv', card.id).then((d) => (anime ? tmdbShow(d) : showInfo(d)), () => null)
+          : null,
       ]);
       if (my !== runId) return;
       results = out.results;
-      noteResults(card, [card.original, card.title].filter(Boolean), results, false); // any query: it can only improve
+      noteResults(card, [...(anime ? anime.names : []), card.original, card.title].filter(Boolean), results, false); // any query: it can only improve
       show = info;
       contents = new Map();
+      animes = new Map();
       if (show)
         for (const r of results) {
-          const c = parseContents(r.title);
+          const x = anime ? parseAnime(r.title, anime) : null;
+          if (x) animes.set(r, x);
+          const c = anime ? x && x.main : parseContents(r.title);
           if (c) contents.set(r, c);
         }
       if (out.errors.length) toast('Не відповіло: ' + out.errors.join('; '), 6000);
@@ -156,7 +220,7 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
     renderTrackers();
     render();
     const first = listEl.querySelector<HTMLElement>('.f');
-    if (first && current() === s) focusEl(first);
+    if (first && current() === s && !queryField.editing()) focusEl(first);
   }
 
   const isFull = (c: Contents) => !!show && seasonLabel(c, show).kind === 'full';
@@ -164,6 +228,8 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
   /** Season filter check; packs and FULL count for every season they include. */
   function inSeason(r: TorrentResult, value: string): boolean {
     if (!value) return true;
+    if (value === 'film') return !!animes.get(r)?.film;
+    if (value === 'OVA' || value === 'ONA' || value === 'SP') return !!animes.get(r)?.extras.includes(value);
     const c = contents.get(r);
     if (!c) return false;
     return value === 'full' ? isFull(c) : hasSeason(c, +value);
@@ -181,6 +247,12 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
     add('full', 'FULL');
     // `last` from TMDB: other shows in the results don't add seasons of their own
     for (let n = 1; n <= show.last; n++) add(String(n), `S${n < 10 ? '0' : ''}${n}`);
+    if (anime) {
+      add('OVA', 'OVA');
+      add('ONA', 'ONA');
+      add('SP', 'Спешли');
+      add('film', 'Фільми');
+    }
     if (wantSeason && items.some((i) => i.id === String(wantSeason))) season = String(wantSeason);
     wantSeason = 0;
     if (!items.length) return;
@@ -195,7 +267,9 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
   /** In a season filter: that very season first, then its episodes, then packs. */
   function seasonRank(r: TorrentResult): number {
     const c = contents.get(r);
-    if (!c || !show || !season || season === 'full') return 0;
+    if (!c || !show || !(+season > 0)) return 0;
+    const a = animes.get(r);
+    if (a && wantEp && +season === wantEp.s && !hasEpisode(a, wantEp)) return 3;
     if (c.all || c.to > c.from) return 2;
     return seasonLabel(c, show).kind === 'episode' ? 1 : 0;
   }
@@ -245,7 +319,8 @@ export function openTorrents(card: Card, initialQuery?: string, initialSeason = 
     const tags = [r.quality, ...extraTags(r.title)].filter(Boolean);
     const flag = flags(r);
     const c = contents.get(r);
-    const label = c && show ? seasonLabel(c, show) : null;
+    const a = animes.get(r);
+    const label = !show ? null : a ? animeLabel(a, show) : c ? seasonLabel(c, show) : null;
     return h(
       'div',
       { f: true, class: 'titem', onclick: () => select(r) },

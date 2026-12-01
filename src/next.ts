@@ -1,7 +1,7 @@
 // Small pure rules with tests (npm run test:next): which episode «Продовжити» starts,
 // and the order of the side menu.
 
-import { epLabel, parseEp } from './releases';
+import { epCompare, epLabel, parseEp } from './releases';
 
 const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 export const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('uk-UA') : '');
@@ -47,6 +47,16 @@ export function episodeToPlay(last: string, watched: string[], own: string[], d:
   if (!parseEp(last)) return { label: null };
   if (!watched.includes(last)) return { label: last };
   let cur = last;
+  if (parseEp(last)!.s === 0) {
+    // an extra (OVA, special): the next one in this torrent, else back to the show itself
+    const later = (x: string) => epCompare(parseEp(x)!, parseEp(last)!) > 0;
+    const extra = own.filter((x) => parseEp(x)?.s === 0 && later(x) && !watched.includes(x));
+    const byOrder = (x: string, y: string) => epCompare(parseEp(x)!, parseEp(y)!);
+    if (extra.length) return { label: extra.sort(byOrder)[0] };
+    const main = watched.filter((x) => (parseEp(x)?.s || 0) > 0).sort(byOrder);
+    if (!main.length) return { label: null };
+    cur = main[main.length - 1];
+  }
   for (let i = 0; i < 2000; i++) {
     const x = parseEp(cur)!;
     let label = epLabel({ s: x.s, e: x.e + 1 });

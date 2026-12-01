@@ -28,6 +28,8 @@ export async function tmdb<T = any>(path: string, params: Record<string, string 
 
 export function img(path: string | null | undefined, size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original') {
   if (!path) return '';
+  // AniList has whole addresses; its "medium" is 230 px wide, "large" 460
+  if (/^https?:/.test(path)) return size === 'w185' ? path.replace('/cover/large/', '/cover/medium/') : path;
   return trimSlash(settings().tmdbImg) + '/' + size + path;
 }
 
@@ -50,20 +52,22 @@ export function toCard(r: any, forceType?: 'movie' | 'tv'): Card | null {
 const released = (r: any, type?: 'movie' | 'tv') =>
   (type || r.media_type) !== 'movie' || (!!r.release_date && r.release_date <= day(0));
 
-/** Every catalog list, recommendations and search go through here: films that are not out yet are left out. */
+/** Anime has its own section with data from AniList (anilist.ts): it is never shown from TMDB. */
+const isJapaneseAnimation = (r: any) => r.original_language === 'ja' && (r.genre_ids || []).includes(16);
+
+/**
+ * Every catalog list, recommendations and search go through here: films that are not out yet
+ * and anime are left out.
+ */
 export function cards(list: any[] | undefined, forceType?: 'movie' | 'tv'): Card[] {
   return (list || [])
-    .filter((r) => released(r, forceType))
+    .filter((r) => released(r, forceType) && !isJapaneseAnimation(r))
     .map((r) => toCard(r, forceType))
     .filter((c): c is Card => !!c);
 }
 
 export interface Row {
   title: string;
-  /** button next to the title, phones only */
-  action?: { label: string; run: () => void };
-  /** holding OK on a card */
-  hold?: (c: Card, el: HTMLElement) => void;
   load: (page?: number) => Promise<Card[]>;
 }
 
@@ -119,11 +123,9 @@ const watchedNow = {
   series: trending('tv', 2, (x) => !hasGenre(x, ...NOT_SERIES) && !ASIAN_SERIES.includes(x.original_language)),
   cartoons: trending('movie', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
   cartoonSeries: trending('tv', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
-  // no row for anime films: only about 2 of them in 10 pages
-  anime: trending('tv', 5, (x) => hasGenre(x, 16) && x.original_language === 'ja'),
 };
 
-// Home order: (Історія) → these → (Схожі на: …)
+// Home order: (Оновлення) → these → (Схожі на: …)
 export const homeRows: Row[] = [
   { title: 'У тренді', load: list('/trending/all/week') },
   { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
@@ -135,48 +137,6 @@ export const homeRows: Row[] = [
 ];
 
 const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
-const ANIME_TV = { with_genres: 16, with_original_language: 'ja' };
-const ANIME_MOVIE = { with_genres: 16, with_original_language: 'ja' };
-// built per call so "now airing" dates stay current
-export function animeRows(): Row[] {
-  return [
-    { title: 'Зараз дивляться', load: watchedNow.anime },
-    {
-      title: 'Зараз виходять',
-      load: list('/discover/tv', 'tv', {
-        ...ANIME_TV,
-        'air_date.gte': day(-14),
-        'air_date.lte': day(7),
-        'first_air_date.gte': day(-365), // fresh ongoings, not 20-year-long kids shows
-        sort_by: 'popularity.desc',
-      }),
-    },
-    { title: 'Популярні аніме-серіали', load: list('/discover/tv', 'tv', { ...ANIME_TV, sort_by: 'popularity.desc' }) },
-    { title: 'Популярні аніме-фільми', load: list('/discover/movie', 'movie', { ...ANIME_MOVIE, sort_by: 'popularity.desc' }) },
-    {
-      title: 'Нові аніме-фільми',
-      load: list('/discover/movie', 'movie', {
-        ...ANIME_MOVIE,
-        'primary_release_date.lte': day(0),
-        'vote_count.gte': 10,
-        sort_by: 'primary_release_date.desc',
-      }),
-    },
-    {
-      title: 'Найкращі аніме-серіали',
-      load: list('/discover/tv', 'tv', { ...ANIME_TV, 'vote_count.gte': 300, sort_by: 'vote_average.desc' }),
-    },
-    {
-      title: 'Найкращі аніме-фільми',
-      load: list('/discover/movie', 'movie', { ...ANIME_MOVIE, 'vote_count.gte': 300, sort_by: 'vote_average.desc' }),
-    },
-    { title: 'Екшн і пригоди', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,10759', sort_by: 'popularity.desc' }) },
-    { title: 'Фентезі й фантастика', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,10765', sort_by: 'popularity.desc' }) },
-    { title: 'Комедії', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,35', sort_by: 'popularity.desc' }) },
-    { title: 'Детективи й містика', load: list('/discover/tv', 'tv', { ...ANIME_TV, with_genres: '16,9648', sort_by: 'popularity.desc' }) },
-  ];
-}
-
 // Cartoons: Japanese / Chinese / Korean animation lives in «Аніме», so it is left out here.
 // TMDB discover has no "without language" filter, so this is done on the results.
 const ASIAN = ['ja', 'zh', 'ko', 'cn'];
@@ -306,8 +266,23 @@ export function details(type: 'movie' | 'tv', id: number) {
   return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' });
 }
 
-/** One page of search results; `more` = there are further pages. */
-export async function search(query: string, page = 1): Promise<{ list: Card[]; more: boolean }> {
-  const r = await tmdb('/search/multi', { query, page, include_adult: 'false' });
-  return { list: cards(r.results), more: (r.page || 1) < (r.total_pages || 1) };
+/** Anime among TMDB's search results: only its Japanese name, to find it on AniList. */
+export async function animeHits(query: string): Promise<{ type: 'movie' | 'tv'; name: string; date: string }[]> {
+  const ask = async (type: 'movie' | 'tv') =>
+    ((await tmdb(`/search/${type}`, { page: 1, query, include_adult: 'false' })).results || [])
+      .filter(isJapaneseAnimation)
+      .map((r: any) => ({
+        type,
+        name: r.original_name || r.original_title || '',
+        date: r.first_air_date || r.release_date || '',
+        popularity: r.popularity || 0,
+      }));
+  const all = (await Promise.all([ask('tv'), ask('movie')])).flat();
+  return all.filter((x) => x.name).sort((a, b) => b.popularity - a.popularity);
 }
+
+/** Films and series are searched apart, so each has its own row with its own further pages. */
+export const searchRow = (type: 'movie' | 'tv', query: string): Row => ({
+  title: type === 'movie' ? 'Фільми' : 'Серіали',
+  load: list(`/search/${type}`, type, { query, include_adult: 'false' }),
+});

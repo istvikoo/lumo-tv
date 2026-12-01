@@ -2,8 +2,9 @@ import { h, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { askText } from '../ui/modal';
 import { keyboardEl } from '../ui/keyboard';
-import { gridEl, pagedGridEl } from '../ui/card';
-import { homeRows, search } from '../api/tmdb';
+import { gridEl, rowEl } from '../ui/card';
+import { homeRows, searchRow } from '../api/tmdb';
+import { aniSearch } from '../api/anilist';
 import { read, settings, write, type Card } from '../store';
 import { openTorrents } from './torrents';
 import { contentReady, current, type Screen } from '../router';
@@ -12,6 +13,7 @@ import { isAndroid, isDesktop } from '../platform';
 import { focusEl } from '../nav';
 
 const WAIT = 350; // ms after the last letter
+const ANIME_WAIT = 900; // …for AniList: it allows about 30 requests a minute
 const HINTS = 6;
 const RECENT = 8;
 
@@ -48,7 +50,7 @@ export function searchScreen(): Screen {
   let runId = 0; // bumps on every search; older responses are ignored
   let timer = 0;
   let idleShown = false;
-  const PLACEHOLDER = 'Фільм, серіал або мультфільм';
+  const PLACEHOLDER = 'Фільм, серіал, мультфільм або аніме';
 
   const text = h('span', { class: 'search-text' });
   const input = h('input', { class: 'search-input', type: 'text', placeholder: PLACEHOLDER, spellcheck: false, autocomplete: 'off' });
@@ -65,7 +67,7 @@ export function searchScreen(): Screen {
 
   const paint = () => {
     text.textContent = lastQuery || PLACEHOLDER;
-    text.classList.toggle('empty', !lastQuery);
+    text.classList.toggle('blank', !lastQuery);
     if (input.value !== lastQuery) input.value = lastQuery;
   };
 
@@ -150,17 +152,20 @@ export function searchScreen(): Screen {
     bar.classList.add('busy');
     if (!results.firstChild) results.appendChild(loader('Шукаю…'));
     try {
-      const first = await search(q);
+      const rows = [searchRow('movie', q), searchRow('tv', q)];
+      const groups = await Promise.all(rows.map((r) => r.load(1)));
       if (my !== runId) return; // a newer search is running
+      // hints from both groups in turn: the best film, the best series, the next film…
       const names: string[] = [];
-      for (const c of first.list) if (!same(c.title, q) && !names.some((x) => same(x, c.title))) names.push(c.title);
+      for (let i = 0; i < HINTS * 2; i++)
+        for (const g of groups)
+          if (g[i] && !same(g[i].title, q) && !names.some((x) => same(x, g[i].title))) names.push(g[i].title);
       draw(() => {
         if (names.length) hints.appendChild(h('div', { class: 'chips' }, names.slice(0, HINTS).map((x) => chip(x, () => choose(x)))));
-        results.appendChild(
-          first.list.length
-            ? pagedGridEl(first.list, first.more, (page) => search(q, page), remote ? right : content)
-            : h('p', { class: 'muted' }, 'У каталозі нічого не знайдено. Спробуй інакше або пошукай торренти.'),
-        );
+        groups.forEach((g, i) => {
+          if (g.length) results.appendChild(rowEl(rows[i].title, g, rows[i]));
+        });
+        if (!results.firstChild) results.appendChild(loader('Шукаю серед аніме…'));
         // for releases TMDB doesn't know (or a precise query like "Show S02E07 1080p")
         hints.appendChild(
           chip(
@@ -173,11 +178,31 @@ export function searchScreen(): Screen {
           ),
         );
       }, jump);
+      anime(my, q, jump, groups.some((g) => g.length));
     } catch (e) {
       if (my !== runId) return;
       draw(() => results.appendChild(errorBox(e, () => run(true))));
     }
     if (my === runId) bar.classList.remove('busy');
+  }
+
+  /** «Аніме» comes last and a little later, below what is already there. */
+  async function anime(my: number, q: string, jump: boolean, other: boolean) {
+    if (!jump) await new Promise((r) => setTimeout(r, ANIME_WAIT - WAIT));
+    if (my !== runId) return;
+    let list: Card[] = [];
+    let text = 'У каталозі нічого не знайдено. Спробуй інакше або пошукай торренти.';
+    try {
+      list = await aniSearch(q);
+    } catch (e: any) {
+      text = e?.message || String(e);
+    }
+    if (my !== runId) return;
+    if (!other) results.innerHTML = '';
+    if (list.length) results.appendChild(rowEl('Аніме', list));
+    else if (!other) results.appendChild(h('p', { class: 'muted' }, text));
+    if (jump && !other && list.length) focusResult();
+    contentReady(s);
   }
 
   // opened from the results → the query was useful (before the card opens its page)
@@ -189,18 +214,22 @@ export function searchScreen(): Screen {
     true,
   );
 
+  /** Android's own dialog: system keyboard and voice. */
+  const system = async () => {
+    const label = 'Назва фільму чи серіалу';
+    const v = isAndroid ? window.prompt(label, lastQuery) : await askText(label, lastQuery);
+    if (v !== null) setQuery(v, true);
+  };
+
   content.appendChild(bar);
   if (remote) {
     const keyboard = keyboardEl({
       type: (x) => setQuery(lastQuery + x),
       erase: () => setQuery(lastQuery.slice(0, -1)),
-      clear: () => setQuery(''),
-      system: async () => {
-        // Android's own dialog: system keyboard and voice
-        const label = 'Назва фільму чи серіалу';
-        const v = isAndroid ? window.prompt(label, lastQuery) : await askText(label, lastQuery);
-        if (v !== null) setQuery(v, true);
-      },
+      more: [
+        { label: 'Очистити', run: () => setQuery(''), span: 3 },
+        { label: 'Голос / клавіатура', run: system, span: 4 },
+      ],
     });
     let lastKey: HTMLElement | null = null;
     keyboard.addEventListener('focusin', (e) => (lastKey = e.target as HTMLElement));

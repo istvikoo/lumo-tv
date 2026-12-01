@@ -43,7 +43,7 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
       seen.add(k);
       return true;
     });
-    append(track, fresh.map((c) => cardEl(c, row?.hold)));
+    append(track, fresh.map((c) => cardEl(c)));
     return fresh.length;
   };
   add(initial);
@@ -78,66 +78,9 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
     );
   }
 
-  const head = h('h2', null, title);
-  if (row?.action) head.appendChild(h('span', { f: true, class: 'chip ghost row-action', onclick: row.action.run }, row.action.label));
-  return h('section', { class: 'row' }, head, scroller);
+  return h('section', { class: 'row' }, h('h2', null, title), scroller);
 }
 
 export function gridEl(list: Card[], hold?: Hold): HTMLElement {
   return h('div', { class: 'grid' }, list.map((c) => cardEl(c, hold)));
-}
-
-/**
- * Grid that loads further pages: when focus reaches the last row of cards
- * (remote) or the scroll container nears the bottom (touch / trackpad).
- */
-export function pagedGridEl(
-  first: Card[],
-  more: boolean,
-  load: (page: number) => Promise<{ list: Card[]; more: boolean }>,
-  scrollRoot: HTMLElement,
-): HTMLElement {
-  const grid = h('div', { class: 'grid' });
-  const seen = new Set<string>();
-  let page = 1;
-  let loading = false;
-  let done = !more;
-  const add = (list: Card[]) =>
-    append(
-      grid,
-      list
-        .filter((c) => {
-          const k = c.type + c.id;
-          if (seen.has(k)) return false;
-          seen.add(k);
-          return true;
-        })
-        .map((c) => cardEl(c)),
-    );
-  add(first);
-
-  const loadMore = async () => {
-    if (loading || done || !grid.isConnected) return;
-    loading = true;
-    try {
-      const r = await load(++page);
-      add(r.list);
-      done = !r.more || page >= 20;
-    } catch {
-      done = true;
-    }
-    loading = false;
-  };
-  grid.addEventListener('focusin', (e) => {
-    const idx = Array.prototype.indexOf.call(grid.children, e.target);
-    if (idx >= grid.children.length - 8) loadMore();
-  });
-  scrollRoot.addEventListener(
-    'scroll',
-    () => {
-      if (scrollRoot.scrollTop + scrollRoot.clientHeight > scrollRoot.scrollHeight - scrollRoot.clientHeight) loadMore();
-    },
-    { passive: true },
-  );
-  return grid;
 }

@@ -416,6 +416,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .search-torrents { margin: 1.2rem 0 0.4rem; }
 
 /* series block on the details page */
+.next-note:empty { display: none; }
 .next-note { margin-top: 1rem; font-size: 1.3rem; color: var(--accent); }
 .tv-info { margin-top: 2rem; }
 .tv-facts { font-size: 1.25rem; color: var(--muted); margin-bottom: 1rem; white-space: pre-wrap; }
@@ -529,27 +530,12 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .pick-note { font-size: 1.2rem; }
 .pick-note:empty { display: none; }
 
-.file-line { display: flex; align-items: stretch; margin-bottom: 0.6rem; }
-.file-line .titem { flex: 1; min-width: 0; margin-bottom: 0; }
-.tick {
-  flex: none; width: 5rem; margin-left: 0.6rem;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 0.8rem; border: 0.2rem solid transparent;
-  background: var(--bg2); color: var(--muted); font-size: 1.8rem;
-}
-.tick.on { color: var(--good); }
-.tick.focused { border-color: var(--focus); background: var(--bg3); }
-
-.row-action { display: none; }
 @media (max-width: 700px) {
-  .m-touch .m-history { display: none; }
   .m-touch .menu-badge { top: 0.2rem; left: 50%; margin-left: 0.4rem; }
-  .m-touch .row-action { display: inline-block; float: right; margin: 0 1.6rem 0 0; font-weight: 400; }
   .m-touch .upd { display: block; }
   .m-touch .upd-card { padding: 1rem; }
   .m-touch .upd-buttons { width: auto; margin: 0.4rem 0 1.2rem; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; }
   .m-touch .upd-poster { margin-right: 1.2rem; }
-  .m-touch .tick { width: 4.4rem; }
 }
 
 /* ---------- episode buttons on the series page ---------- */
@@ -564,9 +550,14 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   border-radius: 1rem; border: 0.2rem solid transparent;
   background: var(--bg3); font-size: 1.5rem; font-weight: 700;
 }
+.ep-btn.extra { width: auto; padding-left: 1rem; padding-right: 1rem; }
 .ep-btn.watched { background: none; border-color: var(--bg3); color: var(--muted); }
 .ep-btn.now { border-color: var(--accent); color: var(--accent); }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
+.eps-hint, .tick-hint { color: var(--muted); font-size: 1.1rem; }
+.eps-hint { margin-left: 1.6rem; }
+.tick-hint { margin-top: 0.4rem; }
+.seen-mark { color: var(--good); font-weight: 600; margin-left: 1.2rem; }
 .eps-note { font-size: 1.3rem; margin-bottom: 0.9rem; }
 .eps-note .chip { margin-left: 1.2rem; }
 .ep-tick { position: absolute; top: 0.2rem; right: 0.6rem; color: var(--good); font-size: 1.2rem; }
@@ -588,8 +579,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .search-icon { flex: none; width: 2.4rem; height: 2.4rem; margin-right: 1.4rem; color: var(--accent); }
 .search-icon svg { display: block; width: 100%; height: 100%; }
 .search-text { flex: 1; min-width: 0; font-size: 2rem; font-weight: 600; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
-.search-text.empty { color: var(--muted); font-weight: 400; }
-.search-text:not(.empty)::after { content: ''; display: inline-block; width: 0.2rem; height: 2.2rem; margin-left: 0.3rem; vertical-align: -0.4rem; background: var(--accent); }
+.search-text.blank { color: var(--muted); font-weight: 400; }
+.search-text:not(.blank)::after { content: ''; display: inline-block; width: 0.2rem; height: 2.2rem; margin-left: 0.3rem; vertical-align: -0.4rem; background: var(--accent); }
 .search-input {
   flex: 1; min-width: 0; height: 100%;
   font: inherit; font-size: 1.8rem; color: var(--text);
@@ -608,6 +599,12 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .search-hints .search-torrents { display: inline-block; margin: 0; }
 .search-results h2 { margin: 1rem 0 0; }
 .search-results .grid { margin-top: 1.2rem; }
+/* «Фільми» and «Серіали»: the shift leaves room for the enlarged first card */
+.search-results .row { margin-left: -0.8rem; }
+.search-results .row + .row { margin-top: 0.8rem; border-top: 0.1rem solid var(--bg3); }
+.search-results .row h2 { margin: 1rem 0 0.2rem 0.8rem; color: var(--accent); }
+.search-results .row-scroll { padding: 0.8rem 0.8rem 0.6rem; }
+.search-tv .row .card { width: 10.8rem; margin-right: 1.2rem; }
 
 /* remote: keyboard on the left, hints and results on the right */
 .page.search-tv { display: flex; flex-direction: column; padding: 2.2rem 0 0 3rem; overflow: hidden; }
@@ -617,7 +614,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .search-tv .grid .card { width: 10.8rem; margin: 0 1.2rem 1.6rem 0; }
 .keyboard { flex: none; width: 29.5rem; margin-right: 2rem; }
 .keys { display: grid; grid-template-columns: repeat(7, 1fr); grid-gap: 0.45rem; margin-bottom: 0.8rem; }
-.keys.langs { grid-template-columns: repeat(4, 1fr); }
+.keyboard.wide { width: 62rem; }
+.keyboard.wide .keys { grid-template-columns: repeat(14, 1fr); }
 .key {
   height: 3.5rem;
   display: flex; align-items: center; justify-content: center;
@@ -626,14 +624,11 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   font-size: 1.6rem; font-weight: 600;
 }
 .key.sign { color: var(--muted); }
-.key.lang { font-size: 1.3rem; color: var(--muted); }
-.key.lang.active { background: var(--accent); color: var(--accent-text); }
-.key.w2 { grid-column: span 2; background: var(--bg3); font-size: 1.3rem; }
-.key.w3 { grid-column: span 3; background: var(--bg3); font-size: 1.3rem; }
-.key.w5 { grid-column: span 5; background: var(--bg3); font-size: 1.3rem; }
-.key.w4 { grid-column: span 4; background: var(--bg3); font-size: 1.3rem; }
-.key.focused, .key.lang.focused { background: var(--focus); color: var(--bg); transform: scale(1.08); }
-.key.lang.active.focused { box-shadow: 0 0 0 0.25rem var(--accent); }
+.key.fn { background: var(--bg3); font-size: 1.3rem; }
+.kb-lang { margin-left: 0.5rem; font-size: 1rem; font-weight: 600; opacity: 0.55; }
+.kb-lang.on { color: var(--accent); font-weight: 800; opacity: 1; }
+.key.focused .kb-lang.on { color: inherit; text-decoration: underline; }
+.key.focused { background: var(--focus); color: var(--bg); transform: scale(1.08); }
 
 /* ---------- motion ---------- */
 /* Measured on the XGIMI (45 slow frames → 13): no transition on a poster's border (the picture is
@@ -642,7 +637,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .card { contain: layout style; }
 .rows, .row-scroll { will-change: scroll-position; }
 .m-remote .card.focused { will-change: transform; }
-.btn, .chip, .field, .titem, .ep-btn, .tick, .key, .menu-item, .upd-card {
+.btn, .chip, .field, .titem, .ep-btn, .key, .menu-item, .upd-card {
   transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--ease);
 }
 @keyframes appear { from { opacity: 0; } to { opacity: 1; } }
@@ -651,4 +646,18 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
   .with-menu > .content, .screen:not(.with-menu), .modal-overlay { animation: none; }
+}
+
+/* ---------- a field edited in its own line ---------- */
+.edit-field .field { max-width: none; margin: 0 0.7rem 0.7rem 0; }
+.edit-field .field-value { flex: 1; min-width: 0; white-space: pre; }
+.edit-field .field-label { width: 8rem; }
+.field.editing { border-color: var(--accent); background: var(--bg3); }
+.field.editing .field-value { text-overflow: clip; }
+.field-cursor { display: inline-block; width: 0.2rem; height: 1.7rem; margin: 0 -0.1rem; vertical-align: -0.3rem; background: var(--accent); }
+.edit-field .keyboard { margin: 0.4rem 0 0.6rem; }
+.field-input {
+  flex: 1; min-width: 0;
+  font: inherit; font-size: 1.4rem; color: var(--text);
+  background: none; border: 0; outline: none; user-select: text;
 }

@@ -4,10 +4,9 @@
 // The quality is required; tracker and codec are preferences. Tests: npm run test:autopick
 
 import {
-  authorsOf, covers, epLabel, hasAired, plainName, sameShow,
+  authorsOf, contentsOf, covers, epLabel, hasAired, isShow, plainName,
   type Ep, type Offer, type Release, type ShowState,
 } from './releases';
-import { parseContents } from './seasons';
 import { afterYear, cinemaCopy } from './copies';
 
 export interface Prefs {
@@ -58,7 +57,7 @@ export function offerLabel(o: Offer, p: Prefs): string {
 function contains(r: Release, x: Ep, show: ShowState): 'sure' | 'likely' | null {
   const has = covers(r, x, show);
   if (has === 'yes') return 'sure';
-  const c = has === 'maybe' ? parseContents(r.title) : null;
+  const c = has === 'maybe' ? contentsOf(r.title, show) : null;
   const over = show.ended || (!!show.aired && show.aired.s > x.s);
   if (!c || !over || c.growing || c.eps) return null;
   if (c.all) return show.ended ? 'likely' : null;
@@ -84,7 +83,7 @@ export function pickSeason(
   if (!eps.length) return out;
 
   const all = results
-    .filter((r) => suits(r, p) && sameShow(r.title, show.names))
+    .filter((r) => suits(r, p) && isShow(r.title, show))
     .map((r) => {
       const own = new Map<string, boolean>(); // episode → surely there
       for (const x of eps) {

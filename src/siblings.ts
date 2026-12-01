@@ -3,13 +3,11 @@
 // source, kept for 3 hours (nCore is a private tracker, jac.red limits requests).
 
 import { read, write, type Card, type Progress } from './store';
-import { searchBound } from './api/parser';
-import { getFollow, loadShow, statusOf } from './follows';
+import { getFollow, loadShow, searchShow, statusOf } from './follows';
 import {
-  bindingOf, epLabel, hasAired, parseEp, pick, queryName, sameShow, trimRelease,
+  bindingOf, contentsOf, epLabel, hasAired, isShow, parseEp, pick, trimRelease,
   type Binding, type Offer, type Release, type ShowState,
 } from './releases';
-import { parseContents } from './seasons';
 
 const TTL = 3 * 3600000;
 const KEEP = 8; // shows in the cache
@@ -45,12 +43,11 @@ export function cachedSiblings(p: Progress, b: Binding): Map<string, Sibling> | 
 export async function findSiblings(p: Progress, b: Binding, d: any): Promise<Map<string, Sibling>> {
   const season = seasonOf(p);
   const show = await loadShow(p.card, d);
-  const found = await searchBound(b, queryName(show, b.stem), 'S' + (season < 10 ? '0' : '') + season);
-  const names = show.names.concat(b.stem || []);
+  const found = await searchShow(b, show, 'S' + (season < 10 ? '0' : '') + season);
   const list = found
     .filter((r) => {
-      const c = parseContents(r.title);
-      return r.seeders > 0 && !!c && c.from === season && c.to === season && sameShow(r.title, names);
+      const c = contentsOf(r.title, show);
+      return r.seeders > 0 && !!c && c.from === season && c.to === season && isShow(r.title, show, b.stem);
     })
     .slice(0, 300)
     .map(trimRelease);

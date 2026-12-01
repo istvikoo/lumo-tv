@@ -3,7 +3,8 @@
 // A followed show is tied to "tracker + author"; the language is not analysed at all —
 // the author decides it. Tests: npm run test:follows
 
-import { parseContents } from './seasons';
+import { parseContents, type Contents } from './seasons';
+import { animeQueries, mainContents, plain, sourceQuery, withAnime, type Anime } from './anime';
 
 export interface Ep {
   s: number;
@@ -54,6 +55,8 @@ export interface ShowState {
   aired: (Ep & { date: string }) | null;
   next: (Ep & { date: string }) | null;
   ended: boolean;
+  /** anime: its releases are named and numbered in their own way */
+  anime?: Anime;
 }
 
 const pad = (n: number) => (n < 10 ? '0' + n : String(n));
@@ -102,6 +105,13 @@ export function showState(d: any, names: string[], today: string): ShowState {
   return rollAired(st, today);
 }
 
+/** The same for anime. A season whose length is not announced has no count: it is not over. */
+export function animeState(a: Anime, names: string[], today: string): ShowState {
+  const st = showState(withAnime({ status: a.more ? 'Returning Series' : 'Ended' }, a), names, today);
+  for (const s of a.seasons) if (s.open) delete st.counts[s.n];
+  return { ...st, anime: a };
+}
+
 /** The "next" episode's day has come → it is the last aired one now. */
 export function rollAired(show: ShowState, today: string): ShowState {
   const n = show.next;
@@ -120,9 +130,25 @@ export function positionOf(base: Ep, watched: string[]): Ep {
 }
 
 /** Name to search by: as the followed release spells it, else the first one in Latin letters. */
-export function queryName(show: Pick<ShowState, 'names'>, stem: string): string {
+function nameFor(show: Pick<ShowState, 'names'>, stem: string): string {
   const latin = show.names.filter((n) => /[a-z]/i.test(n) && !/[^\u0000-\u024f\u2010-\u2026]/.test(n));
-  const name = latin.find((n) => norm(n) === stem) || latin[0] || show.names[0] || '';
+  return latin.find((n) => norm(n) === stem) || latin[0] || show.names[0] || '';
+}
+
+/**
+ * What a source is asked for. Prowlarr understands "Name S04" and "Name S04E05"; jac.red-like
+ * sources write "4 сезон", so they get just the name. Anime is always searched by the name:
+ * trackers write S02, TV-2, 2nd Season or only "- 38". `n` = 1: its other name ('' if none).
+ */
+export function searchText(show: ShowState, stem: string, type: string, what: string, n = 0): string {
+  if (show.anime) return sourceQuery(animeQueries(show.anime, stem)[n] || '', type);
+  if (n) return '';
+  const name = queryName(show, stem);
+  return type === 'prowlarr' ? `${name} ${what}` : name;
+}
+
+export function queryName(show: Pick<ShowState, 'names'>, stem: string): string {
+  const name = nameFor(show, stem);
   return name.replace(/['’`]/g, '').replace(/[:!?,;]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
@@ -159,6 +185,18 @@ const STUDIOS: [string, RegExp][] = [
   ['ViruseProject', /viruse ?project/],
   ['Selena', /selena/],
   ['Кравец', /кравец/],
+  // anime
+  ['AniLibria', /anilibria|анилибрия/],
+  ['AniDUB', /ani ?dub/],
+  ['SHIZA Project', /shiza/],
+  ['Studio Band', /studio ?band|студийная банда/],
+  ['AnimeVost', /anime ?vost/],
+  ['AniStar', /anistar/],
+  ['JAM Club', /jam ?club/],
+  ['Dream Cast', /dream ?cast/],
+  ['FanVoxUA', /fanvox ?ua/],
+  ['Amanogawa', /amanogawa/],
+  ['Gwean & Maslinka', /gwean/],
 ];
 
 /** Trackers that belong to one studio: the tracker itself is the author. */
@@ -170,7 +208,16 @@ const STUDIO_TRACKERS: Record<string, string> = {
   leproduction: 'LE-Production',
   viruseproject: 'ViruseProject',
   coldfilm: 'ColdFilm',
+  anilibria: 'AniLibria',
 };
+
+/** "[SubsPlease] Show - 05 (1080p)": the usual way to sign anime releases. */
+function leadingGroup(t: string): string {
+  const m = /^(?:\[([^\]]{2,40})\]|【([^】]{2,40})】)/.exec(t);
+  const name = m ? (m[1] || m[2]).replace(/[\u200b-\u200d\ufeff]/g, '').trim() : '';
+  const tech = /^(?:\d+[pi]?|4k|uhd|tv|тв|bd|dvd|web|ova|ona|anime|аниме|аніме|rus|ukr|jap|eng|hun|s\d+.*)$|\d{3,4}p|rip|web-?dl|blu-?ray/i;
+  return name.length < 2 || tech.test(name) || NOT_GROUP.test(name) ? '' : name;
+}
 
 /** "-DL" of WEB-DL and the like at the end of a title is not a group. */
 const NOT_GROUP = /^(dl|dlrip|rip|hd|ma|ray|avc|hevc|x26[45]|h26[45]|\d+p?|eng|hun|ukr|rus)$/i;
@@ -178,6 +225,8 @@ const NOT_GROUP = /^(dl|dlrip|rip|hd|ma|ray|avc|hevc|x26[45]|h26[45]|\d+p?|eng|h
 /** "….HUN.ENG-PTHD" → ["PTHD"]; "… | LostFilm, HDRezka" → both; unknown → []. */
 export function authorsOf(title: string, trackers: string[]): string[] {
   const t = title.trim();
+  const group = leadingGroup(t);
+  if (group) return [group];
   if (!/\s/.test(t)) {
     const m = /-([a-z0-9]{2,20})$/i.exec(t.replace(/\.(mkv|mp4|avi|torrent)$/i, ''));
     if (m && !NOT_GROUP.test(m[1])) return [m[1]];
@@ -268,6 +317,7 @@ function segments(title: string): string[] {
 
 /** The name at the start of a title ("The.Gilded.Age.S04E05…" → "the gilded age"). */
 export function stemOf(title: string): string {
+  if (leadingGroup(title.trim())) return animeSegments(title)[1]?.[0] || '';
   return NAME_END.test(title) ? segments(title)[0] || '' : '';
 }
 
@@ -277,11 +327,45 @@ export function sameShow(title: string, names: string[]): boolean {
   return segments(title).some((s) => want.includes(s));
 }
 
+const ANIME_END =
+  /\s-\s*\d|(?:^|\s)\d{1,4}-\d{1,4}(?=\s|$)|(?:^|[\s._-])(?:s\d{1,2}(?:e\d+)?|seasons?|сезон[а-яи]*|final season|tv|тв|ova|ona|bd|bd-?rip|bd-?remux|blu-?ray|web|web-?rip|web-?dl|dvd|dvd-?rip|remux|\d{3,4}[pi]|\d{3,4}x\d{3,4}|hevc|avc|[xh][ .]?26[45]|batch|complete)(?![a-zа-я0-9])/i;
+
+/** Parts of an anime title that may be its name: as they are and cut where the name ends. */
+function animeSegments(title: string): string[][] {
+  return plain(title)
+    .split(/[/|()[\]【】★]/)
+    .map((part) => {
+      const m = ANIME_END.exec(part);
+      return [m ? norm(part.slice(0, m.index)) : '', norm(part)].filter(Boolean);
+    })
+    .filter((x) => x.length);
+}
+
+/** Is this release of that show? `stem` = the name as the followed release spells it. */
+export function isShow(title: string, show: Pick<ShowState, 'names' | 'anime'>, stem = ''): boolean {
+  const names = show.names.concat(stem || []);
+  if (!show.anime) return sameShow(title, names);
+  const want = names.map(norm).filter(Boolean);
+  // "Frieren.Beyond.Journeys.End.Sousou.no.Frieren.S02": two names in a row
+  const two = (s: string) => want.some((a) => s.startsWith(a + ' ') && want.includes(s.slice(a.length + 1)));
+  return animeSegments(title).some((list) => list.some((s) => want.includes(s) || two(s)));
+}
+
+/** Has the search found enough of this show? If not, its other name is worth asking for. */
+export function foundEnough(list: Pick<Release, 'title'>[], show: Pick<ShowState, 'names' | 'anime'>, stem = ''): boolean {
+  return list.filter((r) => isShow(r.title, show, stem)).length >= 3;
+}
+
+/** What the release has inside, by its title. */
+export function contentsOf(title: string, show: ShowState): Contents | null {
+  return show.anime ? mainContents(title, show.anime) : parseContents(title);
+}
+
 /* ---------- the episode inside a release ---------- */
 
 /** By title only: 'yes', 'no' or 'maybe' (no episode numbers while the season is airing). */
 export function covers(r: Pick<Release, 'title' | 'date'>, x: Ep, show: ShowState): 'yes' | 'no' | 'maybe' {
-  const c = parseContents(r.title);
+  const c = contentsOf(r.title, show);
   if (!c) return 'no';
   if (c.all) return 'maybe';
   if (x.s < c.from || x.s > c.to) return 'no';
@@ -317,13 +401,12 @@ export function pick(
   x: Ep,
   show: ShowState,
 ): { ready: Offer | null; alt: Offer | null } {
-  const names = show.names.concat(b.stem || []);
   let ready: Offer | null = null;
   let alt: Offer | null = null;
   let readyScore = -1;
   let altScore = -1;
   for (const r of results) {
-    if (r.seeders < 1 || !common(b.trackers, r.trackers) || !sameShow(r.title, names)) continue;
+    if (r.seeders < 1 || !common(b.trackers, r.trackers) || !isShow(r.title, show, b.stem)) continue;
     const has = covers(r, x, show);
     if (has === 'no') continue;
     const mine = fits(b, r);

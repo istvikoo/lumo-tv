@@ -3,6 +3,8 @@
 import { h } from './dom';
 import { chips } from './field';
 import { focusEl } from '../nav';
+import { onHold } from '../input';
+import { epName } from '../episodes';
 import { epCompare, epLabel, parseEp, type Ep } from '../releases';
 
 const GROUP = 30; // longer seasons are split, so the remote has less to scroll
@@ -37,7 +39,9 @@ const toEps = (labels: string[]) =>
 
 export function episodesEl(opts: {
   labels: string[];
-  watched: string[];
+  watched: () => string[];
+  /** holding OK: set or remove the tick, then call refresh() */
+  tick: (label: string) => void;
   /** last played episode */
   last: string;
   info: string;
@@ -46,16 +50,18 @@ export function episodesEl(opts: {
   more?: { seasons: number[]; start: number; load: (season: number, mode: LoadMode) => Loaded | Promise<Loaded> };
   /** the focused element is gone and there is no other one here */
   onFocusLost: () => void;
-}): HTMLElement | null {
+}): { el: HTMLElement; refresh: () => void } | null {
   const eps = toEps(opts.labels);
   const more = opts.more?.seasons.length ? opts.more : null;
   if (!more && eps.length < 2) return null; // a single episode already has its own button
 
-  const seen = (x: Ep) => opts.watched.includes(epLabel(x));
+  let watched = opts.watched();
+  const seen = (x: Ep) => watched.includes(epLabel(x));
   const last = parseEp(opts.last);
   // the one to watch now: the last played if unfinished, else the next unwatched
-  const next = (list: Ep[]) => list.find((x) => !seen(x) && (!last || epCompare(x, last) >= 0));
-  const now = next(eps);
+  const next = (list: Ep[]) =>
+    list.find((x) => !seen(x) && (x.s > 0 || last?.s === 0) && (!last || epCompare(x, last) >= 0));
+  let now = next(eps);
 
   const groups: Group[] = [];
   for (const s of Array.from(new Set(eps.map((x) => x.s)))) {
@@ -63,12 +69,12 @@ export function episodesEl(opts: {
     for (let i = 0; i < all.length; i += GROUP) {
       const part = all.slice(i, i + GROUP);
       const range = all.length > GROUP ? ` · ${part[0].e}–${part[part.length - 1].e}` : '';
-      groups.push({ id: `${s}:${i}`, label: `Сезон ${s}${range}`, s, eps: part, other: [], info: opts.info, state: 'ready' });
+      groups.push({ id: `${s}:${i}`, label: (s ? `Сезон ${s}` : 'OVA / спешли') + range, s, eps: part, other: [], info: opts.info, state: 'ready' });
     }
   }
   for (const s of more?.seasons || [])
     groups.push({ id: `${s}:0`, label: `Сезон ${s}`, s, eps: [], other: [], info: '', state: 'idle', lazy: true });
-  groups.sort((a, b) => a.s - b.s); // stable: parts of one season keep their order
+  groups.sort((a, b) => (a.s || 999) - (b.s || 999)); // extras last; // stable: parts of one season keep their order
 
   const open = now || (more && groups.some((g) => g.lazy && g.s === more.start) ? null : last);
   let group =
@@ -93,6 +99,7 @@ export function episodesEl(opts: {
 
   const fill = () => {
     const focused = grid.contains(document.activeElement);
+    const label = focused ? document.activeElement!.getAttribute('data-ep') : null;
     // never lower than before: the page would jump when seasons are switched
     tallest = Math.max(tallest, grid.offsetHeight);
     grid.style.minHeight = tallest ? tallest + 'px' : '';
@@ -103,24 +110,24 @@ export function episodesEl(opts: {
     else if (group.state === 'failed') note('Не вдалося знайти серії', true);
     else if (!group.eps.length) note('Підходящої роздачі не знайдено', true);
     for (const x of group.eps) {
-      const label = epLabel(x);
-      grid.appendChild(
-        h(
-          'div',
-          {
-            f: true,
-            class: 'ep-btn' + (seen(x) ? ' watched' : '') + (x === current ? ' now' : '') + (group.other.includes(label) ? ' other' : ''),
-            title: label,
-            'data-ep': label,
-            onclick: () => opts.play(label),
-          },
-          String(x.e),
-          seen(x) ? h('span', { class: 'ep-tick' }, '✓') : null,
-        ),
+      const ep = epLabel(x);
+      const btn = h(
+        'div',
+        {
+          f: true,
+          class: 'ep-btn' + (x.s ? '' : ' extra') + (seen(x) ? ' watched' : '') + (x === current ? ' now' : '') + (group.other.includes(ep) ? ' other' : ''),
+          title: epName(ep),
+          'data-ep': ep,
+          onclick: () => opts.play(ep),
+        },
+        x.s ? String(x.e) : epName(ep),
+        seen(x) ? h('span', { class: 'ep-tick' }, '✓') : null,
       );
+      grid.appendChild(onHold(btn, () => opts.tick(ep)));
     }
     if (!focused) return;
-    const first = grid.querySelector<HTMLElement>('.f');
+    const first =
+      (label && grid.querySelector<HTMLElement>(`[data-ep="${label}"]`)) || grid.querySelector<HTMLElement>('.f');
     if (first) focusEl(first);
     else opts.onFocusLost();
   };
@@ -160,11 +167,20 @@ export function episodesEl(opts: {
         })
       : null;
   seasons?.setAttribute('data-enter-active', '');
-  return h(
+  const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, 'Серії'), info),
+    h('div', { class: 'eps-head' }, h('b', null, 'Серії'), info, h('span', { class: 'eps-hint' }, 'Утримуй OK — ✓')),
     seasons,
     grid,
   );
+  return {
+    el,
+    /** The ticks have changed. */
+    refresh: () => {
+      watched = opts.watched();
+      now = next(eps);
+      fill();
+    },
+  };
 }

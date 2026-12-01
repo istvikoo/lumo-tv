@@ -1,4 +1,4 @@
-// Following new episodes (series only; anime is skipped). Each device follows on its own.
+// Following new episodes (series; anime from AniList too). Each device follows on its own.
 //  - starts when the user plays an episode of a show that still airs, or with «🔔 Стежити»
 //  - tied to the tracker + author of the release that was played (see releases.ts)
 //  - TMDB says what has aired; torrents are searched only when an aired episode is missing
@@ -6,13 +6,14 @@
 
 import { read, write, plain, watchedEpisodes, getProgress, settings, type Card } from './store';
 import { tmdb } from './api/tmdb';
-import { searchBound } from './api/parser';
+import { isAni, releaseNames, showOf } from './api/anilist';
+import { dedupe, searchBound, type TorrentResult } from './api/parser';
 import { showInfo } from './seasons';
 import { log } from './log';
 import { toast } from './ui/dom';
 import {
-  bindingLabel, bindingOf, epLabel, fits, hasAired, nextAfter, parseEp, pick, positionOf,
-  queryName, rollAired, showState,
+  animeState, bindingLabel, bindingOf, epLabel, fits, hasAired, nextAfter, parseEp, pick, positionOf,
+  foundEnough, rollAired, searchText, showState,
   type Binding, type Ep, type Offer, type Release, type ShowState,
 } from './releases';
 
@@ -124,10 +125,16 @@ export function cannotFollow(card: Pick<Card, 'id' | 'type'>, d: any): string | 
 
 /** TMDB details → aired state with every name the show may have in titles. */
 export async function loadShow(card: Card, d: any): Promise<ShowState> {
+  if (isAni(card)) return loadAnime(card);
   // releases are often named in English whatever the original language is
   const en = await tmdb(`/tv/${card.id}`, { language: 'en-US' }).then((r: any) => r.name || '', () => '');
   const names = [card.original, en, card.title].filter((n, i, all) => n && all.indexOf(n) === i);
   return showState(d, names, today());
+}
+
+async function loadAnime(card: Pick<Card, 'id'>): Promise<ShowState> {
+  const { a } = await showOf(-card.id);
+  return animeState(a, releaseNames(a), today());
 }
 
 async function create(card: Card, d: any, base: Ep | null, binding: Binding | null, own: string[]): Promise<Follow> {
@@ -182,7 +189,7 @@ export interface Played {
 /** An episode was started: begin following, or remember the torrent / new author. */
 export async function notePlayed(p: Played, details: () => Promise<any>) {
   const ep = parseEp(p.label);
-  if (!p.card.id || p.card.type !== 'tv' || !ep) return;
+  if (!p.card.id || p.card.type !== 'tv' || !ep || !ep.s) return; // extras (season 0) say nothing
   if (!getFollow(p.card)) {
     if (unfollowed().includes(p.card.id)) return;
     const d = await details();
@@ -265,8 +272,21 @@ function searchDue(f: Follow, now: number): boolean {
 }
 
 async function refreshShow(f: Follow) {
+  if (isAni(f.card)) {
+    const show = await loadAnime(f.card);
+    return patch(f.card.id, (x) => ({ ...x, show, tmdbAt: Date.now() }));
+  }
   const d = await tmdb(`/tv/${f.card.id}`);
   patch(f.card.id, (x) => ({ ...x, show: showState(d, x.show.names, today()), tmdbAt: Date.now() }));
+}
+
+/** Releases of the followed author's tracker; for anime also by its other name, if few were found. */
+export async function searchShow(b: Binding, show: ShowState, what: string): Promise<TorrentResult[]> {
+  const list = await searchBound(b, (src) => searchText(show, b.stem, src.type, what));
+  if (!searchText(show, b.stem, '', what, 1) || foundEnough(list, show, b.stem)) return list;
+  await new Promise((r) => setTimeout(r, PAUSE));
+  const more = await searchBound(b, (src) => searchText(show, b.stem, src.type, what, 1)).catch(() => []);
+  return dedupe(list.concat(more));
 }
 
 async function searchFor(f: Follow) {
@@ -278,7 +298,7 @@ async function searchFor(f: Follow) {
   const same = (cur: Follow) => cur.target === f.target && JSON.stringify(cur.binding) === asked;
   try {
     const show = current(f);
-    const found = await searchBound(b, queryName(show, b.stem), f.target);
+    const found = await searchShow(b, show, f.target);
     patch(id, (cur) => {
       if (!same(cur)) return cur;
       const list = found.filter((r) => !cur.skip.includes(linkId(r.link)));
@@ -315,18 +335,19 @@ export function checkFollows(force = false): Promise<void> {
 }
 
 async function check(force: boolean) {
-  if (!settings().tmdbKey.trim()) return;
+  const noTmdb = !settings().tmdbKey.trim();
   const had = new Set(readyFollows().map((f) => f.card.id + f.target));
   let searched = 0;
   // one show at a time: trackers (nCore is a private one) must not be flooded
   for (const { card } of follows()) {
+    if (noTmdb && !isAni(card)) continue;
     const step = (due: (f: Follow) => boolean) => {
       const f = getFollow(card);
       return f && due(settle(f)) ? settle(f) : null;
     };
     const now = Date.now();
     const a = step((f) => (force ? now - f.tmdbAt > 60000 : tmdbDue(f, now)));
-    if (a) await refreshShow(a).catch((e) => log('warn', 'follow TMDB failed:', card.title, e));
+    if (a) await refreshShow(a).catch((e) => log('warn', 'follow: no data about the show:', card.title, e));
     const due = () =>
       step((f) => {
         const k = statusOf(f).kind;

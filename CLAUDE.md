@@ -15,24 +15,31 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
 | `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
-| `src/seasons.ts` | what a series torrent contains, from its **title** (`parseContents`) + TMDB check (`showInfo`, `seasonLabel`: FULL / S01–S03 / S03 / S03 · 1–7/13 / S03E05, `…` = airing or incomplete). FULL only if all aired seasons are covered (or bare COMPLETE). Unknown → no label. **Anime is skipped on purpose** (genre 16 + ja/zh/ko/cn). Tests with real titles: `npm run test:seasons` |
+| `src/seasons.ts` | what a series torrent contains, from its **title** (`parseContents`) + TMDB check (`showInfo`, `seasonLabel`: FULL / S01–S03 / S03 / S03 · 1–7/13 / S03E05, `…` = airing or incomplete). FULL only if all aired seasons are covered (or bare COMPLETE). Unknown → no label. Anime labels come from `anime.ts` (`contentsOf` / `isShow` in releases.ts choose the right parser). `showInfo` is null only for anime with TMDB data (AniList didn't answer), so following and the automatic choice skip it. Tests with real titles: `npm run test:seasons` |
+| `src/anime.ts` | anime, **pure** part: AniList entries → seasons (`pickRoot`, `sequels`, `buildAnime`), `withAnime` (TMDB details with AniList's seasons), titles (`parseAnime`) and files (`animeEpisode`). See «Anime». Tests: `npm run test:anime`, `npm run test:animeshow` (seasons without TMDB, automatic choice, following, `moveTitle`) |
+| `src/api/anilist.ts` | everything about anime from AniList: `animeRows()`, `aniSearch`, `aniDetails` (page in the form of TMDB details), `showOf` (seasons), `animeOf` (never fails), `aniIdOf` (TMDB title → AniList). localStorage `anilist` (200 keys; 7 days, 12 h while airing or the next season is announced; bump `VERSION` when `Anime` or its rules change) |
+| `src/api/title.ts` | `details()` / `recommendations()` for any title: negative id = AniList, else TMDB. **Use these, not tmdb's, for anything that may be anime** |
 | `src/releases.ts` | following, **pure** part: author of a release (`-GROUP`, known studios, one-studio trackers), `sameShow` (whole-name match), `covers` (yes / maybe / no), `pick` (ready / alt), TMDB `showState`, `playedEnough`. Tests: `npm run test:follows` |
 | `src/follows.ts` | followed shows (localStorage `follows`, `unfollowed`): start/stop/rebind/undo, `statusOf`, background checks. Every change goes through `patch()` (re-reads storage) and fires `lumo:follows` |
 | `src/playback.ts` | `play()` → player's answer → tick, progress, following; `recoverPlay()` if Android killed Lumo meanwhile (localStorage `playing`) |
-| `src/screens/updates.ts`, `open.ts` | «Оновлення» + follow settings; `openRelease()` = add to TorrServer → files (shared with the torrents screen) |
+| `src/screens/updates.ts` | «Оновлення» + follow settings |
+| `src/screens/open.ts` | starting a torrent **without a list of files** (the user does not want that window): `openRelease()` (a search result) / `openTorrent()` (played before) show «Готую відео…» over the page (Back cancels only that), then the player; afterwards the page's `onShow()`. `files.ts` = `chooseFile()`, only if Lumo can't tell which file is meant (several films, episodes without numbers, free search); it closes once one is chosen |
+| `src/pickfile.ts` | pure: samples, the film among its extras (≥ 3× bigger), the episode to start in a pack. Tests: `npm run test:pickfile` |
+| `src/ticks.ts` | the tick set / removed by holding OK on a title's page (episode button, or the first button of a film) |
+| `src/ui/editfield.ts` | the torrents query: edited in its own line from the old text (remote: our keyboard below it, with a cursor; else an input). Don't use `window.prompt` for it: a separate window, and Capacitor drops the default text (still so for the fields in Settings) |
 | `src/siblings.ts` | single-episode torrent → one search for the other episodes of that season (same source, 3 h cache in localStorage `siblings`, filtered by tracker + author when shown; another author = dashed button). Playing them never rebinds |
 | `src/input.ts` | holding OK (`onHold`: 0.6 s or the system's key repeat; long press / right click too; such elements click on key **up**; Android WebView sends a held key as separate `keydown`s with `repeat: false`, so `okRepeats()` tracks key up itself — never use `e.repeat` for OK) and `grabKeys` (a dialog or a menu item being moved takes all keys, Back included) |
 | `src/next.ts` | pure: `episodeToPlay` (what «Продовжити» starts), `resolveNext`, `mergeOrder` (side menu). Tests: `npm run test:next` |
-| `src/ui/keyboard.ts` | on-screen keyboard of the search screen (remote only; Mac / phone have an ordinary input). Languages УКР / ENG / РУС / MAG are always visible above the letters (one «ABC» key below them went unnoticed), remembered in `kb-lang`; ≤ 35 letters each |
+| `src/ui/keyboard.ts` | on-screen keyboard (remote only): search (7 columns) and the torrents query (14). One 🌐 key, like on a phone: English ↔ the **interface language** (`settings().lang`); the user disliked a row of languages. `kb-lang` = `en` / `own`; ≤ 35 letters each |
 | `src/copies.ts`, `src/quality.ts` | pure: cinema copies in titles (`cinemaCopy`, shared with autopick) and the poster badge (`bestBadge`, `badgeTtl`). Tests: `npm run test:quality` |
 | `src/badges.ts` | poster badges, **no requests of their own**: see «Quality on posters» |
 | `src/autopick.ts` | automatic choice of a release, **pure** part: `pickSeason` (episode → release), `pickMovie`, `sameMovie` (whole name + exact year), `codecOf`. Tests: `npm run test:autopick` |
 | `src/picks.ts` | automatic choice, the search: answers cached in memory per source + query (3 h, 10 min after an error), `skipPick` = dead / incomplete releases until restart |
-| `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by the files screen) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts); not anime; own torrents > 30 episodes per season are split |
+| `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by `prepare()` in open.ts) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts). Holding OK = tick; own torrents > 30 episodes per season are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
-| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows()`, `cartoonRows()`, `animeRows()`), 10-min cache. **Films that are not out yet (or have no date) are never shown**, at the user's request: `cards()` drops them from all lists, recommendations and search, so always build cards through it (tests: `npm run test:catalog`); no «Скоро» row. «Зараз дивляться» (`watchedNow`: films, series, cartoons, cartoon series, anime series — every section and Home) = `/trending/{movie,tv}/day` filtered client-side, with 2–10 TMDB pages per row page (`merged`); no anime films there (about 2 in 10 pages). Series: «Онгоінги» = an episode within ±7 days; every popularity list except «Найкращі» is limited to shows started in the last 5 years. Asian series are left out of all of them and of the two series rows on Home, at the user's request (`seriesList` and `watchedNow.series`, by original language). Don't go back to `/tv/popular` / `/tv/on_the_air`: the user disliked them (shows from 1960–2005). Lampa's own «now watching» / «ongoing» come from its private CUB server: not used. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
+| `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows()`, `cartoonRows()`; anime rows are in anilist.ts), 10-min cache. **Films that are not out yet (or have no date) are never shown**, at the user's request: `cards()` drops them from all lists, recommendations and search, so always build cards through it (tests: `npm run test:catalog`); no «Скоро» row. «Зараз дивляться» (`watchedNow`: films, series, cartoons, cartoon series — their sections and Home) = `/trending/{movie,tv}/day` filtered client-side, with 2–10 TMDB pages per row page (`merged`). Series: «Онгоінги» = an episode within ±7 days; every popularity list except «Найкращі» is limited to shows started in the last 5 years. Asian series are left out of all of them and of the two series rows on Home, at the user's request (`seriesList` and `watchedNow.series`, by original language). Don't go back to `/tv/popular` / `/tv/on_the_air`: the user disliked them (shows from 1960–2005). Lampa's own «now watching» / «ongoing» come from its private CUB server: not used. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
 | `src/api/parser.ts` | parallel search across sources, tracker name normalization, dedupe by infohash |
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
 | `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
@@ -63,19 +70,63 @@ Android plan: ship `android-arm7` (Mi TV is armeabi-v7a, 2 GB RAM; phone runs ar
 
 ## Following new episodes (v0.13.0)
 
-Series only, no anime, each device on its own (stage 3 — server, sync, Telegram — is not approved).
+Series and anime (from AniList), each device on its own (stage 3 — server, sync, Telegram — is not approved).
 - **Tied to tracker + author; the language is ignored.** Toloka: any author by default (no authors in titles).
 - Starts when an episode of a still-airing show is played, or by «🔔 Стежити» (bookmarks don't). After «Не стежити» only the button turns it on again.
 - `ready` (green, the only one counted on the badge): same tracker + author, surely has the episode, seeded; other quality is allowed and shown. `alt` (yellow): the episode by another author, or a "maybe" release of the followed author; others' "maybe" = old packs, never offered. Then `choose` (no binding yet), `own` (in the user's torrent, not searched), `wait`, `soon`, `sleep`, `done` (show over and watched → removed).
 - Only playing from the **torrents screen** moves the binding (`rebind`), with a toast and undo. «Продовжити» and buttons of found releases never do.
 - Limits: TMDB 6 h / 24 h; torrents only while an aired episode is missing — every 3 h, daily after 2 weeks, 30 min after an error; one show at a time with a 6 s pause (**jac.red answers 429 to back-to-back searches**). Prowlarr gets `Name S04E05` + `indexerIds`, jac.red gets just the name.
-- Tick: ≥ 85 % played; no answer from the player (Mac always) → ticked as before, except Vimu. ✓/○ next to a file («right» on the remote) sets/removes it. If the app was killed and no answer came back: ticked when ≥ 20 min passed.
+- Tick: ≥ 85 % played; no answer from the player (Mac always) → ticked as before, except Vimu. Holding OK on the title's page sets/removes it (`ticks.ts`). If the app was killed and no answer came back: ticked when ≥ 20 min passed.
 - Opened for one episode that is not there → toast, the release goes to `skip` for that episode.
 - Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
 - Player answers checked on the XGIMI (Vimu 12.50): `position` / `duration` always come, code 0 = stopped, 1 = to the end, also through the
   system's "open with" window — but then `player` is a stub (`…frameworkpackagestubs`), so don't rely on it. `notStarted()`: that window was
   closed or the player failed → no tick, no history, no progress.
 - **Not tested on an Android device yet:** answers of VLC (extra names are from memory) and MX, recovery after a kill.
+
+## Anime (v0.19.0)
+
+- **Anime is apart from everything else, at the user's request: the section, pages, pictures and names are AniList's, TMDB is not used.**
+  Descriptions exist only in English; genres are translated (`GENRES`). `cards()` drops Japanese animation from every TMDB list (tests:
+  `test:catalog`). Search has its own row «Аніме». AniList doesn't know Ukrainian names, so for Cyrillic letters TMDB only tells the
+  Japanese name (`animeHits`); the cards are AniList's.
+- **AniList ids are negative** (`isAni()`), so stored keys (`tv:-154587`) never mix with TMDB's. `aniDetails` looks like TMDB details
+  (+ `card`, `anime`, `entry` = the opened season, `related`, `recs`), so following, the automatic choice, siblings and «Продовжити» are
+  the **same code** as for series. Everything is stored under the first season (`d.card`), whichever was opened: one page = the show.
+- Without TMDB, `rootOf` / `continues` decide which entries are one show: a season / part number, or a name that begins with the show's,
+  but not after a show with over 60 episodes (Naruto → Shippuden, Bleach → Thousand-Year Blood War are apart).
+- A TMDB anime (old bookmark, history) moves to AniList when it is opened: `toAniList` → `moveTitle` (bookmark, history, progress, ticks;
+  labels through `fixLabel`). Old ticks stay, the old progress is kept in localStorage `moved`; ticks are copied only once. AniList
+  doesn't answer → TMDB's page with AniList's seasons, if known, as in 0.18 (no following or automatic choice there).
+- Release authors: the `[Group]` at the start (`leadingGroup`) or an anime studio. `animeState`: a season of unknown length has no count.
+  Extras (season 0) never start or change following. Following searches by the name the followed release uses (it may be romaji).
+- AniList limit: about 30 requests a minute. `gql` stops at 25 and for a minute after 429; the section's rows go out 6 per request
+  (3 requests), a first opening takes about 2, the search waits 0.9 s after the last letter.
+- Checked in a browser with real AniList data on 2026-12-01; releases for the automatic choice and following were stand-ins.
+
+Names and numbers (v0.18.0):
+
+- **Names come from AniList** (English, else romaji; a TMDB title without an answer from AniList → TMDB en-US), at the user's request. "Search in English" is about
+  the **name**, never about the audio: no language filters. Saved queries with Japanese letters are ignored.
+- The query is the name alone, without S02: trackers write S02, TV-2, ТВ-2, 2nd Season. The season is preselected here (`openTorrents`
+  `want: {season, episode}`), releases without the wanted episode go last.
+- **Long names find almost nothing** (user's projector, 2026-12-01: the whole name of Frieren → 2 releases, "Frieren" → 163). Probably
+  jac.red compares only a part of the title, often romaji; not checked, don't probe it. So `animeQueries`: a series by the beginning of
+  its English name (up to ": " or " -"), then romaji if it doesn't contain that; a film by its whole name and year, then the beginning.
+  Not cut if a connected show is called just that (`Anime.others`: Naruto: Shippuden).
+- `search()` in picks.ts is shared by the automatic choice and the torrents screen (which reuses answers up to 10 min old when it opens;
+  a search started by hand always asks again). A source that found too little (`foundEnough`: under 3 releases of the show) is asked
+  **once** more by the other name, jac.red-like ones 6 s later; following and siblings: `searchShow`. Never more than 2 requests per
+  source. Not anime or typed by hand: the second request only after 0 results and without ":" etc.
+- **Seasons are AniList's, not TMDB's** (Frieren: TMDB has 38 episodes in season 1, AniList 28 + 10). The first search hit can't be
+  trusted: `pickRoot` compares name, date and kind. Sequels join while TMDB has episodes left or if the name has a season number
+  («Naruto: Shippuden» is another show); parts / cours stay in their season.
+- `placeEpisode` turns every numbering into the season's own: `[29]` → S02E01, `S2 - 38` → S02E10, and a season only TMDB has
+  (`Anime.tmdb`; Naruto S03E05 → S01E109). Labels saved before 0.18 go through `fixLabel` when read; storage is not rewritten.
+- Extras live in season 0 with their own numbers (special 1 = S00E01, OVA 1 = S00E101, ONA 1 = S00E201), shown by `epName()`:
+  use it wherever a label is shown. They never start before the show itself. `withoutClips` drops NCOP / NCED / PV / CM / menus.
+- Checked against the real AniList + TMDB on 2026-12-01: Frieren, One Piece, Attack on Titan, Naruto, Shippuden, Demon Slayer, Re:Zero,
+  Your Name. Only in a browser, with jac.red off. The ТВ-1 / ТВ-2 titles in the tests are written by hand, not real ones.
 
 ## Quality on posters (v0.16.1)
 
@@ -90,7 +141,7 @@ Setting `posterQuality`, films only (like in Lampa, which takes `release_quality
 
 ## Automatic choice of a release (v0.14.0)
 
-Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, nCore, hevc). Not for anime.
+Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, nCore, hevc). Anime too; it is searched by name alone (`searchText`).
 - **Opening a title only searches; nothing is added to TorrServer before a button is pressed** (nCore: ratio, hit'n'run).
   Episodes come from release titles + TMDB, so a file may be missing → toast, that release is skipped for that episode.
 - Quality is required. Series: preferred tracker (if it has at least half of the season) → how much of the season one source
@@ -164,13 +215,16 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - A screen that redraws itself must restore focus: `redraw()` in updates.ts does it by `data-k` (also after Back, via `Screen.lastFocus`).
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
 - `contentReady()` per loaded row must not steal focus from the menu if `Screen.touched`.
+- Rows load in parallel but **appear from top to bottom** (`place()` in sections.ts; after 3 s a slow row no longer holds back the rest), and `contentReady()` waits until nothing can appear above: otherwise the first answer (e.g. «Містика», 13th) takes the focus.
+- Right from the menu = `besideMenu()` (nav.ts): only what is on the screen, at that height, the first one from the left. The usual geometry doesn't fit: the open menu covers the first cards.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
-- «▶ Продовжити · S02E07» = the last episode if it is under 85 %, else the next unwatched one, and it **starts right away** (`playEpisode`: own torrent → found by following → same author → best release → list of torrents). Nothing more has aired → «↺ Ще раз». Anime: the list of torrents, plus «↺ Ще раз» (no episode buttons there). The torrents screen gets a next-episode quick chip (`wantsNextEpisode()`).
+- «▶ Продовжити · S02E07» = the last episode if it is under 85 %, else the next unwatched one, and it **starts right away** (`playEpisode`: own torrent → found by following → same author → best release → list of torrents). Nothing more has aired → «↺ Ще раз». Anime with TMDB data only: the list of torrents. The torrents screen gets a next-episode quick chip (`wantsNextEpisode()`).
+- Home has no «Історія» row (the user removed it); its section shows the last episode of each series, and it is in the phone's bottom bar too.
 - Home: «Оновлення» = **all** followed shows with their state (the user missed it when it showed only `ready` ones). On the updates screen the whole frame opens the title, buttons are beside it.
 - Scrolling with the remote glides (`scrollTo` / `goal` in nav.ts): work with positions inside the content and `goal()`, never with the current `scrollTop` alone. `focusEl(el)` without `smooth` jumps. Measure animations on the XGIMI, not on a PC: a transition on `.poster` alone tripled the slow frames.
 - Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.
-- Search: paged TMDB grid (`pagedGridEl`, focus or scroll), «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
-- Files screen hides "sample" clips (word `sample` in path + <500 MB or <10% of the biggest video) and auto-plays when exactly one video is left (`autoPlayed` once per screen).
+- Search: two rows, «Фільми» and «Серіали» (cartoon series too, at the user's request), each from its own TMDB search (`searchRow`) with its own further pages; hints take turns from both. «🔍 Шукати торренти» with a stand-in card id 0 — nothing (progress/query/watched key) is stored for id 0.
+- Watched = the title's key (`ep:tv:1:S01E02`, `ep:movie:5`) alone; `hash:file` counts only for files without a key (parts, extras). `updateProgress()` changes fields in place, `setProgress()` moves the title to the front.
 - Torrent season filter: packs/FULL count for every season they include; order = that season, its episodes, packs; chips only up to TMDB's last aired season. Season chip on the details page preselects it.
 - Torrent info line `.tinfo` = 3 zones: flag + tracker (first 2 «+N», filtered one first) + tags | size, date (centered, fixed widths) | seeders, peers. The search source («via jac.red») is not shown. `.tmeta` is only for the files screen.
 - Torrent flags (CSS-drawn): HU for nCore/HunTorrent; UA for Toloka, or `isUkrainian(title)` on non-Hungarian trackers (whole words only: «Укрытие», country «Украина» don't count). Tests: `npm run test:ukrainian`.
@@ -179,7 +233,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 ## Open items / ideas
 
 - Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
-- Anime: the default torrent query is the Japanese original title, trackers answer with unrelated releases.
+- Anime: check the search, the automatic choice and following with real releases (jac.red only in usual use) and on a device.
 - Minor: base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
 - History = titles that were **played** (`addHistory` in `finish()`, playback.ts, so also after a kill; not if no player opened). Opening a page never adds anything, at the user's request (until v0.14.6 it did, so old entries may be just opened).
 - Cartoons follow-ups offered, not done: age split (0–6 / 6–12 / adult by certification), kids mode with PIN, Ukrainian dub first in torrent list, franchise collections.
