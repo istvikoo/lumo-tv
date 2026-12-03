@@ -68,6 +68,8 @@ export function cards(list: any[] | undefined, forceType?: 'movie' | 'tv'): Card
 
 export interface Row {
   title: string;
+  /** holding OK on a card */
+  hold?: (c: Card, el: HTMLElement) => void;
   load: (page?: number) => Promise<Card[]>;
 }
 

@@ -81,8 +81,10 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
 - Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
 - Player answers checked on the XGIMI (Vimu 12.50): `position` / `duration` always come, code 0 = stopped, 1 = to the end, also through the
   system's "open with" window — but then `player` is a stub (`…frameworkpackagestubs`), so don't rely on it. `notStarted()`: that window was
-  closed or the player failed → no tick, no history, no progress.
-- **Not tested on an Android device yet:** answers of VLC (extra names are from memory) and MX, recovery after a kill.
+  closed or the player failed → no tick, no history, no progress. Only for the chooser (`player` = stub): **MX Player chosen in the settings
+  answers code 0 with nothing else, however long it played** (XGIMI, 2026-12-03), so a named player counts as started; a silent
+  player is «watched» only after 20 min (before 0.19.2: always, which ticked episodes watched for a minute).
+- **Not tested on an Android device yet:** answers of VLC (extra names are from memory), recovery after a kill. MX ignores `return_result` here.
 
 ## Anime (v0.19.0)
 
@@ -219,7 +221,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Right from the menu = `besideMenu()` (nav.ts): only what is on the screen, at that height, the first one from the left. The usual geometry doesn't fit: the open menu covers the first cards.
 - Home rebuilds on return only when progress changed (keeps TV focus position otherwise).
 - «▶ Продовжити · S02E07» = the last episode if it is under 85 %, else the next unwatched one, and it **starts right away** (`playEpisode`: own torrent → found by following → same author → best release → list of torrents). Nothing more has aired → «↺ Ще раз». Anime with TMDB data only: the list of torrents. The torrents screen gets a next-episode quick chip (`wantsNextEpisode()`).
-- Home has no «Історія» row (the user removed it); its section shows the last episode of each series, and it is in the phone's bottom bar too.
+- Home: «Історія» is the second row again (0.19.2, at the user's request; 0.17–0.19.1 had none), last episode of each series, holding OK removes a title. Its own section is in the phone's bottom bar too.
 - Home: «Оновлення» = **all** followed shows with their state (the user missed it when it showed only `ready` ones). On the updates screen the whole frame opens the title, buttons are beside it.
 - Scrolling with the remote glides (`scrollTo` / `goal` in nav.ts): work with positions inside the content and `goal()`, never with the current `scrollTop` alone. `focusEl(el)` without `smooth` jumps. Measure animations on the XGIMI, not on a PC: a transition on `.poster` alone tripled the slow frames.
 - Details (series): `tvInfo()` = last/next aired episode + season chips → torrent search "Show S03"; `resolveNext()` rolls S07E07 → S08E01 by season episode counts and hides «Наступна серія» if not aired yet.

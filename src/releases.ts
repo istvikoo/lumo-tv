@@ -437,22 +437,30 @@ export interface PlayResult {
 const WATCHED_AT = 0.85;
 const CANCELED = 0; // Android's RESULT_CANCELED
 const VIMU_ERROR = 4;
+/** A player that says nothing: watched only after this long (like a lost answer, playback.ts). */
+const SILENT_WATCH = 20 * 60000;
 
 /**
- * Nothing was played: the system's "open with" window was closed, or the player failed.
- * `player` can't be trusted if that window was shown: Android names a stub instead of the
- * real player (XGIMI), so this looks only at the answer itself.
+ * The system's "open with" window was shown: Android names a stub (XGIMI) or nobody instead of
+ * the real player. A player chosen in the settings is named as it is.
+ */
+const chooser = (player = '') => !player || player === 'android' || /frameworkpackagestubs|resolver/i.test(player);
+
+/**
+ * Nothing was played: the "open with" window was closed, or the player failed. A player chosen
+ * in the settings did open, even if it answers nothing: MX Player on the XGIMI returns code 0
+ * without a position however long it was watched (2026-12-03), so the title goes to the history.
  */
 export function notStarted(r: PlayResult | null, elapsedMs: number): boolean {
   if (!r || r.duration) return false;
-  return r.code === VIMU_ERROR || (r.code === CANCELED && elapsedMs < 20000);
+  return r.code === VIMU_ERROR || (r.code === CANCELED && elapsedMs < 20000 && chooser(r.player));
 }
 
 const VIMU = 'net.gtvbox.videoplayer';
 
 /**
- * ≥ 85 % played → watched. Players that answer nothing can't be judged: the episode
- * counts as watched, as it always did (the tick can be removed by hand).
+ * ≥ 85 % played → watched. A player that answers nothing can't be judged: watched if it was
+ * open for 20 minutes (the tick can be set or removed by hand). No answer at all (Mac): watched.
  */
 export function playedEnough(r: PlayResult | null, elapsedMs: number): boolean {
   if (!r) return true;
@@ -462,7 +470,7 @@ export function playedEnough(r: PlayResult | null, elapsedMs: number): boolean {
     if (r.code === 1) return true; // played to the end
     if (r.code === 4 || !r.duration) return false; // error / closed before anything played
   }
-  if (!r.duration || r.duration <= 0) return true;
+  if (!r.duration || r.duration <= 0) return elapsedMs >= SILENT_WATCH;
   const pos = r.position || 0;
   // position 0: either closed at once or finished (some players reset it) — time decides
   if (pos <= 0) return elapsedMs >= r.duration * 0.6;

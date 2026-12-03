@@ -135,7 +135,8 @@ eq('query: punctuation', qn(["Marvel's Show: Part One"]), 'Marvels Show Part One
 /* watched? */
 const MIN = 60000;
 const play = (r: any, min = 1) => playedEnough(r && { code: -1, ...r }, min * MIN);
-eq('no answer at all', [play(null), play({})], [true, true]);
+eq('no answer at all (Mac)', play(null), true);
+eq('a silent player: by time', [play({}, 5), play({}, 25)], [false, true]);
 eq('opened by mistake', play({ position: 30000, duration: 50 * MIN }), false);
 eq('84 % / 85 %', [play({ position: 84, duration: 100 }), play({ position: 85, duration: 100 })], [false, true]);
 eq('MX: completed', play({ endBy: 'playback_completion' }), true);
@@ -151,6 +152,11 @@ eq('through the chooser: early / 85 %', [real(0, 25040, STUB), real(0, 51000, ST
 eq('chooser closed at once', [playedEnough({ code: 0, player: STUB }, 5000), notStarted({ code: 0, player: STUB }, 5000)], [false, true]);
 eq('a silent player after a real watch', [playedEnough({ code: 0, player: STUB }, 40 * MIN), notStarted({ code: 0 }, 40 * MIN)], [true, false]);
 eq('error through the chooser', [playedEnough({ code: 4, player: STUB }, 40 * MIN), notStarted({ code: 4 }, 40 * MIN)], [false, true]);
+const MX = 'com.mxtech.videoplayer.ad';
+// real: MX Player chosen in the settings answers only code 0, whether it played or not
+eq('MX opened and closed', [notStarted({ code: 0, player: MX }, 10000), playedEnough({ code: 0, player: MX }, 10000)], [false, false]);
+eq('MX after 5 / 25 minutes', [playedEnough({ code: 0, player: MX }, 5 * MIN), playedEnough({ code: 0, player: MX }, 25 * MIN)], [false, true]);
+eq('MX: an error', notStarted({ code: 4, player: MX }, 10000), true);
 eq('started, or no answer at all (Mac)', [notStarted({ code: 0, position: 0, duration: 60000 }, 1000), notStarted(null, 0)], [false, false]);
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED');

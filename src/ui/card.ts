@@ -43,7 +43,7 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
       seen.add(k);
       return true;
     });
-    append(track, fresh.map((c) => cardEl(c)));
+    append(track, fresh.map((c) => cardEl(c, row?.hold)));
     return fresh.length;
   };
   add(initial);

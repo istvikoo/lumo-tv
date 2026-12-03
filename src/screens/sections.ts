@@ -34,7 +34,7 @@ export function openSection(id: Section) {
 function make(id: Section): Screen {
   switch (id) {
     case 'home':
-      return rowsScreen(id, [updatesRow(), ...homeRows, ...similarRows(false)].filter((r): r is Row => !!r));
+      return rowsScreen(id, [updatesRow(), historyRow(), ...homeRows, ...similarRows(false)].filter((r): r is Row => !!r));
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -84,6 +84,17 @@ function updateNote(st: Status): string {
   }
 }
 
+/** «Історія» on Home (back at the user's request, 0.19.2): holding OK removes a title. */
+function historyRow(): Row | null {
+  const list = historyCards();
+  if (!list.length) return null;
+  return {
+    title: 'Історія',
+    hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
+    load: async (page = 1) => (page > 1 ? [] : list.slice(0, 40)),
+  };
+}
+
 /** Recently played titles, series with the last episode. */
 function historyCards(): Card[] {
   const prog = new Map(progressList().map((p) => [p.card.type + p.card.id, p]));
@@ -130,6 +141,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     const sig = () =>
       JSON.stringify([
         progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10),
+        history().slice(0, 40).map((c) => c.id),
         sortedFollows().map(({ f, st }) => [f.card.id, st.kind, st.ep]),
       ]);
     const built = sig();
