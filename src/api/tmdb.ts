@@ -71,6 +71,8 @@ export interface Row {
   /** holding OK on a card */
   hold?: (c: Card, el: HTMLElement) => void;
   load: (page?: number) => Promise<Card[]>;
+  /** «Всі» in a section: false = none (one page only), a function = opens something else */
+  all?: false | (() => void);
 }
 
 /** cards() checks it anyway; asking TMDB too keeps the rows full. */

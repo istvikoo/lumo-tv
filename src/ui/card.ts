@@ -28,9 +28,25 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
   return hold ? onHold(el, () => hold(c, el)) : el;
 }
 
-/** Horizontal carousel. If `row.load` is given, more pages load as focus nears the end. */
-export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
+/** «Всі» at the end of a row: a poster-sized tile that opens the whole list. */
+function allTile(open: () => void): HTMLElement {
+  return h(
+    'div',
+    { f: true, class: 'card card-all', onclick: open },
+    h('div', { class: 'poster' }, h('div', { class: 'all-label' }, h('span', null, 'Всі'), h('span', { class: 'all-arrow' }, '›'))),
+    h('div', { class: 'card-title' }, 'Показати всі'),
+  );
+}
+
+/**
+ * Horizontal carousel. If `row.load` is given, more pages load as focus nears the end.
+ * `all`: the row gets «Всі» (a tile at its end; on touch / mouse also beside the title) and shows
+ * only a few pages itself — the rest is on the screen it opens.
+ */
+export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void): HTMLElement {
   const track = h('div', { class: 'row-track' });
+  const tile = all ? allTile(all) : null;
+  const maxPage = all ? 3 : 10;
   let page = 1;
   let loading = false;
   let done = false;
@@ -43,9 +59,12 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
       seen.add(k);
       return true;
     });
-    append(track, fresh.map((c) => cardEl(c, row?.hold)));
+    const els = fresh.map((c) => cardEl(c, row?.hold));
+    if (tile) els.forEach((el) => track.insertBefore(el, tile));
+    else append(track, els);
     return fresh.length;
   };
+  if (tile) track.appendChild(tile);
   add(initial);
 
   const scroller = h('div', { class: 'row-scroll' }, track);
@@ -55,7 +74,7 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
     loading = true;
     try {
       const more = await row.load(++page);
-      if (!add(more) || page >= 10) done = true;
+      if (!add(more) || page >= maxPage) done = true;
     } catch {
       done = true;
     }
@@ -78,7 +97,17 @@ export function rowEl(title: string, initial: Card[], row?: Row): HTMLElement {
     );
   }
 
-  return h('section', { class: 'row' }, h('h2', null, title), scroller);
+  // the button beside the title: for a finger or a mouse; the remote uses the tile (no extra stop between rows)
+  const touch = document.documentElement.classList.contains('m-touch');
+  const head = all
+    ? h(
+        'div',
+        { class: 'row-head' },
+        h('h2', null, title),
+        h('button', { f: touch, class: 'row-all', onclick: all }, 'Всі ›'),
+      )
+    : h('h2', null, title);
+  return h('section', { class: 'row' }, head, scroller);
 }
 
 export function gridEl(list: Card[], hold?: Hold): HTMLElement {

@@ -1,0 +1,81 @@
+import { h, loader, errorBox } from '../ui/dom';
+import { cardEl } from '../ui/card';
+import { push, contentReady, current, type Screen } from '../router';
+import type { Row } from '../api/tmdb';
+import type { Card } from '../store';
+
+const MAX_PAGES = 50;
+
+/**
+ * «Всі»: one row of a section (e.g. Фільми → «Популярні») as a grid, more pages as the focus
+ * (remote) or the scroll (touch, mouse) nears the end. `first` = what the row already has, shown at once.
+ */
+export function openAll(row: Row, first: Card[] = []) {
+  const grid = h('div', { class: 'grid' });
+  const more = h('div', { class: 'all-more' });
+  const content = h('div', { class: 'page all-page' }, h('h1', null, row.title), grid, more);
+  const s: Screen = { el: content };
+  const seen = new Set<string>();
+  let page = 0;
+  let loading = false;
+  let done = false;
+
+  const add = (list: Card[]) => {
+    let n = 0;
+    for (const c of list) {
+      const k = c.type + c.id;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      grid.appendChild(cardEl(c, row.hold));
+      n++;
+    }
+    return n;
+  };
+
+  const loadMore = async () => {
+    if (loading || done) return;
+    loading = true;
+    more.replaceChildren(loader());
+    try {
+      // a page may bring only cards seen already (the row's own): go on to the next one
+      let fresh = 0;
+      while (!fresh && !done) {
+        const list = await row.load(++page);
+        fresh = add(list);
+        if (!list.length || page >= MAX_PAGES) done = true;
+      }
+      more.replaceChildren();
+    } catch (e) {
+      page--;
+      more.replaceChildren(errorBox(e, () => loadMore()));
+      if (!grid.children.length) contentReady(s);
+      loading = false;
+      return;
+    }
+    loading = false;
+    if (current() === s) {
+      if (grid.children.length && !s.touched) contentReady(s);
+      // the screen is not full yet (big TV, few cards): there is nothing to scroll, ask for more now
+      if (content.scrollHeight <= content.clientHeight + 50) loadMore();
+    }
+  };
+
+  // remote: the focus is on one of the last rows of the grid
+  grid.addEventListener('focusin', (e) => {
+    const idx = Array.prototype.indexOf.call(grid.children, e.target);
+    const perRow = Math.max(1, Math.round(grid.clientWidth / ((e.target as HTMLElement).offsetWidth || 1)));
+    if (idx >= grid.children.length - perRow * 2) loadMore();
+  });
+  // touch / mouse: scrolled near the bottom
+  content.addEventListener(
+    'scroll',
+    () => {
+      if (content.scrollTop + content.clientHeight > content.scrollHeight - content.clientHeight) loadMore();
+    },
+    { passive: true },
+  );
+
+  add(first);
+  push(s);
+  loadMore();
+}

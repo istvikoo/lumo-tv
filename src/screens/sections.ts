@@ -14,6 +14,7 @@ import { askChoice } from '../ui/modal';
 import { toast } from '../ui/dom';
 import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen } from './settings';
+import { openAll } from './all';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
 
@@ -62,6 +63,7 @@ function updatesRow(): Row | null {
   if (!list.length) return null;
   return {
     title: 'Оновлення',
+    all: () => openSection('updates'),
     load: async (page = 1) => (page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st) }))),
   };
 }
@@ -90,6 +92,7 @@ function historyRow(): Row | null {
   if (!list.length) return null;
   return {
     title: 'Історія',
+    all: () => openSection('history'),
     hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
     load: async (page = 1) => (page > 1 ? [] : list.slice(0, 40)),
   };
@@ -172,7 +175,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       const list = lists[i];
       if (placed[i] || !list || !list.length || (wait && i > ready)) return;
       placed[i] = true;
-      slots[i].replaceWith(rowEl(r.title, list, r));
+      slots[i].replaceWith(rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list))));
       shown++;
       added = true;
       spin.remove();

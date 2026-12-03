@@ -366,6 +366,8 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   .m-touch .menu-item .label { display: none; }
 
   .m-touch .row h2 { margin-left: 1.6rem; }
+  .m-touch .row-head { margin-left: 1.6rem; }
+  .m-touch .row-head h2 { margin-left: 0; }
   .m-touch .row-scroll { padding: 0.8rem 1.6rem 1rem; }
   .m-touch .page,
   .m-touch .screen > .page,
@@ -662,3 +664,23 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   font: inherit; font-size: 1.4rem; color: var(--text);
   background: none; border: 0; outline: none; user-select: text;
 }
+
+/* ---------- «Всі»: a row opened whole (screens/all.ts) ---------- */
+.row-head { display: flex; align-items: baseline; gap: 1.2rem; margin: 1.2rem 3rem 0.8rem; }
+.row-head h2 { margin: 0; }
+.row-all {
+  background: none; border: 0; padding: 0.2rem 0.6rem; border-radius: 0.5rem;
+  color: var(--muted); font: inherit; font-size: 1.15rem; cursor: pointer;
+}
+.row-all:hover, .row-all.focused { color: var(--text); background: var(--bg3); }
+.m-remote .row-all { display: none; }
+.card-all .poster { background: var(--bg2, var(--bg3)); }
+.all-label {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 2rem; font-weight: 700; color: var(--muted);
+}
+.all-arrow { font-size: 3.4rem; line-height: 1; margin-top: 0.2rem; }
+.card-all.focused .all-label { color: var(--text); }
+.all-page .grid { margin-top: 1rem; }
+.all-more { min-height: 4rem; }
+.m-touch .all-page, .p-desktop .all-page { overflow-y: auto; }
