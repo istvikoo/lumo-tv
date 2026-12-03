@@ -40,7 +40,7 @@ function allTile(open: () => void): HTMLElement {
 
 /**
  * Horizontal carousel. If `row.load` is given, more pages load as focus nears the end.
- * `all`: the row gets «Всі» (a tile at its end; on touch / mouse also beside the title) and shows
+ * `all`: the row gets «Всі» (beside the title and a tile at its end) and shows
  * only a few pages itself — the rest is on the screen it opens.
  */
 export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void): HTMLElement {
@@ -97,14 +97,14 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
     );
   }
 
-  // the button beside the title: for a finger or a mouse; the remote uses the tile (no extra stop between rows)
-  const touch = document.documentElement.classList.contains('m-touch');
+  // the button beside the title, also for the remote: "left" from the row's first card gets there,
+  // up / down never stop on it (nav.ts), so it costs no extra press between rows
   const head = all
     ? h(
         'div',
         { class: 'row-head' },
         h('h2', null, title),
-        h('button', { f: touch, class: 'row-all', onclick: all }, 'Всі ›'),
+        h('button', { f: true, class: 'row-all', onclick: all }, 'Всі ›'),
       )
     : h('h2', null, title);
   return h('section', { class: 'row' }, head, scroller);

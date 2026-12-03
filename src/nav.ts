@@ -15,7 +15,7 @@ export function focusFirst(root: HTMLElement) {
   // Prefer the content area over the side menu
   const pick =
     root.querySelector<HTMLElement>('[data-autofocus].f') ||
-    list.find((e) => !e.classList.contains('menu-item')) ||
+    list.find((e) => !e.classList.contains('menu-item') && !e.classList.contains('row-all')) || // a card, not «Усі ›»
     list.find((e) => e.classList.contains('active')) || // still loading: the section that was chosen
     list[0];
   if (pick) focusEl(pick);
@@ -48,6 +48,11 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   const a = cur.getBoundingClientRect();
   const horizontal = dir === 'left' || dir === 'right';
 
+  const all = rowAll(cur, dir);
+  if (all) {
+    focusEl(all, true);
+    return true;
+  }
   if (dir === 'right' && cur.classList.contains('menu-item')) {
     const to = besideMenu(cur, list);
     if (to) focusEl(to, true);
@@ -63,6 +68,8 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     // row "down" must stop, not jump into the menu (the menu is entered with "left")
     if (!horizontal && el.classList.contains('menu-item') !== inMenu) continue;
     const b = el.getBoundingClientRect();
+    // «Усі ›» beside a row's title: never on the way up or down through the rows (see rowAll)
+    if (!horizontal && el.classList.contains('row-all')) continue;
     let main: number;
     switch (dir) {
       case 'right':
@@ -115,6 +122,18 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   if (group && !group.contains(cur)) target = group.querySelector<HTMLElement>('.f.active') || target;
   focusEl(target, true);
   return true;
+}
+
+/**
+ * «Усі ›» beside a row's title, the way the remote gets there and back: "left" from the row's first
+ * card (once more "left" = the menu), "right" or "down" from it = that first card.
+ */
+function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
+  const row = cur.closest('.row');
+  const first = row?.querySelector<HTMLElement>('.row-track > .f');
+  if (!row || !first) return null;
+  if (cur.classList.contains('row-all')) return dir === 'right' || dir === 'down' ? first : null;
+  return dir === 'left' && cur === first ? row.querySelector<HTMLElement>('.row-all') : null;
 }
 
 /**
