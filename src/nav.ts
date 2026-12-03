@@ -129,8 +129,8 @@ let cameFrom: HTMLElement | null = null;
 
 /**
  * «Всі ›» beside a row's title, the way the remote gets there and back: "up" from any card of the
- * row (the user tried that first; "left" from its first card works too), "down" back to the card
- * it came from, "right" to the first card. Other rows never stop on it, so "down" through the
+ * row (the user tried that first; "left" must go to the menu, the user asked), "down" back to the
+ * card it came from, "right" to the first card. Other rows never stop on it, so "down" through the
  * rows is one press each; going up, each row takes two.
  */
 function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
@@ -146,7 +146,7 @@ function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
   }
   const button = row.querySelector<HTMLElement>('.row-all');
   if (!button || !cur.closest('.row-track') || button.offsetParent === null) return null;
-  if (dir === 'up' || (dir === 'left' && cur === first)) {
+  if (dir === 'up') {
     cameFrom = cur;
     return button;
   }
