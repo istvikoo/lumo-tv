@@ -5,6 +5,11 @@ contextBridge.exposeInMainWorld('lumo', {
   openPlayer: (url, title, player) => ipcRenderer.invoke('lumo:openPlayer', url, title, player),
   players: () => ipcRenderer.invoke('lumo:players'),
   tsLocal: (action, opts) => ipcRenderer.invoke('lumo:tsLocal', action, opts),
+  update: (url) => ipcRenderer.invoke('lumo:update', url),
+  onUpdateProgress: (cb) => {
+    ipcRenderer.removeAllListeners('lumo:update-progress');
+    ipcRenderer.on('lumo:update-progress', (_e, pct) => cb(pct));
+  },
   onUrl: (cb) => {
     ipcRenderer.on('lumo:url', (_e, url) => cb(url));
     ipcRenderer.send('lumo:url-ready'); // deliver links that arrived before the UI

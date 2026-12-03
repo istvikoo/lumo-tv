@@ -17,6 +17,7 @@ import { isDesktop } from './platform';
 import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
+import { autoCheck } from './update';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -128,6 +129,7 @@ if (isDesktop) {
     lastSync = Date.now();
     syncRemote(true);
     checkFollows();
+    autoCheck();
   });
 }
 
@@ -136,6 +138,7 @@ if (Capacitor.isNativePlatform()) {
   App.addListener('resume', () => {
     syncRemote(true);
     checkFollows();
+    autoCheck();
   });
 }
 
@@ -178,4 +181,5 @@ if (isLocal()) startLocal().catch(() => {});
   });
   installFollows();
   installDeepLinks();
+  setTimeout(autoCheck, 8000); // after the first rows, not competing with them
 })();

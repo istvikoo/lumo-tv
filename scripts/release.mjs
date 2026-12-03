@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// Publish a GitHub release that Lumo installs by itself (src/update.ts):
+//   npm run release -- "Нотатки українською, кожен пункт з нового рядка"
+//   npm run release -- --android-only "…"     (Windows PC: no Mac build)
+//   npm run release -- --dry-run "…"          (build + check, publish nothing)
+//
+// The repository is PUBLIC, so are its releases: these builds carry NO private values.
+// Every VITE_* from .env.local is emptied for the build; devices get keys and servers from the
+// gist (its address is stored on the device: the gist sets "configUrl" itself). Before uploading,
+// the built files are searched for every value of .env.local; one hit = nothing is published.
+// Afterwards the usual `npm run apk` / `npm run mac` builds (with keys) are not touched.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+process.chdir(root);
+const args = process.argv.slice(2);
+const androidOnly = args.includes('--android-only');
+const dry = args.includes('--dry-run');
+const notes = args.filter((a) => !a.startsWith('--')).join('\n').trim();
+const win = process.platform === 'win32';
+
+const die = (msg) => {
+  console.error('✗ ' + msg);
+  process.exit(1);
+};
+const sh = (cmd, cmdArgs, opts = {}) =>
+  execFileSync(cmd, cmdArgs, { stdio: 'inherit', shell: win, ...opts });
+const out = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { shell: win }).toString().trim();
+
+const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
+if (!gradle.includes(`versionName "${version}"`)) die(`build.gradle versionName ≠ ${version}`);
+const tag = 'v' + version;
+if (!notes && !dry) die('Додай нотатки: npm run release -- "що нового"');
+
+// the tag must point at a commit that is on GitHub
+if (!dry) {
+  if (out('git', ['status', '--porcelain', '--untracked-files=no'])) die('Є незакомічені зміни');
+  out('git', ['fetch', '-q', 'origin']);
+  const head = out('git', ['rev-parse', 'HEAD']);
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', head, 'origin/main'], { shell: win });
+  } catch {
+    die('Спершу запуш коміт на GitHub (HEAD немає в origin/main)');
+  }
+  try {
+    out('gh', ['release', 'view', tag]);
+    die(`Реліз ${tag} уже є`);
+  } catch {
+    /* not there: good */
+  }
+}
+
+// private values to keep out of the build
+const secrets = [];
+const env = { ...process.env };
+if (fs.existsSync('.env.local')) {
+  for (const line of fs.readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*(VITE_[A-Z0-9_]+)\s*=\s*(.*)$/);
+    if (!m) continue;
+    env[m[1]] = ''; // process env wins over .env files in Vite
+    const v = m[2].trim().replace(/^["']|["']$/g, '');
+    if (v.length >= 4) secrets.push(v);
+    try {
+      const u = new URL(v); // hosts alone too
+      if (u.hostname.length >= 6) secrets.push(u.hostname);
+    } catch {
+      /* not a URL */
+    }
+  }
+}
+if (!secrets.length) console.warn('! .env.local не знайдено: нема з чим звірити збірку');
+
+console.log(`\n▶ Збираю ${tag} без приватних значень…`);
+const run = (script) => sh(win ? 'npm.cmd' : 'npm', ['run', script], { env });
+run('build');
+
+/** The file itself and, for an APK / zip, everything inside it unpacked (asar files are stored plainly). */
+function* contents(file) {
+  yield fs.readFileSync(file);
+  if (!/\.(apk|zip)$/.test(file)) return;
+  yield win
+    ? execFileSync('tar', ['-xOf', file], { maxBuffer: 2 ** 31 - 1 })
+    : execFileSync('unzip', ['-p', file], { maxBuffer: 2 ** 31 - 1 });
+}
+/** Short values (a login, a 4-digit password) only as a whole string: "abc", :abc@ — not inside other words. */
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const found = (text, s) =>
+  s.length >= 8 ? text.includes(s) : new RegExp(`["'\`:/@=]${esc(s)}["'\`:@&]`).test(text);
+function check(file) {
+  for (const chunk of contents(file)) {
+    const text = chunk.toString('latin1');
+    for (const s of secrets) if (found(text, s)) die(`У ${file} знайдено приватне значення (${s.length} символів). Нічого не опубліковано.`);
+  }
+}
+const walk = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
+walk('dist').forEach(check);
+console.log('✓ dist без приватних значень');
+
+const assets = path.join('release', 'github');
+fs.rmSync(assets, { recursive: true, force: true });
+fs.mkdirSync(assets, { recursive: true });
+
+sh('npx', ['cap', 'sync', 'android'], { env });
+sh(win ? 'gradlew.bat' : './gradlew', ['assembleDebug'], { cwd: 'android', env });
+const apk = path.join(assets, 'Lumo.apk');
+fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
+check(apk);
+console.log('✓ Lumo.apk без приватних значень');
+
+const files = [apk];
+if (!androidOnly) {
+  if (process.platform !== 'darwin') die('Mac збирається лише на Mac: --android-only');
+  sh('npx', ['electron-builder', '--mac', '--arm64'], { env });
+  const zip = path.join(assets, 'Lumo-mac.zip');
+  fs.copyFileSync(path.join('release', `Lumo-${version}-arm64-mac.zip`), zip);
+  check(zip);
+  console.log('✓ Lumo-mac.zip без приватних значень');
+  files.push(zip);
+}
+
+if (dry) {
+  console.log(`\n✓ Перевірка пройдена, нічого не опубліковано (${files.join(', ')})`);
+  process.exit(0);
+}
+sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main']);
+console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом 6 год (або «Перевірити» в Налаштуваннях).`);
+console.log('  Не забудь: звичайні збірки з ключами — npm run apk / npm run mac.');

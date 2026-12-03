@@ -364,6 +364,73 @@ ipcMain.on('lumo:url-ready', () => {
 });
 app.setAsDefaultProtocolClient('lumo');
 
+/* ---------------- in-app update (src/update.ts) ---------------- */
+
+// Lumo-mac.zip from a GitHub release → unpack → after Lumo quits, a detached shell swaps
+// Lumo.app (the old one is kept until the copy succeeds) and opens it again.
+// Squirrel / electron-updater would need an Apple Developer ID signature; we are ad-hoc signed.
+const run = (cmd, args) =>
+  new Promise((resolve, reject) =>
+    require('node:child_process').execFile(cmd, args, (err, _o, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())),
+  );
+
+let updating = false;
+ipcMain.handle('lumo:update', async (e, url) => {
+  if (updating) return { error: 'Оновлення вже завантажується' };
+  if (!app.isPackaged) return { error: 'Оновлення працює лише у зібраному Lumo.app' };
+  if (!/^https:\/\/github\.com\//.test(url)) return { error: 'Невідоме посилання на оновлення' };
+  const appPath = path.resolve(process.execPath, '../../..');
+  if (!appPath.endsWith('.app')) return { error: 'Не знайдено Lumo.app' };
+  try {
+    fs.accessSync(path.dirname(appPath), fs.constants.W_OK);
+  } catch {
+    return { error: 'Немає права змінювати ' + path.dirname(appPath) };
+  }
+  updating = true;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
+  try {
+    const res = await net.fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = Number(res.headers.get('content-length')) || 0;
+    const zip = path.join(tmp, 'Lumo-mac.zip');
+    const out = fs.createWriteStream(zip);
+    const reader = res.body.getReader();
+    let done = 0;
+    let last = -1;
+    for (;;) {
+      const { value, done: end } = await reader.read();
+      if (end) break;
+      out.write(Buffer.from(value));
+      done += value.length;
+      const pct = total ? Math.floor((done * 100) / total) : 0;
+      if (pct !== last) e.sender.send('lumo:update-progress', (last = pct));
+    }
+    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+    if (total && done !== total) throw new Error('файл обірвався');
+    const unpacked = path.join(tmp, 'x');
+    await run('ditto', ['-x', '-k', zip, unpacked]);
+    const fresh = path.join(unpacked, 'Lumo.app');
+    if (!fs.existsSync(path.join(fresh, 'Contents/MacOS'))) throw new Error('в архіві немає Lumo.app');
+    await run('xattr', ['-cr', fresh]);
+    await run('codesign', ['--verify', '--deep', '--strict', fresh]);
+    const script =
+      'while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done; ' +
+      'rm -rf "$OLD"; mv "$APP" "$OLD" && if ditto "$NEW" "$APP"; then rm -rf "$OLD"; else rm -rf "$APP"; mv "$OLD" "$APP"; fi; ' +
+      'open "$APP"; rm -rf "$TMP"';
+    spawn('/bin/sh', ['-c', script], {
+      detached: true,
+      stdio: 'ignore',
+      env: { ...process.env, PID: String(process.pid), APP: appPath, OLD: appPath + '.old', NEW: fresh, TMP: tmp },
+    }).unref();
+    setTimeout(() => app.quit(), 300);
+    return { ok: true };
+  } catch (err) {
+    updating = false;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { error: 'Не вдалося оновити: ' + (err && err.message) };
+  }
+});
+
 /* ---------------- lifecycle ---------------- */
 
 app.setName('Lumo');

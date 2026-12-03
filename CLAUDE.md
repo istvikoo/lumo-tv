@@ -38,6 +38,8 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by `prepare()` in open.ts) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts). Holding OK = tick; own torrents > 30 episodes per season are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local` |
 | `src/remote.ts` | remote config from the gist |
+| `src/update.ts` | updates from GitHub releases: `checkUpdate` / `autoCheck` (start + resume, every 6 h, one toast per version), `installUpdate`; block «Оновлення» at the top of Settings. See «Updates from GitHub» |
+| `scripts/release.mjs` | `npm run release -- "нотатки"`: **keyless** APK + Mac zip → GitHub release `vX.Y.Z` (`--android-only` on Windows, `--dry-run`) |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
 | `src/api/tmdb.ts` | TMDB + row definitions (`homeRows`, `movieRows`, `tvRows()`, `cartoonRows()`; anime rows are in anilist.ts), 10-min cache. **Films that are not out yet (or have no date) are never shown**, at the user's request: `cards()` drops them from all lists, recommendations and search, so always build cards through it (tests: `npm run test:catalog`); no «Скоро» row. «Зараз дивляться» (`watchedNow`: films, series, cartoons, cartoon series — their sections and Home) = `/trending/{movie,tv}/day` filtered client-side, with 2–10 TMDB pages per row page (`merged`). Series: «Онгоінги» = an episode within ±7 days; every popularity list except «Найкращі» is limited to shows started in the last 5 years. Asian series are left out of all of them and of the two series rows on Home, at the user's request (`seriesList` and `watchedNow.series`, by original language). Don't go back to `/tv/popular` / `/tv/on_the_air`: the user disliked them (shows from 1960–2005). Lampa's own «now watching» / «ongoing» come from its private CUB server: not used. Cartoons drop ja/zh/ko results client-side (those belong to «Аніме»); studio rows use `with_companies` (Pixar 3, Disney Animation 6125, DreamWorks 521, Illumination 6704, Sony Animation 2251, LAIKA 11537) |
 | `src/api/parser.ts` | parallel search across sources, tracker name normalization, dedupe by infohash |
@@ -51,6 +53,23 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/deeplink.ts` | `lumo://set?k=v…` / `lumo://sync` / `lumo://reset` — Android intent-filter, Electron `open-url`; always `window.confirm` (any app can open links) |
 | `scripts/lumo.mjs` | **debug CLI**: adb → WebView DevTools socket (`webview_devtools_remote_<pid>`) → `lumoDebug`; Mac via `--remote-debugging-port=9333` (`lumo mac start`). Devices in `scripts/devices.local.json` (gitignored). Prefer it over raw adb/CDP for device work |
 | `dev/mock.ts` | Vite dev mocks under `/mock/{tmdb,jackett,ts}` (TS returns 404 for unknown hash, add delayed 1.5 s, `/mock/slow` never answers) |
+
+## Updates from GitHub (v0.20.0)
+
+The repository is **public** since 2026-12-03, so are its releases.
+- A release `vX.Y.Z` has `Lumo.apk` and `Lumo-mac.zip`; the app reads `api.github.com/repos/istvikoo/lumo-tv/releases/latest`
+  (no token; 404 = no releases yet). Nothing is installed without the button.
+- **Release builds carry no private values**: `release.mjs` empties every `VITE_*` and searches dist, the APK and the zip for each
+  `.env.local` value (short ones only as whole strings) — one hit, nothing is published. Keys come from the gist, which sets
+  `configUrl` itself, so a device that synced once keeps it after a keyless update. A fresh install from GitHub needs
+  `lumo://set?configUrl=…` (or the field in Settings). Never upload `npm run apk` / `npm run mac` builds anywhere.
+- Android: `UpdaterPlugin.java` downloads into the cache (follows GitHub's redirect by hand), opens the system installer
+  (FileProvider, `REQUEST_INSTALL_PACKAGES`). First time: Android's "allow installs from Lumo" screen, call rejected with code
+  `permission`, the user presses again. Same debug key as installed, or Android refuses (never uninstall).
+- Mac: `lumo:update` in main.cjs (packaged app only, github.com URLs only): zip → `ditto -x -k` → `xattr -cr` → `codesign --verify`,
+  then a detached `sh` waits for Lumo to quit, moves `Lumo.app` to `Lumo.app.old`, copies the new one (restores the old on failure),
+  opens it. Squirrel/electron-updater would need a Developer ID.
+- Versions compare as numbers (`compareVersions`); bump `package.json` + `build.gradle` before a release; the tag must be pushed.
 
 ## Built-in TorrServer — DISABLED (postponed)
 
@@ -244,5 +263,5 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 ## Workflow with the user
 
 - After each change: build APK + Mac, install on TV + phone + Mac, commit (Co-Authored-By trailer). Verify in browser with mocks (`localStorage` `user-settings` pointing to `/mock/*`).
-- Never commit `*.apk`, `*.dmg`, `release/`, `.claude/` (see `.gitignore`). Repo has a private GitHub remote.
-- Credentials live only in `.env.local` and the gist. GitHub repo is **private**; the git history was scrubbed of keys before the first push — keep it that way (check `git grep` before pushing).
+- Never commit `*.apk`, `*.dmg`, `release/`, `.claude/` (see `.gitignore`). The GitHub repo is **public** (since 2026-12-03).
+- Credentials live only in `.env.local` and the gist. The repo is **public**: the git history was scrubbed of keys before the first push — keep it that way (check `git grep` before pushing).

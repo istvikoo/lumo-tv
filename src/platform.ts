@@ -13,6 +13,9 @@ export interface DesktopBridge {
   tsLocal(action: 'start' | 'stop' | 'restart' | 'status', opts?: { cacheMB?: number }): Promise<LocalTsStatus>;
   /** lumo:// links opened on the Mac */
   onUrl?(cb: (url: string) => void): void;
+  /** download Lumo-mac.zip, replace Lumo.app, restart (src/update.ts) */
+  update?(url: string): Promise<{ ok?: boolean; error?: string }>;
+  onUpdateProgress?(cb: (pct: number) => void): void;
 }
 
 export interface LocalTsStatus {

@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.19.2",
+  "version": "0.20.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -9,6 +9,7 @@
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "mac:dev": "npm run build && electron .",
     "mac": "npm run build && electron-builder --mac --arm64",
+    "release": "node scripts/release.mjs",
     "test:episodes": "esbuild dev/episodes.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/episodes.test.cjs && node node_modules/.cache/episodes.test.cjs",
     "lumo": "node scripts/lumo.mjs",
     "test:ukrainian": "esbuild dev/ukrainian.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/ukrainian.test.cjs && node node_modules/.cache/ukrainian.test.cjs",

@@ -11,6 +11,7 @@ import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } 
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
+import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 
 const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
 
@@ -114,11 +115,72 @@ export function settingsScreen(): Screen {
     return btn;
   };
 
+  /** «Оновлення»: version, a newer GitHub release with its notes, check / install buttons. */
+  function updateBlock() {
+    content.appendChild(h('h2', null, 'Оновлення'));
+    const rel = available();
+    const checked = lastCheck();
+    content.appendChild(
+      h(
+        'p',
+        { class: 'muted' },
+        `Lumo ${__APP_VERSION__}`,
+        canUpdate
+          ? rel
+            ? ` · доступна ${rel.version}`
+            : checked
+              ? ` · найновіша (перевірено ${new Date(checked).toLocaleString('uk-UA')})`
+              : ''
+          : ' · оновлення встановлюється вручну',
+      ),
+    );
+    if (!canUpdate) return;
+    if (rel?.notes) {
+      const lines = rel.notes.split('\n').filter((l) => l.trim()).slice(0, 8);
+      content.appendChild(h('div', { class: 'muted update-notes' }, ...lines.map((l) => h('div', null, l.replace(/^[-*]\s*/, '• ')))));
+    }
+    const checkBtn = h('button', { f: true, class: 'btn small' }, 'Перевірити');
+    checkBtn.onclick = async () => {
+      checkBtn.textContent = 'Перевіряю…';
+      try {
+        const r = await checkUpdate();
+        toast(r ? `Доступна версія ${r.version}` : '✓ Встановлено найновішу версію');
+        rerender();
+      } catch (e: any) {
+        toast('✗ ' + (e?.message || e), 6000);
+        checkBtn.textContent = 'Перевірити';
+      }
+    };
+    const buttons: HTMLElement[] = [];
+    if (rel) {
+      const label = `⬇ Оновити до ${rel.version}`;
+      const goBtn = h('button', { f: true, class: 'btn small' }, label);
+      let busy = false;
+      goBtn.onclick = async () => {
+        if (busy) return;
+        busy = true;
+        goBtn.textContent = 'Завантажую…';
+        try {
+          await installUpdate(rel, (pct) => (goBtn.textContent = `Завантажую… ${pct}%`));
+          goBtn.textContent = isDesktop ? 'Перезапускаю…' : label;
+        } catch (e: any) {
+          toast('✗ ' + (e?.message || e), 8000);
+          goBtn.textContent = label;
+        }
+        busy = false;
+      };
+      buttons.push(goBtn);
+    }
+    buttons.push(checkBtn);
+    content.appendChild(h('div', { class: 'buttons' }, ...buttons));
+  }
+
   function build() {
     const playerIdx = Math.max(0, PLAYERS.findIndex((p) => p.pkg === settings().playerPkg));
     const at = remoteUpdatedAt();
 
     content.appendChild(h('h1', null, 'Налаштування'));
+    updateBlock();
 
     if (!isDesktop) {
       content.appendChild(h('h2', null, 'Керування'));
