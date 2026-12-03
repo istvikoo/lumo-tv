@@ -106,7 +106,8 @@ fs.rmSync(assets, { recursive: true, force: true });
 fs.mkdirSync(assets, { recursive: true });
 
 sh('npx', ['cap', 'sync', 'android'], { env });
-sh(win ? 'gradlew.bat' : './gradlew', ['assembleDebug'], { cwd: 'android', env });
+// ".\": Windows may not look for programs in the current folder (NoDefaultCurrentDirectoryInExePath)
+sh(win ? '.\\gradlew.bat' : './gradlew', ['assembleDebug'], { cwd: 'android', env });
 const apk = path.join(assets, 'Lumo.apk');
 fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
 check(apk);
