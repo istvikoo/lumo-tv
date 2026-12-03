@@ -128,6 +128,7 @@ if (dry) {
   console.log(`\n✓ Перевірка пройдена, нічого не опубліковано (${files.join(', ')})`);
   process.exit(0);
 }
-sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main']);
+// no shell: on Windows it would split the title and the notes at every space
+sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main'], { shell: false });
 console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом 6 год (або «Перевірити» в Налаштуваннях).`);
 console.log('  Не забудь: звичайні збірки з ключами — npm run apk / npm run mac.');
