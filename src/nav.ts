@@ -68,7 +68,7 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     // row "down" must stop, not jump into the menu (the menu is entered with "left")
     if (!horizontal && el.classList.contains('menu-item') !== inMenu) continue;
     const b = el.getBoundingClientRect();
-    // «Усі ›» beside a row's title: never on the way up or down through the rows (see rowAll)
+    // «Всі ›» beside a row's title: only its own row gets there (see rowAll)
     if (!horizontal && el.classList.contains('row-all')) continue;
     let main: number;
     switch (dir) {
@@ -124,16 +124,48 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   return true;
 }
 
+/** The card "up" came from, to go back there with "down". */
+let cameFrom: HTMLElement | null = null;
+
 /**
- * «Усі ›» beside a row's title, the way the remote gets there and back: "left" from the row's first
- * card (once more "left" = the menu), "right" or "down" from it = that first card.
+ * «Всі ›» beside a row's title, the way the remote gets there and back: "up" from any card of the
+ * row (the user tried that first; "left" from its first card works too), "down" back to the card
+ * it came from, "right" to the first card. Other rows never stop on it, so "down" through the
+ * rows is one press each; going up, each row takes two.
  */
 function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
   const row = cur.closest('.row');
   const first = row?.querySelector<HTMLElement>('.row-track > .f');
   if (!row || !first) return null;
-  if (cur.classList.contains('row-all')) return dir === 'right' || dir === 'down' ? first : null;
-  return dir === 'left' && cur === first ? row.querySelector<HTMLElement>('.row-all') : null;
+  if (cur.classList.contains('row-all')) {
+    if (dir === 'right') return first;
+    const from = cameFrom && cameFrom.isConnected && row.contains(cameFrom) ? cameFrom : first;
+    if (dir === 'down') return from;
+    if (dir === 'up') return sameColumn(row, from);
+    return null;
+  }
+  const button = row.querySelector<HTMLElement>('.row-all');
+  if (!button || !cur.closest('.row-track') || button.offsetParent === null) return null;
+  if (dir === 'up' || (dir === 'left' && cur === first)) {
+    cameFrom = cur;
+    return button;
+  }
+  return null;
+}
+
+/** "Up" from «Всі ›»: the row above, in the column the user came from (not its first card). */
+function sameColumn(row: Element, from: HTMLElement): HTMLElement | null {
+  let above = row.previousElementSibling;
+  while (above && !above.querySelector('.row-track > .f')) above = above.previousElementSibling;
+  if (!above) return null;
+  const r = from.getBoundingClientRect();
+  const x = r.left + r.width / 2;
+  const cards = Array.from(above.querySelectorAll<HTMLElement>('.row-track > .f'));
+  const middle = (el: HTMLElement) => {
+    const b = el.getBoundingClientRect();
+    return b.left + b.width / 2;
+  };
+  return cards.reduce((best, el) => (Math.abs(middle(el) - x) < Math.abs(middle(best) - x) ? el : best));
 }
 
 /**
