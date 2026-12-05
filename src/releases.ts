@@ -79,6 +79,20 @@ export function hasAired(x: Ep, show: ShowState): boolean {
   return !!show.aired && epCompare(x, show.aired) <= 0;
 }
 
+/** Days before the date TMDB gives when a release may already be there. */
+export const EARLY_DAYS = 3;
+
+/**
+ * The next episode, whose date is at most EARLY_DAYS away: TMDB gives the TV channel's date, while
+ * the streaming service often has it earlier (Dexter: Resurrection, 4.12 instead of 6.12).
+ */
+export function comingSoon(x: Ep, show: ShowState, today: string): boolean {
+  const n = show.next;
+  if (!n || !n.date || epCompare(x, n) !== 0 || hasAired(x, show)) return false;
+  const days = (Date.parse(n.date) - Date.parse(today)) / 86400000;
+  return days > 0 && days <= EARLY_DAYS;
+}
+
 /** How many aired episodes come after `pos`. */
 export function airedAfter(pos: Ep, show: ShowState): number {
   let n = 0;

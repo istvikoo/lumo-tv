@@ -1,7 +1,7 @@
 // Run: npm run test:follows — titles are real (nCore, HunTorrent, RuTracker, RuTor, Toloka…)
 import {
   authorsOf, sameShow, stemOf, covers, pick, bindingOf, fits, samePage, bindingLabel,
-  showState, rollAired, positionOf, queryName, nextAfter, hasAired, airedAfter, epLabel, notStarted, playedEnough, type Release, type ShowState,
+  showState, rollAired, positionOf, queryName, nextAfter, hasAired, airedAfter, epLabel, notStarted, playedEnough, comingSoon, type Release, type ShowState,
 } from '../src/releases';
 
 let bad = 0;
@@ -158,6 +158,15 @@ eq('MX opened and closed', [notStarted({ code: 0, player: MX }, 10000), playedEn
 eq('MX after 5 / 25 minutes', [playedEnough({ code: 0, player: MX }, 5 * MIN), playedEnough({ code: 0, player: MX }, 25 * MIN)], [false, true]);
 eq('MX: an error', notStarted({ code: 4, player: MX }, 10000), true);
 eq('started, or no answer at all (Mac)', [notStarted({ code: 0, position: 0, duration: 60000 }, 1000), notStarted(null, 0)], [false, false]);
+
+/* searched a few days before TMDB's date */
+{
+  const st = { ...show, aired: { s: 2, e: 5, date: '2026-11-27' }, next: { s: 2, e: 6, date: '2026-12-06' } };
+  const at = (day: string) => comingSoon({ s: 2, e: 6 }, st, day);
+  eq('early: 4 days before / 3 / 1 / the day itself', [at('2026-12-02'), at('2026-12-03'), at('2026-12-05'), at('2026-12-06')], [false, true, true, false]);
+  eq('early: only the next episode', comingSoon({ s: 2, e: 7 }, st, '2026-12-05'), false);
+  eq('early: no date', comingSoon({ s: 2, e: 6 }, { ...st, next: { s: 2, e: 6, date: '' } }, '2026-12-05'), false);
+}
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
 if (bad) process.exit(1);

@@ -12,7 +12,7 @@ import { showInfo } from './seasons';
 import { log } from './log';
 import { toast } from './ui/dom';
 import {
-  animeState, bindingLabel, bindingOf, epLabel, fits, hasAired, nextAfter, parseEp, pick, positionOf,
+  animeState, bindingLabel, bindingOf, comingSoon, epLabel, fits, hasAired, nextAfter, parseEp, pick, positionOf,
   foundEnough, rollAired, searchText, showState,
   type Binding, type Ep, type Offer, type Release, type ShowState,
 } from './releases';
@@ -99,6 +99,11 @@ export function statusOf(raw: Follow): Status {
   const x = nextOf(f);
   const ep = f.target;
   if (!hasAired(x, show)) {
+    // searched a few days early (see comingSoon): what was found counts as out already
+    if (f.binding && comingSoon(x, show, today())) {
+      if (f.ready) return { kind: 'ready', ep, offer: f.ready };
+      if (f.alt?.sure) return { kind: 'alt', ep, offer: f.alt };
+    }
     if (show.next) return { kind: 'soon', ep: epLabel(show.next), date: show.next.date };
     return { kind: show.ended ? 'done' : 'sleep', ep };
   }
@@ -263,7 +268,11 @@ function tmdbDue(f: Follow, now: number): boolean {
 }
 
 /** Every 3 h while the wanted release is missing, once a day after two weeks. */
+/** Before TMDB's date: every 6 hours, as long as it is at most 3 days away. */
+const early = (f: Follow) => !!f.binding && statusOf(f).kind === 'soon' && comingSoon(nextOf(f), current(f), today());
+
 function searchDue(f: Follow, now: number): boolean {
+  if (early(f)) return !f.searchAt || now - f.searchAt > (f.failed ? TICK : 6 * HOUR);
   const k = statusOf(f).kind;
   if (k !== 'wait' && k !== 'alt' && !(k === 'ready' && f.ready!.quality !== f.binding!.quality)) return false;
   if (!f.searchAt) return true;
@@ -351,7 +360,7 @@ async function check(force: boolean) {
     const due = () =>
       step((f) => {
         const k = statusOf(f).kind;
-        const wanted = k === 'wait' || k === 'alt' || k === 'ready';
+        const wanted = k === 'wait' || k === 'alt' || k === 'ready' || early(f);
         return (force && wanted && now - f.searchAt > 60000) || searchDue(f, now);
       });
     if (!due()) continue;
