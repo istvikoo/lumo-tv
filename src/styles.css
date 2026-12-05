@@ -91,6 +91,13 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 }
 .vote { top: 0.5rem; right: 0.5rem; }
 .badge-tv { bottom: 0.5rem; left: 0.5rem; color: var(--accent); }
+/* «Нова серія» on a poster in «Оновлення» on Home */
+.badge-new {
+  position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem;
+  padding: 0.35rem 0.5rem; border-radius: 0.5rem; text-align: center;
+  font-size: 1.1rem; font-weight: 800; color: #0d1a10; background: #3ecf6e;
+}
+.badge-new.alt { color: #1d1600; background: var(--accent); }
 /* best available quality (films only, so it never meets .badge-tv) */
 .badge-q {
   position: absolute; bottom: 0.5rem; left: 0.5rem;

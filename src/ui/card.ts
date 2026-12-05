@@ -15,7 +15,8 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
       ? h('img', { src: img(c.poster, 'w342'), loading: 'lazy', alt: '' })
       : h('div', { class: 'noposter' }, c.title),
     c.vote ? h('div', { class: 'vote' }, c.vote.toFixed(1)) : null,
-    c.type === 'tv' ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
+    c.type === 'tv' && !c.mark ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
+    c.mark ? h('div', { class: 'badge-new ' + c.mark.kind }, c.mark.text) : null,
   );
   showBadge(c, poster);
   const el = h(

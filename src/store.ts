@@ -51,6 +51,8 @@ export interface Card {
   vote: number;
   /** shown under the title instead of the year (e.g. "S01E05 · 5/8"), not persisted */
   note?: string;
+  /** a mark on the poster ("Нова серія" in «Оновлення» on Home), not persisted */
+  mark?: { text: string; kind: 'ready' | 'alt' };
 }
 
 export function read<T>(key: string, def: T): T {
@@ -148,8 +150,9 @@ const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
 
 /** Drop UI-only fields (the episode note) before saving a card. */
 export function plain(c: Card): Card {
-  const { note, ...rest } = c;
+  const { note, mark, ...rest } = c;
   void note;
+  void mark;
   return rest;
 }
 

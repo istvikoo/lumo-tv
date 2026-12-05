@@ -64,8 +64,16 @@ function updatesRow(): Row | null {
   return {
     title: 'Оновлення',
     all: () => openSection('updates'),
-    load: async (page = 1) => (page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st) }))),
+    load: async (page = 1) =>
+      page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st), ...newMark(st) })),
   };
+}
+
+/** «Нова серія» on the poster: green = by the followed author, yellow = only another release has it. */
+function newMark(st: Status): Pick<Card, 'mark'> {
+  if (st.kind === 'ready') return { mark: { text: 'Нова серія', kind: 'ready' } };
+  if (st.kind === 'alt') return { mark: { text: 'Нова серія', kind: 'alt' } };
+  return {};
 }
 
 function updateNote(st: Status): string {
