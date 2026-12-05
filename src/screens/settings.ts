@@ -6,7 +6,7 @@ import { tmdb } from '../api/tmdb';
 import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
-import { PLAYERS, MAC_PLAYERS } from '../player';
+import { MAC_PLAYERS, SYSTEM_CHOICE, installedPlayers, type AndroidPlayer } from '../player';
 import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
@@ -175,8 +175,41 @@ export function settingsScreen(): Screen {
     content.appendChild(h('div', { class: 'buttons' }, ...buttons));
   }
 
+  /** Only the players installed on this device, and the system's own choice. */
+  function playersBlock(): HTMLElement {
+    const box = h('div', { class: 'setting-row' }, h('p', { class: 'muted' }, 'Шукаю встановлені плеєри…'));
+    const draw = (list: AndroidPlayer[]) => {
+      const cur = settings().playerPkg.trim();
+      const gone = !!cur && !list.some((p) => p.pkg === cur);
+      const all = [SYSTEM_CHOICE, ...list];
+      box.innerHTML = '';
+      box.appendChild(
+        chips(
+          all.map((p) => ({ id: p.pkg, label: p.name })),
+          () => (gone ? '' : cur),
+          (pkg) => {
+            saveSettings({ playerPkg: pkg });
+            rerender();
+          },
+        ),
+      );
+      box.appendChild(
+        h(
+          'p',
+          { class: 'muted' },
+          gone
+            ? 'Вибраного раніше плеєра на цьому пристрої немає, тому Android пропонує вибір. Вибери один зі списку.'
+            : list.length
+              ? 'Лише ті, що встановлені тут; вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'
+              : 'Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.',
+        ),
+      );
+    };
+    installedPlayers(true).then(draw);
+    return box;
+  }
+
   function build() {
-    const playerIdx = Math.max(0, PLAYERS.findIndex((p) => p.pkg === settings().playerPkg));
     const at = remoteUpdatedAt();
 
     content.appendChild(h('h1', null, 'Налаштування'));
@@ -386,23 +419,8 @@ export function settingsScreen(): Screen {
       content.appendChild(
         h('p', { class: 'muted' }, '«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'),
       );
-    } else {
-      content.appendChild(
-        h(
-          'div',
-          { class: 'setting-row' },
-          chips(
-            PLAYERS.map((p, i) => ({ id: String(i), label: p.name })),
-            () => String(playerIdx),
-            (i) => {
-              saveSettings({ playerPkg: PLAYERS[+i].pkg });
-              rerender();
-            },
-          ),
-        ),
-      );
-      content.appendChild(field('Інший плеєр (package name)', 'playerPkg', { placeholder: 'напр. org.videolan.vlc' }));
-      if (isAndroid) content.appendChild(h('p', { class: 'muted' }, 'Якщо плеєр не встановлено, Android запропонує вибрати інший.'));
+    } else if (isAndroid) {
+      content.appendChild(playersBlock());
     }
 
     content.appendChild(h('h2', null, 'Віддалений конфіг'));

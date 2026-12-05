@@ -5,6 +5,10 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import com.getcapacitor.JSArray;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import android.net.Uri;
 import android.os.Bundle;
 
@@ -75,6 +79,35 @@ public class ExternalPlayerPlugin extends Plugin {
             }
             call.reject("Не знайдено відеоплеєра. Встанови VLC або MX Player.");
         }
+    }
+
+    /**
+     * Video players installed on this device: whatever opens a video link, like the stream from
+     * TorrServer. Settings offer only these (the user disliked a list of players that aren't there).
+     */
+    @PluginMethod
+    public void listPlayers(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        Intent probe = new Intent(Intent.ACTION_VIEW);
+        probe.setDataAndType(Uri.parse("http://127.0.0.1/stream/video.mkv?play"), "video/*");
+        List<ResolveInfo> found = pm.queryIntentActivities(probe, PackageManager.MATCH_ALL);
+        Set<String> seen = new LinkedHashSet<>();
+        JSArray list = new JSArray();
+        String own = getContext().getPackageName();
+        for (ResolveInfo ri : found) {
+            if (ri.activityInfo == null) continue;
+            String pkg = ri.activityInfo.packageName;
+            // the stub Android TV shows in place of its "open with" window: not a player
+            if (pkg.equals(own) || pkg.equals("android") || pkg.contains("frameworkpackagestubs") || !seen.add(pkg)) continue;
+            JSObject p = new JSObject();
+            p.put("pkg", pkg);
+            CharSequence label = ri.activityInfo.applicationInfo != null ? pm.getApplicationLabel(ri.activityInfo.applicationInfo) : null;
+            p.put("name", label != null ? label.toString() : pkg);
+            list.put(p);
+        }
+        JSObject ret = new JSObject();
+        ret.put("players", list);
+        call.resolve(ret);
     }
 
     private String defaultPlayer(Intent intent) {

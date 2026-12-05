@@ -6,20 +6,53 @@ import type { PlayResult } from './releases';
 
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string }): Promise<PlayResult>;
+  listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
 
 const ExternalPlayer = registerPlugin<ExternalPlayerPlugin>('ExternalPlayer');
 
-/** Android TV players (package names). */
-export const PLAYERS: { name: string; pkg: string }[] = [
-  { name: 'Вибір системи', pkg: '' },
-  { name: 'VLC', pkg: 'org.videolan.vlc' },
-  { name: 'MX Player', pkg: 'com.mxtech.videoplayer.ad' },
-  { name: 'MX Player Pro', pkg: 'com.mxtech.videoplayer.pro' },
-  { name: 'Just Player', pkg: 'com.brouken.player' },
-  { name: 'Vimu', pkg: 'net.gtvbox.videoplayer' },
-  { name: 'Kodi', pkg: 'org.xbmc.kodi' },
-];
+export interface AndroidPlayer {
+  name: string;
+  /** '' = Android's own "open with" window */
+  pkg: string;
+}
+
+/** Shorter names for well-known players; others keep the name Android gives them. */
+const KNOWN: Record<string, string> = {
+  'org.videolan.vlc': 'VLC',
+  'com.mxtech.videoplayer.ad': 'MX Player',
+  'com.mxtech.videoplayer.pro': 'MX Player Pro',
+  'com.brouken.player': 'Just Player',
+  'net.gtvbox.videoplayer': 'Vimu',
+  'org.xbmc.kodi': 'Kodi',
+};
+
+export const SYSTEM_CHOICE: AndroidPlayer = { name: 'Вибір системи', pkg: '' };
+let installed: AndroidPlayer[] | null = null;
+
+/**
+ * Players installed on this Android device (asked once per start; Settings ask again).
+ * Only these are offered: the user disliked a list of players that aren't installed.
+ */
+export async function installedPlayers(again = false): Promise<AndroidPlayer[]> {
+  if (platform !== 'android') return [];
+  if (installed && !again) return installed;
+  try {
+    const r = await ExternalPlayer.listPlayers();
+    installed = (r.players || [])
+      .map((p) => ({ pkg: p.pkg, name: KNOWN[p.pkg] || p.name || p.pkg }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    installed = []; // an older APK without listPlayers
+  }
+  return installed;
+}
+
+/** The player chosen in Settings, if it is still installed ('' = the system's choice). */
+export function chosenPlayer(): string {
+  const pkg = settings().playerPkg.trim();
+  return pkg && installed && !installed.some((p) => p.pkg === pkg) ? '' : pkg;
+}
 
 /** macOS players (ids understood by the Electron main process). */
 export const MAC_PLAYERS: { name: string; id: string }[] = [
@@ -46,7 +79,8 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
   }
   if (platform === 'android') {
     try {
-      return await ExternalPlayer.open({ url, title, package: settings().playerPkg });
+      await installedPlayers();
+      return await ExternalPlayer.open({ url, title, package: chosenPlayer() });
     } catch (e: any) {
       toast(e?.message || 'Не вдалося відкрити плеєр', 5000);
       throw e;

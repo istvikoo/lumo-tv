@@ -46,6 +46,14 @@
         </provider>
     </application>
 
+    <!-- Android 11+: to see which video players are installed (ExternalPlayerPlugin.listPlayers) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" android:mimeType="video/*" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
