@@ -114,9 +114,28 @@ export function statusOf(raw: Follow): Status {
   return { kind: 'wait', ep };
 }
 
-/** Episodes that can be started right now: the number on the menu. */
+/** Episodes that can be started right now. */
 export function readyFollows(): Follow[] {
   return follows().filter((f) => statusOf(f).kind === 'ready');
+}
+
+/* the number on the bell: only what the user has not seen in «Оновлення» yet */
+const SEEN = 'follows-seen';
+const readyKey = (f: Follow) => `${f.card.type}:${f.card.id}:${f.target}`;
+
+/** Ready episodes not seen in «Оновлення» yet (the section itself still shows them all as new). */
+export function unseenReady(): number {
+  const seen = read<string[]>(SEEN, []);
+  return readyFollows().filter((f) => !seen.includes(readyKey(f))).length;
+}
+
+/** «Оновлення» is open: the number on the bell goes to zero until another episode is found. */
+export function markReadySeen() {
+  const now = readyFollows().map(readyKey);
+  const seen = read<string[]>(SEEN, []);
+  if (now.every((k) => seen.includes(k))) return;
+  write(SEEN, Array.from(new Set(now.concat(seen))).slice(0, 200));
+  document.dispatchEvent(new CustomEvent('lumo:badge'));
 }
 
 /** null: can be followed; otherwise why not. */

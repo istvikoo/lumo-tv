@@ -1,6 +1,6 @@
 import { h, toast } from './dom';
 import { openSection, type Section } from '../screens/sections';
-import { readyFollows } from '../follows';
+import { unseenReady } from '../follows';
 import { read, write } from '../store';
 import { mergeOrder } from '../next';
 import { grabKeys, onHold } from '../input';
@@ -91,12 +91,12 @@ function icon(s: Section) {
 
 /** Number of new episodes that can be started, on the «Оновлення» icon. */
 function paintBadge(el: HTMLElement) {
-  const n = readyFollows().length;
+  const n = unseenReady(); // what has not been seen in «Оновлення» yet
   el.textContent = n > 9 ? '9+' : n ? String(n) : '';
 }
-document.addEventListener('lumo:follows', () =>
-  document.querySelectorAll<HTMLElement>('.menu-badge').forEach(paintBadge),
-);
+const repaint = () => document.querySelectorAll<HTMLElement>('.menu-badge').forEach(paintBadge);
+document.addEventListener('lumo:follows', repaint);
+document.addEventListener('lumo:badge', repaint);
 
 /** Root screens: side menu + scrollable content. */
 export function withMenu(active: Section, content: HTMLElement): HTMLElement {

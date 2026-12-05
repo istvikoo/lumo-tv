@@ -9,7 +9,7 @@ import { focusEl, focusFirst } from '../nav';
 import { bindingLabel, bindingOf, queryName, type Binding, type Offer } from '../releases';
 import { ukDate } from '../next';
 import {
-  checkFollows, getFollow, isChecking, lastCheckAt, reportBroken, setBinding, sortedFollows, statusOf,
+  checkFollows, getFollow, isChecking, lastCheckAt, markReadySeen, reportBroken, setBinding, sortedFollows, statusOf,
   stopFollowing, undoBinding,
   type Follow, type Status,
 } from '../follows';
@@ -70,8 +70,13 @@ function live(s: Screen, render: () => void) {
 export function updatesScreen(): Screen {
   const content = h('div', { class: 'page updates' });
   const s: Screen = { el: withMenu('updates', content) };
-  const render = () => redraw(s, content, fill);
+  // seen here: the number on the bell goes to zero (also for what is found while this is open)
+  const render = () => {
+    redraw(s, content, fill);
+    markReadySeen();
+  };
   fill();
+  markReadySeen();
   live(s, render);
   checkFollows(); // only what is due
   return s;
