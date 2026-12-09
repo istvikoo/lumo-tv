@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <!-- Android adaptive icon foreground: 108dp, the art inside the 66dp safe zone; background = @color/ic_launcher_background -->
+  <g transform="translate(54 54) scale(0.47) translate(-100 -101)"><path d="M58 48 h26 v80 h58 v26 h-84 Z" fill="#ffb400"/><path d="M104 62 L104 108 L142 85 Z" fill="#ffb400"/></g>
+</svg>

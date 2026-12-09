@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
+  <!-- Android TV launcher banner 320×180dp -->
+  <rect width="320" height="180" fill="#12151c"/>
+  <g transform="translate(78 90) scale(0.66) translate(-100 -101)"><path d="M58 48 h26 v80 h58 v26 h-84 Z" fill="#ffb400"/><path d="M104 62 L104 108 L142 85 Z" fill="#ffb400"/></g>
+  <text x="124" y="110" font-family="-apple-system, 'SF Pro Display', 'Helvetica Neue', Arial, sans-serif" font-weight="700" font-size="58" letter-spacing="-1" fill="#f2f2f2">Lumo</text>
+</svg>

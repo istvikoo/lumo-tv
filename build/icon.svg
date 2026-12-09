@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c2030"/><stop offset="1" stop-color="#0b0d12"/></linearGradient></defs>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#g)"/>
-  <path d="M410 330 L410 694 L705 512 Z" fill="#ffb400"/>
-  <circle cx="512" cy="512" r="300" fill="none" stroke="#ffb400" stroke-opacity="0.25" stroke-width="22"/>
+  <!-- Lumo icon «B · Монограма L» (2026-12-09): macOS shape, the art is in a 200×200 frame -->
+  <g transform="translate(100 100) scale(4.5778) translate(-10 -10)">
+    <rect x="10" y="10" width="180" height="180" rx="40" fill="#12151c"/>
+    <path d="M58 48 h26 v80 h58 v26 h-84 Z" fill="#ffb400"/><path d="M104 62 L104 108 L142 85 Z" fill="#ffb400"/>
+  </g>
 </svg>
