@@ -127,15 +127,21 @@ function device(req) {
   return null;
 }
 
-// simple limit for unauthenticated calls: 30 a minute per address
+// limits for unauthenticated calls, per address: starting a pairing 10 a minute; polling 120 (it needs
+// the random poll token anyway, and a device asks every 2.5 s)
 const hits = new Map();
-function limited(req) {
+function limited(req, bucket, max) {
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  const k = bucket + ' ' + ip;
   const now = Date.now();
-  const list = (hits.get(ip) || []).filter((t) => now - t < 60000);
+  const list = (hits.get(k) || []).filter((t) => now - t < 60000);
+  if (list.length >= max) {
+    hits.set(k, list);
+    return true; // refused calls don't count, so a device that slows down gets through
+  }
   list.push(now);
-  hits.set(ip, list);
-  return list.length > 30;
+  hits.set(k, list);
+  return false;
 }
 
 const CODE_RE = /^\d{6}$/;
@@ -165,7 +171,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && p === '/v1/pair/start') {
-      if (limited(req)) return send(res, 429, { error: 'too many' });
+      if (limited(req, 'start', 10)) return send(res, 429, { error: 'too many' });
       clean();
       if (pairs.size > 20) return send(res, 429, { error: 'too many' });
       const b = await body(req);
@@ -179,7 +185,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'POST' && p === '/v1/pair/poll') {
-      if (limited(req)) return send(res, 429, { error: 'too many' });
+      if (limited(req, 'poll', 120)) return send(res, 429, { error: 'too many' });
       clean();
       const b = await body(req);
       for (const [code, pr] of pairs) {

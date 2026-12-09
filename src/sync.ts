@@ -132,14 +132,19 @@ export function guessName(): string {
 }
 
 /** This device asks to join: shows the code until another device (or the server, for the first one) lets it in. */
+let pairingRun = 0;
+
 export async function startPairing(): Promise<{ code: string; first: boolean; wait: (stop: () => boolean) => Promise<boolean> }> {
+  const run = ++pairingRun; // pressing again ends the earlier wait: one device asks one at a time
   const name = guessName();
   const r = await request<{ code: string; poll: string; first: boolean }>(url() + '/v1/pair/start', { method: 'POST', body: { name } });
   const wait = async (stop: () => boolean) => {
     const end = Date.now() + 10 * 60 * 1000;
-    while (Date.now() < end && !stop()) {
-      await new Promise((res) => setTimeout(res, 2500));
-      if (stop()) return false;
+    let pause = 2500;
+    const over = () => stop() || run !== pairingRun;
+    while (Date.now() < end && !over()) {
+      await new Promise((res) => setTimeout(res, pause));
+      if (over()) return false;
       try {
         const p = await request<{ token?: string; waiting?: boolean }>(url() + '/v1/pair/poll', { method: 'POST', body: { poll: r.poll } });
         if (p.token) {
@@ -149,8 +154,10 @@ export async function startPairing(): Promise<{ code: string; first: boolean; wa
           await syncNow().catch(() => {});
           return true;
         }
+        pause = 2500;
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) return false; // expired
+        pause = Math.min(pause * 2, 20000); // 429, no network: ask less often
       }
     }
     return false;
