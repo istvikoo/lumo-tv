@@ -15,13 +15,21 @@ for (const [d, k] of Object.entries(dens)) {
   jobs.push({ svg: 'build/icons/round.svg', out: `${res}/mipmap-${d}/ic_launcher_round.png`, w: 48 * k, h: 48 * k });
 }
 jobs.push({ svg: 'build/icons/banner.svg', out: `${res}/drawable-xhdpi/banner.png`, w: 640, h: 360 });
+// splash screens (Capacitor's launch theme shows @drawable/splash): the mark in the middle, same sizes as Capacitor's
+const splash = { '': [480, 320], 'land-mdpi': [480, 320], 'land-hdpi': [800, 480], 'land-xhdpi': [1280, 720], 'land-xxhdpi': [1600, 960], 'land-xxxhdpi': [1920, 1280],
+  'port-mdpi': [320, 480], 'port-hdpi': [480, 800], 'port-xhdpi': [720, 1280], 'port-xxhdpi': [960, 1600], 'port-xxxhdpi': [1280, 1920] };
+for (const [q, [w, h]] of Object.entries(splash))
+  jobs.push({ svg: 'build/icons/splash-mark.svg', out: `${res}/drawable${q ? '-' + q : ''}/splash.png`, w, h, mark: Math.round(Math.min(w, h) * 0.36), bg: '#12151c' });
 
 app.disableHardwareAcceleration();
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, frame: false, transparent: true, webPreferences: { offscreen: true } });
   for (const j of jobs) {
     const svg = fs.readFileSync(path.join(root, j.svg), 'utf8');
-    const html = `<html><body style="margin:0;background:transparent"><img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" style="width:${j.w}px;height:${j.h}px;display:block"></body></html>`;
+    const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`;
+    const html = j.mark
+      ? `<html><body style="margin:0;width:${j.w}px;height:${j.h}px;background:${j.bg};display:flex;align-items:center;justify-content:center"><img src="${src}" style="width:${j.mark}px;height:${j.mark}px"></body></html>`
+      : `<html><body style="margin:0;background:transparent"><img src="${src}" style="width:${j.w}px;height:${j.h}px;display:block"></body></html>`;
     win.setContentSize(j.w, j.h);
     await win.loadURL('data:text/html;base64,' + Buffer.from(html).toString('base64'));
     await new Promise((r) => setTimeout(r, 150));
