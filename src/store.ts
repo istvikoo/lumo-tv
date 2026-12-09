@@ -106,6 +106,14 @@ export function saveSettings(patch: Partial<Settings>) {
   cache = null;
 }
 
+/** Forget one edit made on the TV (back to remote config / default). */
+export function unsetSetting(key: keyof Settings) {
+  const user = read<Partial<Settings>>('user-settings', {});
+  delete (user as any)[key];
+  write('user-settings', user);
+  cache = null;
+}
+
 /** Forget all edits made on the TV (back to remote config / defaults). */
 export function resetUserSettings() {
   write('user-settings', {});

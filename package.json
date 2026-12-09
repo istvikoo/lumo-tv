@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.21.8",
+  "version": "0.22.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -21,7 +21,8 @@
     "test:pickfile": "esbuild dev/pickfile.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/pickfile.test.cjs && node node_modules/.cache/pickfile.test.cjs",
     "test:anime": "esbuild dev/anime.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/anime.test.cjs && node node_modules/.cache/anime.test.cjs",
     "test:animeshow": "esbuild dev/animeshow.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/animeshow.test.cjs && node node_modules/.cache/animeshow.test.cjs",
-    "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs"
+    "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs",
+    "test:lang": "esbuild dev/lang.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/lang.test.cjs && node node_modules/.cache/lang.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

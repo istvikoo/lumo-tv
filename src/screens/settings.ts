@@ -1,7 +1,7 @@
 import { h, toast } from '../ui/dom';
 import { withMenu, menuMoved, resetMenu } from '../ui/layout';
 import { textField, selectField, chips, type SelectItem } from '../ui/field';
-import { settings, saveSettings, sourceOf, resetUserSettings, type Settings, type ParserType } from '../store';
+import { settings, saveSettings, sourceOf, resetUserSettings, unsetSetting, type Settings, type ParserType } from '../store';
 import { tmdb } from '../api/tmdb';
 import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
@@ -11,6 +11,7 @@ import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } 
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
+import { deviceLang, LANGS } from '../defaults';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 
 const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
@@ -69,6 +70,27 @@ export function settingsScreen(): Screen {
       }),
       source(key),
     );
+
+  /** «Мова»: «Авто» = the device's language if Lumo has it, else English (the default; a gist value wins). */
+  const langChoice = () => {
+    const names: Record<string, string> = { 'uk-UA': 'Українська', 'ru-RU': 'Русский', 'en-US': 'English' };
+    const auto = deviceLang();
+    return h(
+      'div',
+      { class: 'setting-row' },
+      h('span', { class: 'field-label' }, 'Мова'),
+      chips<string>(
+        [{ id: 'auto', label: `Авто · ${names[auto]}` }, ...LANGS.map((id) => ({ id, label: names[id] }))],
+        () => (sourceOf('lang') === 'default' ? 'auto' : settings().lang),
+        (v) => {
+          if (v === 'auto') unsetSetting('lang');
+          else saveSettings({ lang: v });
+          rerender();
+        },
+      ),
+      sourceOf('lang') === 'default' ? null : source('lang'),
+    );
+  };
 
   /** Trackers of the sources that are set up, like the filter in the torrent search. */
   const trackerSelect = () => {
@@ -263,13 +285,7 @@ export function settingsScreen(): Screen {
     content.appendChild(field('Ключ TMDB (v3 або токен v4)', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
     content.appendChild(field('API адреса (для проксі)', 'tmdbApi'));
     content.appendChild(field('Адреса картинок', 'tmdbImg'));
-    content.appendChild(
-      choice('Мова', 'lang', [
-        { id: 'uk-UA', label: 'Українська' },
-        { id: 'ru-RU', label: 'Русский' },
-        { id: 'en-US', label: 'English' },
-      ]),
-    );
+    content.appendChild(langChoice());
     content.appendChild(
       h('div', { class: 'buttons' }, testBtn('Перевірити TMDB', async () => {
         await tmdb('/configuration');

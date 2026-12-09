@@ -6,11 +6,27 @@ import type { Settings } from './store';
 // never commit them. Template: .env.example.
 const env = import.meta.env;
 
+/** Catalog languages Lumo offers (Settings → «Мова»). */
+export const LANGS = ['uk-UA', 'ru-RU', 'en-US'] as const;
+
+/**
+ * The device's own language if Lumo has it, else English (0.22.0, at the user's request).
+ * Android WebView and Electron give the system language in navigator.languages.
+ */
+export function deviceLang(list: readonly string[] = typeof navigator !== 'undefined' ? navigator.languages || [navigator.language] : []): string {
+  for (const l of list) {
+    const code = String(l || '').slice(0, 2).toLowerCase();
+    const hit = LANGS.find((x) => x.startsWith(code + '-'));
+    if (hit) return hit;
+  }
+  return 'en-US';
+}
+
 export const DEFAULTS: Settings = {
   tmdbKey: env.VITE_TMDB_KEY || '',
   tmdbApi: 'https://api.themoviedb.org/3',
   tmdbImg: 'https://image.tmdb.org/t/p/',
-  lang: 'uk-UA',
+  lang: deviceLang(),
   parserType: 'prowlarr',
   parserUrl: env.VITE_PARSER_URL || '',
   parserKey: env.VITE_PARSER_KEY || '',
