@@ -39,6 +39,8 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by `prepare()` in open.ts) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts). Holding OK = tick; own torrents > 30 episodes per season are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local`. `lang` = `deviceLang()` (0.22.0, at the user's request): the device's language if Lumo has it (uk / ru / en), else English; Settings «Мова» has «Авто» (= no edit on the device, `unsetSetting`). Only the catalog (TMDB) and the keyboard follow it, the interface stays Ukrainian. Tests: `npm run test:lang` |
 | `src/remote.ts` | remote config from the gist |
+| `src/sync.ts`, `src/syncdata.ts` | sync between the user's devices (see «Sync»). `syncdata.ts` = pure diff / apply; `sync.ts` = hook in `store.write()`, pending items, `syncNow()`, pairing. Tests: `npm run test:sync` (also runs the server) |
+| `sync-server/server.mjs` | the sync server: Node, no dependencies, `db.json` + daily copies; CLI `approve <code>` / `devices` |
 | `src/update.ts` | updates from GitHub releases: `checkUpdate` / `autoCheck` (start + resume, every 6 h, one toast per version), `installUpdate`; block «Оновлення» at the top of Settings. See «Updates from GitHub» |
 | `scripts/release.mjs` | `npm run release -- "нотатки"`: **keyless** APK + Mac zip → GitHub release `vX.Y.Z` (`--android-only` on Windows, `--dry-run`) |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
@@ -74,6 +76,24 @@ The repository is **public** since 2026-12-03, so are its releases.
   then a detached `sh` waits for Lumo to quit, moves `Lumo.app` to `Lumo.app.old`, copies the new one (restores the old on failure),
   opens it. Squirrel/electron-updater would need a Developer ID.
 - Versions compare as numbers (`compareVersions`); bump `package.json` + `build.gradle` before a release; the tag must be pushed.
+
+## Sync (v0.23.0)
+
+One account for all the user's devices (the user wanted one, not profiles). Server on the user's VPS (details in CLAUDE.local.md),
+address = setting `syncUrl` from the gist; the device token is in localStorage `sync-token`, never synced.
+- **What**: favorites, history, progress, ticks (`watched`), torrent queries, follows, unfollowed, bell «seen», and only the settings in
+  `SYNC_SETTINGS` (automatic choice, poster quality). Players, input mode, language, servers stay per device.
+- **How**: every `store.write()` of a synced key → `diff()` → items in `sync-pending` (newest per item); sent 4 s after a change, on start,
+  resume / focus and every 10 min. Newest `t` wins per item, removals are items too. Lists keep their order by `o` = when an item came
+  to the front (`sync-orders`); an item that only shifted up because the one above was removed keeps its `o` (tested).
+  A device's first sync uploads everything it has with `t = 1`, so what the account already has wins and nothing is removed.
+  Applying others' changes never echoes back (`applying`); a newer pending change here beats the server's.
+- **Pairing**: «Підключити цей пристрій» shows a 6-digit code (10 min). The very first device is let in on the server
+  (`docker exec lumo-sync node server.mjs approve <code>`), every next one by «Додати пристрій» on a joined device. «Пристрої» lists
+  them, «Відв’язати» kills a token (that device gets 401 → `forget()`), «Вимкнути тут» leaves (data stays).
+- Server: tokens stored as SHA-256; `/admin/*` only from 127.0.0.1 without a proxy header; unauthenticated calls 30/min per address;
+  CORS `*` (header auth, for the web build). Checked 2026-12-09: two browser "devices" against a local server, then the VPS from outside.
+- Another session may use the Android emulator (WebRez): don't take it over without asking.
 
 ## Built-in TorrServer — DISABLED (postponed)
 

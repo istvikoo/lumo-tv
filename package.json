@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.22.0",
+  "version": "0.23.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -22,7 +22,8 @@
     "test:anime": "esbuild dev/anime.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/anime.test.cjs && node node_modules/.cache/anime.test.cjs",
     "test:animeshow": "esbuild dev/animeshow.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/animeshow.test.cjs && node node_modules/.cache/animeshow.test.cjs",
     "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs",
-    "test:lang": "esbuild dev/lang.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/lang.test.cjs && node node_modules/.cache/lang.test.cjs"
+    "test:lang": "esbuild dev/lang.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/lang.test.cjs && node node_modules/.cache/lang.test.cjs",
+    "test:sync": "esbuild dev/sync.test.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/sync.test.mjs && node node_modules/.cache/sync.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

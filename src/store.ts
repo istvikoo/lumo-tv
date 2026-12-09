@@ -39,6 +39,8 @@ export interface Settings {
   pickCodec: string;
   /** URL of a JSON file with settings that override the built-in defaults */
   configUrl: string;
+  /** sync server (sync-server/server.mjs), normally from the gist; '' = no sync */
+  syncUrl: string;
 }
 
 export interface Card {
@@ -64,12 +66,30 @@ export function read<T>(key: string, def: T): T {
   }
 }
 
+type WriteHook = (key: string, before: unknown, after: unknown) => void;
+let hook: WriteHook | null = null;
+let hooked: Set<string> = new Set();
+
+/** sync.ts: told about every change of these keys (with the value before it). */
+export function setWriteHook(fn: WriteHook, keys: string[]) {
+  hook = fn;
+  hooked = new Set(keys);
+}
+
 export function write(key: string, value: unknown) {
+  const watch = hook && hooked.has(key);
+  const before = watch ? read<unknown>(key, null) : null;
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* storage full / unavailable */
   }
+  if (watch) hook!(key, before, value);
+}
+
+/** Settings were written behind saveSettings()' back (sync): read them again. */
+export function settingsChanged() {
+  cache = null;
 }
 
 let cache: Settings | null = null;

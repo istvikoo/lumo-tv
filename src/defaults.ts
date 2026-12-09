@@ -47,4 +47,5 @@ export const DEFAULTS: Settings = {
   pickCodec: 'hevc',
   desktopPlayer: '',
   configUrl: env.VITE_CONFIG_URL || '',
+  syncUrl: '',
 };

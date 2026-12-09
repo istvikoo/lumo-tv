@@ -12,6 +12,9 @@ import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
+import { syncConfigured, syncOn, syncNow, startPairing, approve, devices, removeDevice, forget, lastSync, deviceName } from '../sync';
+import { askText } from '../ui/modal';
+import { HttpError } from '../api/http';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 
 const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
@@ -231,11 +234,147 @@ export function settingsScreen(): Screen {
     return box;
   }
 
+  /** «Синхронізація»: one account for all the user's devices (sync.ts). */
+  let pairing: { code: string; first: boolean } | null = null;
+  let stopPairing = false;
+  function syncBlock() {
+    content.appendChild(h('h2', null, 'Синхронізація'));
+    if (!syncConfigured()) {
+      content.appendChild(h('p', { class: 'muted' }, 'Сервер синхронізації не вказано.'));
+      content.appendChild(field('Адреса сервера', 'syncUrl', { placeholder: 'https://…' }));
+      return;
+    }
+    if (pairing) {
+      content.appendChild(h('div', { class: 'sync-code' }, pairing.code.replace(/(\d{3})(\d{3})/, '$1 $2')));
+      content.appendChild(
+        h(
+          'p',
+          { class: 'muted' },
+          pairing.first
+            ? 'Це перший пристрій: код підтверджується на сервері. Чекаю…'
+            : 'Введи цей код на пристрої, де синхронізація вже увімкнена: Налаштування → Синхронізація → «Додати пристрій». Чекаю…',
+        ),
+      );
+      const cancel = h('button', { f: true, class: 'btn small' }, 'Скасувати');
+      cancel.onclick = () => {
+        stopPairing = true;
+        pairing = null;
+        rerender();
+      };
+      content.appendChild(h('div', { class: 'buttons' }, cancel));
+      return;
+    }
+    if (!syncOn()) {
+      content.appendChild(
+        h('p', { class: 'muted' }, 'Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх твоїх пристроях.'),
+      );
+      const go = h('button', { f: true, class: 'btn small' }, 'Підключити цей пристрій');
+      go.onclick = async () => {
+        go.textContent = 'Зачекай…';
+        try {
+          const p = await startPairing();
+          pairing = { code: p.code, first: p.first };
+          stopPairing = false;
+          rerender();
+          const ok = await p.wait(() => stopPairing);
+          pairing = null;
+          if (ok) toast('✓ Синхронізацію увімкнено');
+          else if (!stopPairing) toast('Код більше не дійсний, спробуй ще раз', 5000);
+          rerender();
+        } catch (e: any) {
+          toast('✗ ' + (e?.message || e), 6000);
+          go.textContent = 'Підключити цей пристрій';
+        }
+      };
+      content.appendChild(h('div', { class: 'buttons' }, go));
+      return;
+    }
+    const at = lastSync();
+    content.appendChild(
+      h(
+        'p',
+        { class: 'muted' },
+        `Увімкнено · ${deviceName() || 'цей пристрій'}`,
+        at ? ` · синхронізовано ${new Date(at).toLocaleString('uk-UA')}` : '',
+      ),
+    );
+    const now = h('button', { f: true, class: 'btn small' }, 'Синхронізувати');
+    now.onclick = async () => {
+      now.textContent = 'Синхронізую…';
+      try {
+        const changed = await syncNow();
+        toast(changed.length ? '✓ Отримано зміни з інших пристроїв' : '✓ Усе вже однакове');
+        rerender();
+      } catch (e: any) {
+        toast('✗ ' + (e?.message || e), 6000);
+        now.textContent = 'Синхронізувати';
+        if (!syncOn()) rerender();
+      }
+    };
+    const add = h('button', { f: true, class: 'btn small' }, 'Додати пристрій');
+    add.onclick = async () => {
+      const code = isAndroid ? window.prompt('Код з нового пристрою', '') : await askText('Код з нового пристрою', '');
+      if (!code || !code.trim()) return;
+      try {
+        const r = await approve(code);
+        toast(`✓ Додано: ${r.name}`);
+        listOpen = true;
+        rerender();
+      } catch (e: any) {
+        toast(e instanceof HttpError && e.status === 404 ? 'Такого коду немає або він застарів' : '✗ ' + (e?.message || e), 6000);
+      }
+    };
+    const list = h('button', { f: true, class: 'btn small' }, listOpen ? 'Сховати пристрої' : 'Пристрої');
+    list.onclick = () => {
+      listOpen = !listOpen;
+      rerender();
+    };
+    const off = h('button', { f: true, class: 'btn small' }, 'Вимкнути тут');
+    off.onclick = () => {
+      if (!window.confirm('Вимкнути синхронізацію на цьому пристрої? Усе, що тут є, залишиться.')) return;
+      forget();
+      toast('Синхронізацію вимкнено на цьому пристрої');
+      rerender();
+    };
+    content.appendChild(h('div', { class: 'buttons' }, now, add, list, off));
+    if (listOpen) {
+      const box = h('div', { class: 'sync-devices' }, h('p', { class: 'muted' }, 'Завантажую…'));
+      content.appendChild(box);
+      devices()
+        .then((ds) => {
+          box.replaceChildren(
+            ...ds.map((d) => {
+              const seen = d.seen ? new Date(d.seen).toLocaleString('uk-UA') : 'ще не заходив';
+              const row = h('div', { class: 'sync-device' }, h('span', null, d.name + (d.me ? ' (цей)' : '')), h('span', { class: 'muted' }, seen));
+              if (!d.me) {
+                const rm = h('button', { f: true, class: 'btn small' }, 'Відв’язати');
+                rm.onclick = async () => {
+                  if (!window.confirm(`Відв’язати «${d.name}»? Він більше не синхронізуватиметься.`)) return;
+                  try {
+                    await removeDevice(d.id);
+                    toast('Відв’язано: ' + d.name);
+                    rerender();
+                  } catch (e: any) {
+                    toast('✗ ' + (e?.message || e), 6000);
+                  }
+                };
+                row.appendChild(rm);
+              }
+              return row;
+            }),
+          );
+        })
+        .catch((e) => box.replaceChildren(h('p', { class: 'muted' }, '✗ ' + (e?.message || e))));
+    }
+  }
+  let listOpen = false;
+
   function build() {
     const at = remoteUpdatedAt();
 
     content.appendChild(h('h1', null, 'Налаштування'));
     updateBlock();
+    syncBlock();
 
     if (!isDesktop) {
       content.appendChild(h('h2', null, 'Керування'));

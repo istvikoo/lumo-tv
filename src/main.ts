@@ -18,6 +18,7 @@ import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
 import { autoCheck } from './update';
+import { installSync, syncNow } from './sync';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -130,6 +131,7 @@ if (isDesktop) {
     syncRemote(true);
     checkFollows();
     autoCheck();
+    syncNow().catch(() => {});
   });
 }
 
@@ -139,6 +141,7 @@ if (Capacitor.isNativePlatform()) {
     syncRemote(true);
     checkFollows();
     autoCheck();
+    syncNow().catch(() => {});
   });
 }
 
@@ -180,6 +183,14 @@ if (isLocal()) startLocal().catch(() => {});
     if (depth() === 1 && currentSection() === 'home') openSection('home');
   });
   installFollows();
+  installSync();
+  // another device changed something: rebuild the section on screen if the user hasn't started moving there
+  document.addEventListener('lumo:synced', (e) => {
+    const keys = (e as CustomEvent<string[]>).detail;
+    const sec = currentSection();
+    const shows = (sec === 'home' && keys.some((k) => ['history', 'progress', 'follows', 'follows-seen'].includes(k))) || (sec === 'favorites' && keys.includes('favorites')) || (sec === 'history' && keys.includes('history'));
+    if (shows && depth() === 1 && !current()?.touched) openSection(sec);
+  });
   installDeepLinks();
   setTimeout(autoCheck, 8000); // after the first rows, not competing with them
 })();
