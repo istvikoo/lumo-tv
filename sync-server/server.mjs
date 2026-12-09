@@ -4,9 +4,11 @@
 //   node server.mjs devices             — list devices
 //
 // Storage: DATA/db.json (written via a temporary file + rename), a copy per day in DATA/backup/ (14 kept).
-// Device tokens are stored as SHA-256 only.
+// Device tokens are stored as SHA-256 only. A device that joined by the account key remembers that key's hash:
+// change the key (the file, then restart) and such devices are out until they join with the new one.
 //
 // API (JSON):
+//   POST /v1/pair/key     {name, key}        → {token, id}        join at once with the account key (ACCOUNT_KEY_FILE)
 //   POST /v1/pair/start   {name}             → {code, poll}       a new device asks to join (code: 6 digits, 10 min)
 //   POST /v1/pair/poll    {poll}             → {token, id} | {waiting:true}
 //   POST /v1/pair/approve {code}       auth  → {ok, name}         a joined device lets it in
@@ -24,6 +26,14 @@ const DATA = process.env.DATA || './data';
 const DB = path.join(DATA, 'db.json');
 const MAX_BODY = 8 * 1024 * 1024;
 const PAIR_TTL = 10 * 60 * 1000;
+const KEY_FILE = process.env.ACCOUNT_KEY_FILE || '';
+const accountKey = () => {
+  try {
+    return KEY_FILE ? fs.readFileSync(KEY_FILE, 'utf8').trim() : '';
+  } catch {
+    return '';
+  }
+};
 
 fs.mkdirSync(path.join(DATA, 'backup'), { recursive: true });
 
@@ -55,6 +65,10 @@ function backup() {
 }
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const sameSecret = (a, b) => {
+  const x = Buffer.from(sha(String(a))), y = Buffer.from(sha(String(b)));
+  return crypto.timingSafeEqual(x, y);
+};
 const rand = (n) => crypto.randomBytes(n).toString('base64url');
 
 /** pending pairings: code → {name, poll, at, approved?: {id, token}} (memory only) */
@@ -123,7 +137,11 @@ function device(req) {
   const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
   if (!m) return null;
   const h = sha(m[1]);
-  for (const [id, d] of Object.entries(db.devices)) if (d.hash === h) return { id, d };
+  for (const [id, d] of Object.entries(db.devices)) {
+    if (d.hash !== h) continue;
+    if (d.via && d.via !== sha(accountKey())) return null; // the account key was changed
+    return { id, d };
+  }
   return null;
 }
 
@@ -168,6 +186,18 @@ const server = http.createServer(async (req, res) => {
       }
       if (p === '/admin/devices') return send(res, 200, Object.entries(db.devices).map(([id, d]) => ({ id, name: d.name, seen: d.seen })));
       return send(res, 404, { error: 'not found' });
+    }
+
+    if (req.method === 'POST' && p === '/v1/pair/key') {
+      if (limited(req, 'key', 10)) return send(res, 429, { error: 'too many' });
+      const b = await body(req);
+      const key = accountKey();
+      if (!key || !b.key || !sameSecret(b.key, key)) return send(res, 403, { error: 'wrong key' });
+      const id = rand(6);
+      const token = rand(32);
+      db.devices[id] = { name: String(b.name || 'Пристрій').slice(0, 60), hash: sha(token), added: Date.now(), seen: 0, via: sha(key) };
+      touch();
+      return send(res, 200, { id, token });
     }
 
     if (req.method === 'POST' && p === '/v1/pair/start') {

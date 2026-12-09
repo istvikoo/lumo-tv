@@ -48,4 +48,5 @@ export const DEFAULTS: Settings = {
   desktopPlayer: '',
   configUrl: env.VITE_CONFIG_URL || '',
   syncUrl: env.VITE_SYNC_URL || '',
+  syncKey: env.VITE_SYNC_KEY || '',
 };

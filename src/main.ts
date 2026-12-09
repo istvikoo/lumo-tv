@@ -18,7 +18,7 @@ import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
 import { autoCheck } from './update';
-import { installSync, syncNow } from './sync';
+import { installSync, syncNow, autoJoin } from './sync';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -149,6 +149,7 @@ if (Capacitor.isNativePlatform()) {
 async function syncRemote(notify: boolean) {
   try {
     const r = await refreshRemote();
+    if (r.changed.includes('syncKey') || r.changed.includes('syncUrl')) autoJoin().catch(() => {});
     if (notify && r.changed.length) toast('Налаштування оновлено віддалено');
     return r;
   } catch {

@@ -16,6 +16,7 @@ const SEQ = 'sync-seq';
 const AT = 'sync-at';
 const JOINED = 'sync-joined';
 const NAME = 'sync-name';
+const OFF = 'sync-off'; // turned off here by hand: don't join again by the account key
 const AFTER_CHANGE = 4000;
 const EVERY = 10 * 60 * 1000;
 
@@ -53,7 +54,10 @@ let running: Promise<string[]> | null = null;
 
 /** Send what changed here, take what changed elsewhere. Resolves to the localStorage keys that changed here. */
 export function syncNow(): Promise<string[]> {
-  if (!syncOn()) return Promise.resolve([]);
+  if (!syncOn()) {
+    // not in yet: the account key may have just come with the gist
+    return autoJoin().then(() => []);
+  }
   running ||= run().finally(() => (running = null));
   return running;
 }
@@ -75,7 +79,8 @@ async function run(): Promise<string[]> {
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) {
       forget();
-      log('warn', 'sync: this device was removed from the account');
+      log('warn', 'sync: this device was removed from the account (or the account key changed)');
+      autoJoin().catch(() => {}); // a new key in the gist: back in
     }
     throw e;
   }
@@ -116,9 +121,37 @@ async function run(): Promise<string[]> {
   return changed;
 }
 
-/** Leave the account on this device (its data stays here). */
-export function forget() {
+/** Leave the account on this device (its data stays here). `byHand`: don't join by the account key again. */
+export function forget(byHand = false) {
   for (const k of [TOKEN, PENDING, SEQ, AT, JOINED, NAME, ORDERS]) localStorage.removeItem(k);
+  if (byHand) write(OFF, true);
+}
+
+let joining: Promise<boolean> | null = null;
+
+/**
+ * The gist has the account key (`syncKey`) and this device isn't in yet: join at once, no code.
+ * Not after «Вимкнути тут». A wrong / changed key = nothing happens (the code still works).
+ */
+export function autoJoin(): Promise<boolean> {
+  const key = settings().syncKey.trim();
+  if (!url() || !key || token() || read<boolean>(OFF, false)) return Promise.resolve(false);
+  joining ||= (async () => {
+    try {
+      const name = guessName();
+      const r = await request<{ token: string }>(url() + '/v1/pair/key', { method: 'POST', body: { name, key } });
+      forget();
+      write(TOKEN, r.token);
+      write(NAME, name);
+      log('info', 'sync: joined by the account key');
+      await syncNow().catch(() => {});
+      return true;
+    } catch (e) {
+      log('warn', 'sync: account key not accepted', e instanceof HttpError ? e.status : String(e));
+      return false;
+    }
+  })().finally(() => (joining = null));
+  return joining;
 }
 
 /* ---------------- devices ---------------- */
@@ -149,6 +182,7 @@ export async function startPairing(): Promise<{ code: string; first: boolean; wa
         const p = await request<{ token?: string; waiting?: boolean }>(url() + '/v1/pair/poll', { method: 'POST', body: { poll: r.poll } });
         if (p.token) {
           forget();
+          localStorage.removeItem(OFF);
           write(TOKEN, p.token);
           write(NAME, name);
           await syncNow().catch(() => {});

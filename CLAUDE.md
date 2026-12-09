@@ -88,10 +88,18 @@ address = setting `syncUrl` from the gist; the device token is in localStorage `
   to the front (`sync-orders`); an item that only shifted up because the one above was removed keeps its `o` (tested).
   A device's first sync uploads everything it has with `t = 1`, so what the account already has wins and nothing is removed.
   Applying others' changes never echoes back (`applying`); a newer pending change here beats the server's.
-- **Pairing**: «Підключити цей пристрій» shows a 6-digit code (10 min). The very first device is let in on the server
+- **Account key (0.24.0, at the user's request: "automatically through the gist")**: the gist has `syncKey`; a device that has it
+  joins by itself (`autoJoin`: on start, resume, when the gist brings the key, after a 401) via `POST /v1/pair/key`, no code.
+  The server keeps the key in a file (`ACCOUNT_KEY_FILE`); such devices remember its hash (`via`), so **changing the key throws them
+  all out** until they get the new one from the gist (coded devices stay). «Вимкнути тут» sets `sync-off` (no auto-join; «Підключити»
+  clears it). «Відв’язати» a device that has the gist is useless — it joins again: change the key. Full builds bake it (`VITE_SYNC_KEY`),
+  release builds don't. Careful with a dev browser that has the keyed build: it joins too (happened 2026-12-09 → removed, `sync-off`).
+- **Pairing by code** (fallback): «Підключити цей пристрій» shows a 6-digit code (10 min). The very first device is let in on the server
   (`docker exec lumo-sync node server.mjs approve <code>`), every next one by «Додати пристрій» on a joined device. «Пристрої» lists
   them, «Відв’язати» kills a token (that device gets 401 → `forget()`), «Вимкнути тут» leaves (data stays).
-- Server: tokens stored as SHA-256; `/admin/*` only from 127.0.0.1 without a proxy header; unauthenticated calls 30/min per address;
+- Server: tokens stored as SHA-256; `/admin/*` only from 127.0.0.1 without a proxy header; unauthenticated calls per address: start
+  10/min, key 10/min, poll 120/min, refused ones don't count (0.23.0 counted them: three waits from pressing «Підключити» again after
+  «Скасувати» locked the phone out with 429 — fixed, one wait at a time now);
   CORS `*` (header auth, for the web build). Checked 2026-12-09: two browser "devices" against a local server, then the VPS from outside.
 - Another session may use the Android emulator (WebRez): don't take it over without asking.
 

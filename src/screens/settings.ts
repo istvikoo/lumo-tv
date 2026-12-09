@@ -12,7 +12,7 @@ import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
-import { syncConfigured, syncOn, syncNow, startPairing, approve, devices, removeDevice, forget, lastSync, deviceName } from '../sync';
+import { autoJoin, syncConfigured, syncOn, syncNow, startPairing, approve, devices, removeDevice, forget, lastSync, deviceName } from '../sync';
 import { askText } from '../ui/modal';
 import { HttpError } from '../api/http';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
@@ -271,6 +271,13 @@ export function settingsScreen(): Screen {
       const go = h('button', { f: true, class: 'btn small' }, 'Підключити цей пристрій');
       go.onclick = async () => {
         go.textContent = 'Зачекай…';
+        localStorage.removeItem('sync-off');
+        // the gist has the account key: no code needed
+        if (await autoJoin()) {
+          toast('✓ Синхронізацію увімкнено');
+          rerender();
+          return;
+        }
         try {
           const p = await startPairing();
           pairing = { code: p.code, first: p.first };
@@ -332,7 +339,7 @@ export function settingsScreen(): Screen {
     const off = h('button', { f: true, class: 'btn small' }, 'Вимкнути тут');
     off.onclick = () => {
       if (!window.confirm('Вимкнути синхронізацію на цьому пристрої? Усе, що тут є, залишиться.')) return;
-      forget();
+      forget(true);
       toast('Синхронізацію вимкнено на цьому пристрої');
       rerender();
     };

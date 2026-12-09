@@ -41,6 +41,8 @@ export interface Settings {
   configUrl: string;
   /** sync server (sync-server/server.mjs), normally from the gist; '' = no sync */
   syncUrl: string;
+  /** account key (gist): a device that has it joins the sync by itself */
+  syncKey: string;
 }
 
 export interface Card {

@@ -52,7 +52,9 @@ const m = (id: number) => ({ id, type: 'movie', title: 'm' + id });
 /* ---------- server ---------- */
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-sync-'));
 const PORT = 18000 + Math.floor(Math.random() * 1000);
-const srv = spawn(process.execPath, ['sync-server/server.mjs'], { env: { ...process.env, PORT: String(PORT), DATA: dir }, stdio: 'pipe' });
+const keyFile = path.join(dir, 'account.key');
+fs.writeFileSync(keyFile, 'old-key\n');
+const srv = spawn(process.execPath, ['sync-server/server.mjs'], { env: { ...process.env, PORT: String(PORT), DATA: dir, ACCOUNT_KEY_FILE: keyFile }, stdio: 'pipe' });
 let out = '';
 srv.stdout.on('data', (d) => (out += d));
 const base = `http://127.0.0.1:${PORT}`;
@@ -104,11 +106,22 @@ try {
   eq('TV token dead', (await call('/v1/sync', { since: 0 }, tb)).status, 401);
   eq('admin only local without proxy header', (await fetch(base + '/admin/devices', { method: 'POST', headers: { 'x-forwarded-for': '1.2.3.4' } })).status, 403);
   eq('bad code', (await call('/v1/pair/approve', { code: '12' }, ta)).status, 400);
+
+  // account key (gist): join at once; a changed key throws such devices out, coded ones stay
+  eq('wrong key', (await call('/v1/pair/key', { name: 'Phone', key: 'nope' })).status, 403);
+  const k = (await call('/v1/pair/key', { name: 'Phone', key: 'old-key' })).j;
+  eq('key → token', typeof k.token, 'string');
+  eq('key device syncs', (await call('/v1/sync', { since: 0, ops: [] }, k.token)).status, 200);
+  fs.writeFileSync(keyFile, 'new-key\n');
+  eq('key changed → key device out', (await call('/v1/sync', { since: 0, ops: [] }, k.token)).status, 401);
+  eq('coded device still in', (await call('/v1/sync', { since: 0, ops: [] }, ta)).status, 200);
+  eq('old key refused', (await call('/v1/pair/key', { name: 'Phone', key: 'old-key' })).status, 403);
+  eq('new key works', (await call('/v1/pair/key', { name: 'Phone', key: 'new-key' })).status, 200);
 } finally {
   srv.kill('SIGTERM');
   await new Promise((r) => setTimeout(r, 300));
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'db.json'), 'utf8'));
-  eq('saved on stop', Object.keys(saved.devices).length, 1);
+  eq('saved on stop', Object.keys(saved.devices).length, 3);
   eq('no plain tokens on disk', fs.readFileSync(path.join(dir, 'db.json'), 'utf8').includes('"token"'), false);
   fs.rmSync(dir, { recursive: true, force: true });
 }
