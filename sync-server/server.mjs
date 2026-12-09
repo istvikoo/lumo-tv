@@ -259,7 +259,9 @@ const server = http.createServer(async (req, res) => {
         if (!op || typeof op.c !== 'string' || typeof op.id !== 'string' || !Number.isFinite(op.t)) continue;
         const k = op.c + '\u0000' + op.id;
         const cur = db.items[k];
-        if (cur && cur.t > op.t) continue; // newer change already here
+        // a newer change already here; on a tie the one here stays (a device's first upload has t = 1 and must
+        // never overwrite what the account already has — 2026-12-09 a test browser did)
+        if (cur && cur.t >= op.t) continue;
         db.seq++;
         db.items[k] = op.del ? { c: op.c, id: op.id, del: true, t: op.t, s: db.seq } : { c: op.c, id: op.id, v: op.v, t: op.t, s: db.seq };
       }

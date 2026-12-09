@@ -95,8 +95,12 @@ try {
   eq('older delete loses', s2.items.map((i: Op) => !!i.del), [false]);
   const s3 = (await call('/v1/sync', { since: s2.seq, ops: [{ c: 'fav', id: 'movie:1', del: true, t: 200 }] }, tb)).j;
   eq('newer delete wins', s3.items.map((i: Op) => !!i.del), [true]);
+  const t1 = (await call('/v1/sync', { since: 0, ops: [{ c: 'setting', id: 'pickCodec', v: 'hevc', t: 1 }] }, ta)).j;
+  const t2 = (await call('/v1/sync', { since: 0, ops: [{ c: 'setting', id: 'pickCodec', v: 'any', t: 1 }] }, tb)).j;
+  eq('first upload never overwrites (tie keeps)', t2.items.find((i: Op) => i.id === 'pickCodec')?.v, 'hevc');
+  void t1;
   const s4 = (await call('/v1/sync', { since: s1.seq, ops: [] }, ta)).j;
-  eq('A gets only what is new', s4.items.map((i: Op) => [i.id, !!i.del]), [['movie:1', true]]);
+  eq('A gets only what is new', s4.items.map((i: Op) => [i.id, !!i.del]), [['movie:1', true], ['pickCodec', false]]);
 
   // devices, removing one
   const devs = (await call('/v1/devices', undefined, ta)).j;

@@ -6,7 +6,7 @@ import { mergeOrder } from '../next';
 import { grabKeys, onHold } from '../input';
 import { focusEl } from '../nav';
 
-const ICONS: Record<Section, string> = {
+const ICONS: Record<Section | 'more', string> = {
   home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
   movies: '<path d="M4 4h16v16H4zM8 4v16M16 4v16M4 9h4M4 15h4M16 9h4M16 15h4"/>',
   tv: '<path d="M3 6h18v12H3zM8 21h8M12 3l-3 3h6z"/>',
@@ -15,6 +15,7 @@ const ICONS: Record<Section, string> = {
   anime: '<path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',
   updates: '<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 22h4"/>',
+  more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   favorites: '<path d="M6 3h12v18l-6-4-6 4z"/>',
   history: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>',
   settings:
@@ -35,6 +36,9 @@ const LABELS: [Section, string][] = [
 ];
 
 const ORDER = 'menu-order';
+/** Phone portrait: these four stay in the bottom bar, the rest is under «Ще» (0.26.0). Moved menu = its first four. */
+const PHONE_BAR: Section[] = ['home', 'movies', 'tv', 'search'];
+const BAR_SIZE = 4;
 const menuItems = () => {
   const order = mergeOrder(read<unknown>(ORDER, []), LABELS.map(([id]) => id));
   return order.map((id) => LABELS.find((x) => x[0] === id)!);
@@ -82,7 +86,7 @@ function moveItem(menu: HTMLElement, el: HTMLElement) {
   toast('Переміщуй кнопками ↑ ↓, потім натисни OK', 4000);
 }
 
-function icon(s: Section) {
+function icon(s: Section | 'more') {
   return h('span', {
     class: 'icon',
     html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[s]}</svg>`,
@@ -98,10 +102,73 @@ const repaint = () => document.querySelectorAll<HTMLElement>('.menu-badge').forE
 document.addEventListener('lumo:follows', repaint);
 document.addEventListener('lumo:badge', repaint);
 
-/** Root screens: side menu + scrollable content. */
+/** Sections in the phone's bottom bar; the others go under «Ще». */
+function barIds(): Section[] {
+  return menuMoved() ? menuItems().slice(0, BAR_SIZE).map(([id]) => id) : PHONE_BAR;
+}
+
+/** «Ще» on the phone: the sections that don't fit the bottom bar, big and with names. */
+function openMore(active: Section) {
+  const bar = barIds();
+  const rest = menuItems().filter(([id]) => !bar.includes(id));
+  const prev = document.activeElement as HTMLElement | null;
+  const close = () => {
+    grabKeys(null);
+    overlay.classList.remove('show');
+    setTimeout(() => overlay.remove(), 180);
+    if (prev?.isConnected) focusEl(prev);
+  };
+  const sheet = h(
+    'div',
+    { class: 'more-sheet' },
+    h('div', { class: 'more-grip' }),
+    h(
+      'div',
+      { class: 'more-grid' },
+      rest.map(([id, label]) => {
+        const badge = id === 'updates' ? h('span', { class: 'menu-badge' }) : null;
+        if (badge) paintBadge(badge);
+        return h(
+          'div',
+          {
+            f: true,
+            class: 'more-item' + (id === active ? ' active' : ''),
+            onclick: () => {
+              close();
+              openSection(id);
+            },
+          },
+          icon(id),
+          badge,
+          h('span', { class: 'more-label' }, label),
+        );
+      }),
+    ),
+  );
+  const overlay: HTMLElement = h('div', { class: 'more-overlay', onclick: (e: MouseEvent) => e.target === overlay && close() }, sheet);
+  document.body.appendChild(overlay);
+  requestAnimationFrame(() => overlay.classList.add('show'));
+  grabKeys((k) => {
+    if (k === 'back') close();
+    else if (k === 'ok') (document.activeElement as HTMLElement | null)?.click();
+  });
+}
+
+/** Root screens: side menu + scrollable content. On a phone held upright it is the bottom bar. */
 export function withMenu(active: Section, content: HTMLElement): HTMLElement {
   const badge = h('span', { class: 'menu-badge' });
   paintBadge(badge);
+  const bar = barIds();
+  const hiddenActive = !bar.includes(active);
+  const moreBadge = bar.includes('updates') ? null : h('span', { class: 'menu-badge' });
+  if (moreBadge) paintBadge(moreBadge);
+  const more = h(
+    'div',
+    { class: 'menu-item m-more' + (hiddenActive ? ' active' : ''), onclick: () => openMore(active) },
+    icon('more'),
+    moreBadge,
+    h('span', { class: 'label' }, 'Ще'),
+  );
   const menu: HTMLElement = h(
     'nav',
     { class: 'menu' },
@@ -112,7 +179,8 @@ export function withMenu(active: Section, content: HTMLElement): HTMLElement {
         {
           f: true,
           'data-id': id,
-          class: `menu-item m-${id}` + (id === active ? ' active' : ''),
+          class: `menu-item m-${id}` + (id === active ? ' active' : '') + (bar.includes(id) ? ' in-bar' : ' in-more'),
+          style: bar.includes(id) ? `--bar-order: ${bar.indexOf(id)}` : null,
           onclick: () => openSection(id),
         },
         icon(id),
@@ -121,6 +189,7 @@ export function withMenu(active: Section, content: HTMLElement): HTMLElement {
       );
       return onHold(item, () => moveItem(menu, item));
     }),
+    more,
   );
   content.classList.add('content');
   return h('div', { class: 'with-menu' }, menu, content);

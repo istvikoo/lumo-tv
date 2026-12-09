@@ -751,3 +751,38 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .m-touch .set-val { max-width: 50%; }
 .set-row.info { background: transparent; border: 0.1rem solid var(--bg3); }
 .m-touch .set-cat .set-cat-icon { color: var(--accent); }
+
+/* ---------- phone bottom bar: 4 sections + «Ще» (layout.ts, 0.26.0) ---------- */
+.m-more { display: none; }
+@media (max-width: 700px) {
+  .m-touch .with-menu { padding-bottom: 7.6rem; }
+  .m-touch .menu, .m-touch .menu.open { height: 7.6rem; padding: 0 0.4rem; }
+  .m-touch .menu-item.in-more { display: none; }
+  .m-touch .menu-item.in-bar { order: var(--bar-order); }
+  .m-touch .menu-item.m-more { display: flex; order: 9; }
+  .m-touch .menu-item { flex-direction: column; gap: 0.5rem; padding: 1rem 0 1.1rem; border-radius: 1.2rem; }
+  .m-touch .menu-item .icon { width: 2.6rem; height: 2.6rem; }
+  .m-touch .menu-item .label { display: block; opacity: 1; font-size: 1.05rem; line-height: 1; white-space: nowrap; }
+}
+.more-overlay {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0); display: flex; align-items: flex-end;
+  transition: background-color 0.18s;
+}
+.more-overlay.show { background: rgba(0,0,0,0.55); }
+.more-sheet {
+  width: 100%; background: var(--bg2); border-radius: 2rem 2rem 0 0; padding: 1rem 1.6rem 3rem;
+  transform: translateY(100%); transition: transform 0.2s var(--ease);
+  box-shadow: 0 -1rem 3rem rgba(0,0,0,0.5);
+}
+.more-overlay.show .more-sheet { transform: none; }
+.more-grip { width: 4.4rem; height: 0.5rem; border-radius: 1rem; background: var(--bg3); margin: 0.4rem auto 1.6rem; }
+.more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.more-item {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 0.8rem;
+  padding: 1.8rem 0.6rem 1.6rem; border-radius: 1.4rem; background: var(--bg3); color: var(--text);
+}
+.more-item .icon { width: 3rem; height: 3rem; }
+.more-item .icon svg { width: 100%; height: 100%; }
+.more-item.active { color: var(--accent); }
+.more-label { font-size: 1.25rem; text-align: center; }
+.more-item .menu-badge { top: 1rem; left: 50%; margin-left: 1rem; }

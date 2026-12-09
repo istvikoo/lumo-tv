@@ -135,7 +135,8 @@ let joining: Promise<boolean> | null = null;
  */
 export function autoJoin(): Promise<boolean> {
   const key = settings().syncKey.trim();
-  if (!url() || !key || token() || read<boolean>(OFF, false)) return Promise.resolve(false);
+  // never from `vite dev`: a test browser has the keyed build and joined the account twice (2026-12-09)
+  if (import.meta.env.DEV || !url() || !key || token() || read<boolean>(OFF, false)) return Promise.resolve(false);
   joining ||= (async () => {
     try {
       const name = guessName();
