@@ -89,7 +89,10 @@ account; Authentication e-mail/password, Firestore `eur3`. Config = settings `fb
 release builds don't). The web key is not a secret, the rules protect the data.
 - **Accounts**: everyone signs up themselves in Settings → Синхронізація (e-mail, password twice) or on the TV via «Увійти через телефон (QR)»
   → `docs/tv/` on any phone. «Забули пароль» = Firebase's reset e-mail. Signing in where another account's data is → ask: wipe or merge
-  (`sync-uid`). Signing out keeps the data.
+  (`sync-uid`) — two buttons, «Об’єднати» first and focused, asked only if favorites / history / progress / ticks / follows are here
+  (`localHasData`). «Прибрати» keeps a copy (`sync-backup`) and Settings show «Повернути прибрані при вході дані». On 2026-12-10 the
+  user created two accounts in a row and a `confirm()` («OK» = wipe) emptied the Mac; it was restored from the old server's `db.json`.
+  Signing out keeps the data.
 - **Data**: `users/{uid}/items/{base64url(c NUL id)}` = { c, id, v (JSON text), del, t, s = server time }. A sync = pull `s >= sync-since`,
   drop pending items the server has newer / equal, apply the rest, push (batches of 400; a batch refused by the rules → one by one, refused
   ones dropped). The first sync in an account uploads everything with `t = 1` (the account's data wins, nothing is removed).

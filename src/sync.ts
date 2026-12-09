@@ -14,6 +14,7 @@ const SINCE = 'sync-since'; // server time of the newest item seen
 const AT = 'sync-at';
 const JOINED = 'sync-joined';
 const UID = 'sync-uid'; // the account this device's data belongs to
+const BACKUP = 'sync-backup'; // what «прибрати» removed at a sign-in, until it is given back or replaced
 const AFTER_CHANGE = 4000;
 const EVERY = 10 * 60 * 1000;
 
@@ -121,18 +122,57 @@ async function run(): Promise<string[]> {
 
 /* ---------------- account ---------------- */
 
-/** Another account than the one this device's data came from: its data would mix into the new one. */
+/** Another account than the one this device's data came from, and there is data: it would mix into the new one. */
 export const otherAccount = (a: { uid: string }) => {
   const was = read<string>(UID, '');
-  return !!was && was !== a.uid;
+  return !!was && was !== a.uid && localHasData();
 };
+
+/** Anything of the synced kind here (bookmarks, history, progress, ticks, follows…)? */
+export function localHasData(): boolean {
+  // settings (players, Firebase keys…) and the bell's «seen» list are not what the question is about
+  return ['favorites', 'history', 'progress', 'watched', 'follows'].some((k) => {
+    const v = read<unknown>(k, null);
+    return Array.isArray(v) ? v.length > 0 : !!v && typeof v === 'object' && Object.keys(v).length > 0;
+  });
+}
+
+/** What the last «прибрати» removed (null: nothing to give back). */
+export const backupAt = () => read<{ at: number } | null>(BACKUP, null)?.at || 0;
+
+/** Give back what a sign-in removed: it joins the current account like a first sync (the account's data wins). */
+export async function restoreBackup(): Promise<boolean> {
+  const b = read<{ at: number; data: Record<string, string> } | null>(BACKUP, null);
+  if (!b) return false;
+  applying = true; // not as changes: the first sync below uploads them
+  try {
+    for (const [k, v] of Object.entries(b.data)) localStorage.setItem(k, v);
+  } finally {
+    applying = false;
+  }
+  localStorage.removeItem(BACKUP);
+  for (const k of [JOINED, ORDERS]) localStorage.removeItem(k);
+  settingsChanged();
+  await syncNow().catch(() => {});
+  document.dispatchEvent(new CustomEvent('lumo:synced', { detail: Object.keys(SYNCED) }));
+  return true;
+}
 
 /**
  * Signed in (fb.ts did the request). `wipe`: remove what the previous account left here first, so it
  * doesn't go into this one. Then the first sync: this device's data joins the account's.
  */
 export async function signedIn(a: FbAuth, wipe: boolean): Promise<void> {
-  if (wipe) for (const k of Object.keys(SYNCED)) localStorage.removeItem(k);
+  if (wipe) {
+    // a copy first: on 2026-12-10 the user created two accounts in a row and the second one wiped the Mac
+    const data: Record<string, string> = {};
+    for (const k of Object.keys(SYNCED)) {
+      const v = localStorage.getItem(k);
+      if (v !== null) data[k] = v;
+    }
+    write(BACKUP, { at: Date.now(), data });
+    for (const k of Object.keys(SYNCED)) localStorage.removeItem(k);
+  }
   for (const k of [PENDING, SINCE, AT, JOINED, ORDERS]) localStorage.removeItem(k);
   write(UID, a.uid);
   settingsChanged();

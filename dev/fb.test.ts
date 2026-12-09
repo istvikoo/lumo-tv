@@ -4,7 +4,7 @@
 import { use } from './fb.setup';
 import { saveSettings, toggleFavorite, favorites, setKeyWatched, isKeyWatched } from '../src/store';
 import { fbSignUp, fbSignIn, fbPull, fbPush, docId, tvPairing, fbMessage, fbUser } from '../src/fb';
-import { installSync, signedIn, syncNow, otherAccount } from '../src/sync';
+import { installSync, signedIn, syncNow, otherAccount, backupAt, restoreBackup } from '../src/sync';
 import { HttpError } from '../src/api/http';
 
 const AUTH = '127.0.0.1:9099', STORE = '127.0.0.1:8080', PROJECT = 'demo-lumo';
@@ -106,6 +106,27 @@ eq('removal reached b', favorites().map((c) => c.id), [2]);
 eq('unticked on b', isKeyWatched('tv:5:S01E01'), false);
 eq('olga is another account for this device', otherAccount(olga), true);
 eq('signed in user kept', fbUser()?.email, 'pavlo@example.com');
+
+/* ---------- two accounts in a row on one device (what wiped the user's Mac, 2026-12-10) ---------- */
+use('a'); localStorage.clear(); cfg();
+const first = await fbSignUp('first@example.com', 'secret4');
+await signedIn(first, false); // empty device: nothing to ask
+localStorage.setItem('favorites', JSON.stringify([m(7)]));
+const second = await fbSignUp('second@example.com', 'secret5');
+eq('second account with data here → asked', otherAccount(second), true);
+await signedIn(second, true); // the user chose «прибрати»
+eq('removed from the device', favorites().length, 0);
+eq('a copy kept', backupAt() > 0, true);
+await restoreBackup();
+eq('given back', favorites().map((c) => c.id), [7]);
+eq('copy gone after giving back', backupAt(), 0);
+use('b'); localStorage.clear(); cfg();
+await signedIn(await fbSignIn('second@example.com', 'secret5'), false);
+eq('given back data reached the account', favorites().map((c) => c.id), [7]);
+use('a'); localStorage.clear(); cfg();
+const third = await fbSignUp('third@example.com', 'secret6');
+await signedIn(first, false);
+eq('no data here → never asked', otherAccount(third), false);
 
 console.log(bad ? `✗ fb: ${bad} failed` : '✓ fb: all ok');
 process.exit(bad ? 1 : 0);

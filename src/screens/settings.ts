@@ -15,8 +15,8 @@ import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
-import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut } from '../sync';
-import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, tvPairing, type FbAuth } from '../fb';
+import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut, backupAt, restoreBackup } from '../sync';
+import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, fbSignOut, tvPairing, type FbAuth } from '../fb';
 import { qrSvg } from '../ui/qr';
 import { askText, askChoice } from '../ui/modal';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
@@ -284,16 +284,30 @@ export function settingsScreen(): Screen {
     return v === null ? null : v.trim();
   };
 
-  /** After a sign-in: data of another account on this device? Ask before it mixes in. */
+  /**
+   * After a sign-in: data of another account on this device? Two plain buttons, merging first and focused
+   * (a confirm() whose OK wiped the Mac on 2026-12-10); a copy of what is removed stays for «Повернути».
+   */
   const afterSignIn = async (a: FbAuth) => {
     let wipe = false;
     if (otherAccount(a)) {
-      wipe = window.confirm(
-        'На цьому пристрої дані іншого акаунта. Стерти їх перед входом, щоб вони не потрапили в цей? (Скасувати = об’єднати)',
+      const v = await askChoice(
+        'На цьому пристрої вже є закладки й історія іншого акаунта',
+        [
+          { id: 'merge', label: 'Об’єднати з цим акаунтом' },
+          { id: 'wipe', label: 'Прибрати їх з цього пристрою' },
+        ],
+        'merge',
       );
+      if (v === null) {
+        fbSignOut();
+        toast('Вхід скасовано');
+        return;
+      }
+      wipe = v === 'wipe';
     }
     await signedIn(a, wipe);
-    toast(`✓ Увійшов: ${a.email}`);
+    toast(wipe ? `✓ Увійшов: ${a.email}. Прибране можна повернути в Синхронізації` : `✓ Увійшов: ${a.email}`, 5000);
   };
 
   function sync(): HTMLElement[] {
@@ -405,6 +419,16 @@ export function settingsScreen(): Screen {
         redraw();
       }),
     );
+    if (backupAt())
+      out.push(
+        actionRow('Повернути прибрані при вході дані', async (set) => {
+          if (!window.confirm('Повернути закладки, історію й галочки, прибрані при вході? Вони додадуться до цього акаунта.')) return;
+          set('Повертаю…');
+          await restoreBackup();
+          toast('✓ Повернуто');
+          redraw();
+        }, date(backupAt())),
+      );
     out.push(note('Інший пристрій: Налаштування → Синхронізація → увійди тим самим акаунтом. На телевізорі — «Увійти через телефон (QR)».'));
     return out;
   }
