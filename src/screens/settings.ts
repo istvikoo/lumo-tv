@@ -15,9 +15,10 @@ import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
-import { autoJoin, syncConfigured, syncOn, syncNow, startPairing, approve, devices, removeDevice, forget, lastSync, deviceName } from '../sync';
+import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut } from '../sync';
+import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, tvPairing, type FbAuth } from '../fb';
+import { qrSvg } from '../ui/qr';
 import { askText, askChoice } from '../ui/modal';
-import { HttpError } from '../api/http';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 
 type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers';
@@ -274,27 +275,38 @@ export function settingsScreen(): Screen {
     return r;
   }
 
-  /* --- sync --- */
-  let pairing: { code: string; first: boolean } | null = null;
+  /* --- sync (Firebase, 0.27.0) --- */
+  let pairing: { url: string; code: string } | null = null;
   let stopPairing = false;
-  let listOpen = false;
+
+  const ask = async (label: string, secret = false) => {
+    const v = isAndroid ? window.prompt(label, '') : await askText(label, '', secret);
+    return v === null ? null : v.trim();
+  };
+
+  /** After a sign-in: data of another account on this device? Ask before it mixes in. */
+  const afterSignIn = async (a: FbAuth) => {
+    let wipe = false;
+    if (otherAccount(a)) {
+      wipe = window.confirm(
+        'На цьому пристрої дані іншого акаунта. Стерти їх перед входом, щоб вони не потрапили в цей? (Скасувати = об’єднати)',
+      );
+    }
+    await signedIn(a, wipe);
+    toast(`✓ Увійшов: ${a.email}`);
+  };
 
   function sync(): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (!syncConfigured()) {
-      out.push(note('Сервер синхронізації не вказано.'));
-      out.push(textRow('Адреса сервера', 'syncUrl', { placeholder: 'https://…' }));
+      out.push(note('Синхронізацію не налаштовано (немає ключа Firebase у віддаленому конфігу).'));
       return out;
     }
     if (pairing) {
-      out.push(h('div', { class: 'sync-code' }, pairing.code.replace(/(\d{3})(\d{3})/, '$1 $2')));
-      out.push(
-        note(
-          pairing.first
-            ? 'Це перший пристрій: код підтверджується на сервері. Чекаю…'
-            : 'Введи цей код на пристрої, де синхронізація вже увімкнена: Налаштування → Синхронізація → «Додати пристрій». Чекаю…',
-        ),
-      );
+      const box = h('div', { class: 'sync-qr' });
+      box.innerHTML = qrSvg(pairing.url);
+      out.push(box);
+      out.push(note('Відскануй телефоном і увійди або створи акаунт на сторінці, що відкриється. Телевізор увійде сам. Код: ' + pairing.code));
       out.push(
         actionRow('Скасувати', () => {
           stopPairing = true;
@@ -305,37 +317,72 @@ export function settingsScreen(): Screen {
       return out;
     }
     if (!syncOn()) {
-      out.push(infoRow('Стан', 'Вимкнено'));
+      out.push(infoRow('Акаунт', 'не виконано вхід'));
       out.push(
-        actionRow('Підключити цей пристрій', async (set) => {
-          set('Зачекай…');
-          localStorage.removeItem('sync-off');
-          if (await autoJoin()) {
-            toast('✓ Синхронізацію увімкнено');
-            redraw();
-            return;
-          }
+        actionRow('Увійти через телефон (QR)', async () => {
+          const p = tvPairing();
+          pairing = { url: p.url, code: p.code };
+          stopPairing = false;
+          redraw();
+          const a = await p.wait(() => stopPairing);
+          pairing = null;
+          if (a) await afterSignIn(a);
+          else if (!stopPairing) toast('QR-код застарів, спробуй ще раз', 5000);
+          redraw();
+        }),
+      );
+      out.push(
+        actionRow('Увійти поштою і паролем', async (set) => {
+          const email = await ask('Пошта');
+          if (!email) return;
+          const pass = await ask('Пароль', true);
+          if (!pass) return;
+          set('Входжу…');
           try {
-            const p = await startPairing();
-            pairing = { code: p.code, first: p.first };
-            stopPairing = false;
+            await afterSignIn(await fbSignIn(email, pass));
             redraw();
-            const ok = await p.wait(() => stopPairing);
-            pairing = null;
-            if (ok) toast('✓ Синхронізацію увімкнено');
-            else if (!stopPairing) toast('Код більше не дійсний, спробуй ще раз', 5000);
-            redraw();
-          } catch (e: any) {
-            toast('✗ ' + (e?.message || e), 6000);
+          } catch (e) {
+            toast('✗ ' + fbMessage(e), 6000);
             set('');
           }
         }),
       );
-      out.push(note('Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх твоїх пристроях.'));
+      out.push(
+        actionRow('Створити акаунт', async (set) => {
+          const email = await ask('Пошта (для входу і відновлення пароля)');
+          if (!email) return;
+          const pass = await ask('Пароль (щонайменше 6 символів)', true);
+          if (!pass) return;
+          const again = await ask('Пароль ще раз', true);
+          if (again === null) return;
+          if (again !== pass) return void toast('Паролі не збігаються', 5000);
+          set('Створюю…');
+          try {
+            await afterSignIn(await fbSignUp(email, pass));
+            redraw();
+          } catch (e) {
+            toast('✗ ' + fbMessage(e), 6000);
+            set('');
+          }
+        }),
+      );
+      out.push(
+        actionRow('Забули пароль', async () => {
+          const email = await ask('Пошта акаунта');
+          if (!email) return;
+          try {
+            await fbResetPassword(email);
+            toast('Лист для нового пароля надіслано на ' + email, 6000);
+          } catch (e) {
+            toast('✗ ' + fbMessage(e), 6000);
+          }
+        }),
+      );
+      out.push(note('Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх пристроях твого акаунта. У кожного свій акаунт.'));
       return out;
     }
     const at = lastSync();
-    out.push(infoRow('Стан', `Увімкнено · ${deviceName() || 'цей пристрій'}`));
+    out.push(infoRow('Акаунт', account()));
     out.push(
       actionRow('Синхронізувати зараз', async (set) => {
         set('Синхронізую…');
@@ -343,71 +390,22 @@ export function settingsScreen(): Screen {
           const changed = await syncNow();
           toast(changed.length ? '✓ Отримано зміни з інших пристроїв' : '✓ Усе вже однакове');
           redraw();
-        } catch (e: any) {
-          toast('✗ ' + (e?.message || e), 6000);
+        } catch (e) {
+          toast('✗ ' + fbMessage(e), 6000);
           set('');
           if (!syncOn()) redraw();
         }
       }, at ? date(at) : ''),
     );
     out.push(
-      actionRow('Додати пристрій', async () => {
-        const code = isAndroid ? window.prompt('Код з нового пристрою', '') : await askText('Код з нового пристрою', '');
-        if (!code || !code.trim()) return;
-        try {
-          const r = await approve(code);
-          toast(`✓ Додано: ${r.name}`);
-          listOpen = true;
-          redraw();
-        } catch (e: any) {
-          toast(e instanceof HttpError && e.status === 404 ? 'Такого коду немає або він застарів' : '✗ ' + (e?.message || e), 6000);
-        }
-      }),
-    );
-    out.push(
-      row('Пристрої', listOpen ? 'сховати' : 'показати', () => {
-        listOpen = !listOpen;
+      actionRow('Вийти з акаунта', () => {
+        if (!window.confirm('Вийти з акаунта на цьому пристрої? Усе, що тут є, залишиться.')) return;
+        signOut();
+        toast('Вихід виконано');
         redraw();
       }),
     );
-    if (listOpen) {
-      const box = h('div', { class: 'sync-devices' }, note('Завантажую…'));
-      out.push(box);
-      devices()
-        .then((ds) => {
-          box.replaceChildren(
-            ...ds.map((d) => {
-              const seen = d.seen ? date(d.seen) : 'ще не заходив';
-              if (d.me) return infoRow(d.name + ' (цей)', seen);
-              return actionRow(
-                d.name,
-                async () => {
-                  if (!window.confirm(`Відв’язати «${d.name}»? Він більше не синхронізуватиметься.`)) return;
-                  try {
-                    await removeDevice(d.id);
-                    toast('Відв’язано: ' + d.name);
-                    redraw();
-                  } catch (e: any) {
-                    toast('✗ ' + (e?.message || e), 6000);
-                  }
-                },
-                seen + ' · відв’язати',
-              );
-            }),
-          );
-          keepFocus();
-        })
-        .catch((e) => box.replaceChildren(note('✗ ' + (e?.message || e))));
-    }
-    out.push(
-      actionRow('Вимкнути на цьому пристрої', () => {
-        if (!window.confirm('Вимкнути синхронізацію на цьому пристрої? Усе, що тут є, залишиться.')) return;
-        forget(true);
-        toast('Синхронізацію вимкнено на цьому пристрої');
-        redraw();
-      }),
-    );
-    out.push(note('Пристрої з віддаленим конфігом підключаються самі.'));
+    out.push(note('Інший пристрій: Налаштування → Синхронізація → увійди тим самим акаунтом. На телевізорі — «Увійти через телефон (QR)».'));
     return out;
   }
 

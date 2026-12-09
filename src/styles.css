@@ -786,3 +786,5 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .more-item.active { color: var(--accent); }
 .more-label { font-size: 1.25rem; text-align: center; }
 .more-item .menu-badge { top: 1rem; left: 50%; margin-left: 1rem; }
+.sync-qr { width: 26rem; height: 26rem; margin: 0.6rem 0 1rem; border-radius: 1rem; overflow: hidden; }
+.sync-qr svg { width: 100%; height: 100%; display: block; }

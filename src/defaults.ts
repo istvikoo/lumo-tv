@@ -49,4 +49,7 @@ export const DEFAULTS: Settings = {
   configUrl: env.VITE_CONFIG_URL || '',
   syncUrl: env.VITE_SYNC_URL || '',
   syncKey: env.VITE_SYNC_KEY || '',
+  fbApiKey: env.VITE_FB_API_KEY || '',
+  fbProject: env.VITE_FB_PROJECT || '',
+  fbEmulator: '',
 };

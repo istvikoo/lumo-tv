@@ -41,7 +41,9 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by `prepare()` in open.ts) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts). Holding OK = tick; own torrents > 30 episodes per season are split |
 | `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local`. `lang` = `deviceLang()` (0.22.0, at the user's request): the device's language if Lumo has it (uk / ru / en), else English; Settings «Мова» has «Авто» (= no edit on the device, `unsetSetting`). Only the catalog (TMDB) and the keyboard follow it, the interface stays Ukrainian. Tests: `npm run test:lang` |
 | `src/remote.ts` | remote config from the gist |
-| `src/sync.ts`, `src/syncdata.ts` | sync between the user's devices (see «Sync»). `syncdata.ts` = pure diff / apply; `sync.ts` = hook in `store.write()`, pending items, `syncNow()`, pairing. Tests: `npm run test:sync` (also runs the server) |
+| `src/sync.ts`, `src/syncdata.ts`, `src/fb.ts` | sync between the user's devices through **Firebase** (0.27.0, see «Sync»). `syncdata.ts` = pure diff / apply; `sync.ts` = hook in `store.write()`, pending items, `syncNow()`, sign-in / out; `fb.ts` = Auth + Firestore through REST (no SDK), the TV's sign-in through a phone. Tests: `npm run test:sync` (pure + the old server), `npm run test:fb` (the Firebase emulator with the real rules; Java 17) |
+| `firebase/firestore.rules`, `firebase/firebase.json` | the rules (each user only their own items, newest `t` wins, a tie keeps; `pairs/{id}` for the TV, 15 min, never listed) — **published by hand in the Firebase console** (Firestore → Rules); the emulator config for `test:fb` |
+| `docs/tv/index.html` | the TV's sign-in page on GitHub Pages (`istvikoo.github.io/lumo-tv/tv/`): the QR carries `#p=<random id>&k=<web key>&pr=<project>` (after `#`, never sent to GitHub); the phone signs in / up there and leaves its refresh token under that id |
 | `sync-server/server.mjs` | the sync server: Node, no dependencies, `db.json` + daily copies; CLI `approve <code>` / `devices` |
 | `src/update.ts` | updates from GitHub releases: `checkUpdate` / `autoCheck` (start + resume, every 6 h, one toast per version), `installUpdate`; block «Оновлення» at the top of Settings. See «Updates from GitHub» |
 | `scripts/release.mjs` | `npm run release -- "нотатки"`: **keyless** APK + Mac zip → GitHub release `vX.Y.Z` (`--android-only` on Windows, `--dry-run`) |
@@ -80,7 +82,24 @@ The repository is **public** since 2026-12-03, so are its releases.
   opens it. Squirrel/electron-updater would need a Developer ID.
 - Versions compare as numbers (`compareVersions`); bump `package.json` + `build.gradle` before a release; the tag must be pushed.
 
-## Sync (v0.23.0)
+## Sync through Firebase (v0.27.0)
+
+The user's choice after the own server (below): self-service accounts, no VPS. Firebase project `lumo-sync` (Spark, free), the user's Google
+account; Authentication e-mail/password, Firestore `eur3`. Config = settings `fbApiKey`, `fbProject` (gist; full builds bake `VITE_FB_*`,
+release builds don't). The web key is not a secret, the rules protect the data.
+- **Accounts**: everyone signs up themselves in Settings → Синхронізація (e-mail, password twice) or on the TV via «Увійти через телефон (QR)»
+  → `docs/tv/` on any phone. «Забули пароль» = Firebase's reset e-mail. Signing in where another account's data is → ask: wipe or merge
+  (`sync-uid`). Signing out keeps the data.
+- **Data**: `users/{uid}/items/{base64url(c NUL id)}` = { c, id, v (JSON text), del, t, s = server time }. A sync = pull `s >= sync-since`,
+  drop pending items the server has newer / equal, apply the rest, push (batches of 400; a batch refused by the rules → one by one, refused
+  ones dropped). The first sync in an account uploads everything with `t = 1` (the account's data wins, nothing is removed).
+- **TV sign-in**: the TV makes a 32-char random id, shows the QR, polls `pairs/{id}` every 3 s (15 min); the page creates it with
+  { uid, token: refresh token, exp ≤ 15 min }; the TV takes it, deletes it, exchanges the token.
+- Checked on 2026-12-10 against the emulator with the real rules (`test:fb`, 22 checks) and in the browser (QR, page). Not yet with the
+  real project on a device. The old server (below) keeps running for devices that haven't updated; `syncUrl` / `syncKey` stay in the gist
+  until then.
+
+## Sync through the own server (v0.23.0–0.26.0, replaced)
 
 One account for all the user's devices (the user wanted one, not profiles). Server on the user's VPS (details in CLAUDE.local.md),
 address = setting `syncUrl` from the gist; the device token is in localStorage `sync-token`, never synced.

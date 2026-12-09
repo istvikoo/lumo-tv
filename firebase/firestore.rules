@@ -1,0 +1,46 @@
+rules_version = '2';
+
+// Lumo sync (Firebase): every user sees and changes only their own items.
+//   users/{uid}/items/{c__id}  { c, id, v (JSON string), del, t (client time of the change), s (server time) }
+//   pairs/{id}                 a TV's sign-in through the phone: { uid, token, exp }, id = 32+ random chars
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function me(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function item() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['c', 'id', 'v', 'del', 't', 's'])
+        && d.c is string && d.c.size() <= 20
+        && d.id is string && d.id.size() <= 300
+        && d.t is number
+        && d.s == request.time
+        && (!('v' in d) || (d.v is string && d.v.size() <= 200000))
+        && (!('del' in d) || d.del is bool);
+    }
+
+    match /users/{uid}/items/{doc} {
+      allow read: if me(uid);
+      allow create: if me(uid) && item();
+      // the newest change wins; on a tie the one already here stays
+      allow update: if me(uid) && item() && request.resource.data.t > resource.data.t;
+      allow delete: if false;
+    }
+
+    match /pairs/{id} {
+      // only who knows the random id (the TV that made it, the phone that scanned it); never listed
+      allow get: if request.time < resource.data.exp;
+      allow delete: if true;
+      allow create: if request.auth != null
+        && id.size() >= 32
+        && request.resource.data.keys().hasOnly(['uid', 'token', 'exp'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.token is string
+        && request.resource.data.exp is timestamp
+        && request.resource.data.exp <= request.time + duration.value(15, 'm');
+      allow list, update: if false;
+    }
+  }
+}

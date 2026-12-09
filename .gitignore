@@ -31,3 +31,6 @@ CLAUDE.local.md
 # local backup of the history before the key scrub
 *.bundle
 scripts/devices.local.json
+
+# Firebase emulator logs
+firebase/*-debug.log

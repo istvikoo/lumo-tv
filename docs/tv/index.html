@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lumo — вхід на телевізорі</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1115; --bg2:#171a21; --bg3:#222632; --text:#eef0f4; --muted:#8b92a3; --accent:#ffb400; --bad:#ff6b5b; --good:#4cd17a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.5 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; display: flex; justify-content: center; }
+  main { width: 100%; max-width: 420px; padding: 32px 20px 48px; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; margin-bottom: 18px; }
+  .logo svg { width: 36px; height: 36px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  p { color: var(--muted); margin: 0 0 18px; }
+  .tabs { display: flex; background: var(--bg2); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .tabs button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; padding: 10px; border-radius: 9px; cursor: pointer; }
+  .tabs button.on { background: var(--bg3); color: var(--text); }
+  label { display: block; font-size: 14px; color: var(--muted); margin: 12px 0 6px; }
+  input { width: 100%; padding: 13px 14px; border-radius: 10px; border: 1px solid var(--bg3); background: var(--bg2); color: var(--text); font: inherit; }
+  input:focus { outline: none; border-color: var(--accent); }
+  .go { width: 100%; margin-top: 18px; padding: 14px; border: 0; border-radius: 12px; background: var(--accent); color: #15120a; font: inherit; font-weight: 700; cursor: pointer; }
+  .go:disabled { opacity: 0.6; }
+  .link { background: none; border: 0; color: var(--muted); font: inherit; text-decoration: underline; margin-top: 14px; cursor: pointer; padding: 0; }
+  .msg { margin-top: 14px; min-height: 24px; }
+  .msg.bad { color: var(--bad); }
+  .msg.good { color: var(--good); }
+  .done { text-align: center; padding-top: 30px; }
+  .done .big { font-size: 56px; color: var(--good); }
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="logo"><svg viewBox="0 0 200 200"><rect x="10" y="10" width="180" height="180" rx="40" fill="#12151c"/><path d="M58 48 h26 v80 h58 v26 h-84 Z" fill="#ffb400"/><path d="M104 62 L104 108 L142 85 Z" fill="#ffb400"/></svg>Lumo</div>
+  <h1>Вхід на телевізорі</h1>
+  <p>Увійди або створи акаунт — телевізор увійде в нього сам за кілька секунд.</p>
+  <div class="tabs"><button id="t-in" class="on" type="button">Увійти</button><button id="t-up" type="button">Створити акаунт</button></div>
+  <form id="f" autocomplete="on">
+    <label for="email">Пошта</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="pass">Пароль</label>
+    <input id="pass" type="password" autocomplete="current-password" minlength="6" required>
+    <div id="again-box" hidden>
+      <label for="again">Пароль ще раз</label>
+      <input id="again" type="password" autocomplete="new-password" minlength="6">
+    </div>
+    <button class="go" id="go" type="submit">Увійти</button>
+  </form>
+  <button class="link" id="forgot" type="button">Забули пароль?</button>
+  <div class="msg" id="msg"></div>
+</main>
+<script>
+// The QR code on the TV carries everything after "#": p = the TV's random id, k = Firebase web key, pr = project.
+// Nothing is stored here; the refresh token is left for the TV under its id (15 min) and the TV removes it.
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1));
+  var pair = h.get('p'), key = h.get('k'), project = h.get('pr');
+  var $ = function (id) { return document.getElementById(id); };
+  var msg = function (t, kind) { $('msg').textContent = t; $('msg').className = 'msg ' + (kind || ''); };
+  if (!pair || !key || !project) { msg('Посилання неповне. Відскануй QR-код на телевізорі ще раз.', 'bad'); $('f').hidden = true; return; }
+  var up = false;
+  function mode(isUp) {
+    up = isUp;
+    $('t-in').className = isUp ? '' : 'on'; $('t-up').className = isUp ? 'on' : '';
+    $('again-box').hidden = !isUp; $('go').textContent = isUp ? 'Створити і увійти' : 'Увійти';
+    $('pass').autocomplete = isUp ? 'new-password' : 'current-password'; msg('');
+  }
+  $('t-in').onclick = function () { mode(false); };
+  $('t-up').onclick = function () { mode(true); };
+  var ERR = {
+    EMAIL_EXISTS: 'Акаунт з цією поштою вже є — увійди', INVALID_LOGIN_CREDENTIALS: 'Неправильна пошта або пароль',
+    INVALID_PASSWORD: 'Неправильна пошта або пароль', EMAIL_NOT_FOUND: 'Неправильна пошта або пароль',
+    INVALID_EMAIL: 'Це не схоже на адресу пошти', WEAK_PASSWORD: 'Пароль закороткий: щонайменше 6 символів',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Забагато спроб, спробуй пізніше', PERMISSION_DENIED: 'Код застарів — онови QR-код на телевізорі'
+  };
+  function post(url, body, token) {
+    var headers = { 'content-type': 'application/json' };
+    if (token) headers.authorization = 'Bearer ' + token;
+    return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (r) {
+      return r.json().then(function (j) {
+        if (!r.ok) { var c = String((j.error && (j.error.message || j.error.status)) || r.status).split(' ')[0]; throw new Error(ERR[c] || ('Помилка: ' + c)); }
+        return j;
+      });
+    });
+  }
+  $('f').onsubmit = function (e) {
+    e.preventDefault();
+    var email = $('email').value.trim(), pass = $('pass').value;
+    if (up && pass !== $('again').value) return msg('Паролі не збігаються', 'bad');
+    $('go').disabled = true; msg('Зачекай…');
+    var auth = 'https://identitytoolkit.googleapis.com/v1/accounts:' + (up ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(key);
+    post(auth, { email: email, password: pass, returnSecureToken: true }).then(function (a) {
+      var exp = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+      var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project) + '/databases/(default)/documents/pairs?documentId=' + encodeURIComponent(pair);
+      return post(url, { fields: { uid: { stringValue: a.localId }, token: { stringValue: a.refreshToken }, exp: { timestampValue: exp } } }, a.idToken);
+    }).then(function () {
+      $('app').innerHTML = '<div class="done"><div class="big">✓</div><h1>Готово</h1><p>Телевізор увійде в акаунт за кілька секунд. Цю сторінку можна закрити.</p></div>';
+    }).catch(function (err) { msg(err.message, 'bad'); $('go').disabled = false; });
+  };
+  $('forgot').onclick = function () {
+    var email = $('email').value.trim();
+    if (!email) return msg('Спершу введи пошту', 'bad');
+    post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + encodeURIComponent(key), { requestType: 'PASSWORD_RESET', email: email })
+      .then(function () { msg('Лист для нового пароля надіслано на ' + email, 'good'); })
+      .catch(function (err) { msg(err.message, 'bad'); });
+  };
+})();
+</script>
+</body>
+</html>

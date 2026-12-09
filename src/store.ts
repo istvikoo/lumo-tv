@@ -43,6 +43,10 @@ export interface Settings {
   syncUrl: string;
   /** account key (gist): a device that has it joins the sync by itself */
   syncKey: string;
+  /** Firebase sync (0.27.0): the web key and the project id (gist); `fbEmulator` = "authHost,firestoreHost" for tests */
+  fbApiKey: string;
+  fbProject: string;
+  fbEmulator: string;
 }
 
 export interface Card {

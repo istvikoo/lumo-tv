@@ -5,7 +5,8 @@ import { log } from '../log';
 
 /** HTTP error that keeps the status code (e.g. 404 from TorrServer). */
 export class HttpError extends Error {
-  constructor(message: string, public status: number) {
+  /** `body`: the answer's text (Firebase puts its error code there) */
+  constructor(message: string, public status: number, public body = '') {
     super(message);
   }
 }
@@ -64,8 +65,8 @@ function handle<T>(url: string, status: number, text: string): T {
   if (status < 200 || status >= 300) {
     log('warn', `HTTP ${status}`, redact(url));
     if (status === 401 || status === 403)
-      throw new HttpError('Доступ заборонено (перевір ключ / пароль): ' + host(url), status);
-    throw new HttpError(`Помилка ${status}: ${host(url)}`, status);
+      throw new HttpError('Доступ заборонено (перевір ключ / пароль): ' + host(url), status, text);
+    throw new HttpError(`Помилка ${status}: ${host(url)}`, status, text);
   }
   if (!text) return null as T;
   try {
@@ -77,7 +78,7 @@ function handle<T>(url: string, status: number, text: string): T {
 
 /** URL for the journal without keys / passwords. */
 function redact(url: string) {
-  return url.replace(/\/\/[^/@]+@/, '//***@').replace(/(api_?key|apikey|token)=[^&]+/gi, '$1=***');
+  return url.replace(/\/\/[^/@]+@/, '//***@').replace(/([?&](?:api_?key|apikey|token|key))=[^&]+/gi, '$1=***');
 }
 
 function host(url: string) {
