@@ -53,7 +53,12 @@ export function askText(label: string, value: string, secret = false): Promise<s
 }
 
 /** A question with buttons (remote, mouse or touch). Resolves null on Back / outside click. */
-export function askChoice<T extends string>(title: string, items: { id: T; label: string }[]): Promise<T | null> {
+export function askChoice<T extends string>(
+  title: string,
+  items: { id: T; label: string }[],
+  /** marked and focused (a setting's current value) */
+  current?: T,
+): Promise<T | null> {
   return new Promise((resolve) => {
     const prev = document.activeElement as HTMLElement | null;
     const done = (v: T | null) => {
@@ -66,7 +71,9 @@ export function askChoice<T extends string>(title: string, items: { id: T; label
       'div',
       { class: 'modal modal-choice' },
       h('div', { class: 'modal-title' }, title),
-      items.map((x) => h('button', { f: true, class: 'btn', onclick: () => done(x.id) }, x.label)),
+      items.map((x) =>
+        h('button', { f: true, class: 'btn' + (x.id === current ? ' current' : ''), onclick: () => done(x.id) }, (x.id === current ? '✓ ' : '') + x.label),
+      ),
     );
     const overlay = h(
       'div',
@@ -79,6 +86,6 @@ export function askChoice<T extends string>(title: string, items: { id: T; label
       else if (k !== 'ok') move(box, k);
       else if (box.contains(document.activeElement)) (document.activeElement as HTMLElement).click();
     });
-    focusEl(box.querySelector<HTMLElement>('.btn')!);
+    focusEl(box.querySelector<HTMLElement>('.btn.current') || box.querySelector<HTMLElement>('.btn')!);
   });
 }

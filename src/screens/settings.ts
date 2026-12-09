@@ -1,393 +1,148 @@
+// Settings, two panes (0.25.0, the user's choice «A · дві панелі»): sections on the left, their rows on the right.
+// Every row is «name · value ›»; OK opens a list (askChoice) or the text input, switches a yes / no at once,
+// or does what an action row says. Remote: a section is opened by moving onto it, "right" goes into it.
+// Phone (touch): the list of sections first, a section opens on its own, Back returns.
 import { h, toast } from '../ui/dom';
 import { withMenu, menuMoved, resetMenu } from '../ui/layout';
-import { textField, selectField, chips, type SelectItem } from '../ui/field';
 import { settings, saveSettings, sourceOf, resetUserSettings, unsetSetting, type Settings, type ParserType } from '../store';
 import { tmdb } from '../api/tmdb';
 import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
-import { MAC_PLAYERS, SYSTEM_CHOICE, installedPlayers, type AndroidPlayer } from '../player';
+import { MAC_PLAYERS, SYSTEM_CHOICE, installedPlayers } from '../player';
 import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
 import { autoJoin, syncConfigured, syncOn, syncNow, startPairing, approve, devices, removeDevice, forget, lastSync, deviceName } from '../sync';
-import { askText } from '../ui/modal';
+import { askText, askChoice } from '../ui/modal';
 import { HttpError } from '../api/http';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 
-const SOURCE_LABEL = { user: 'змінено вручну', remote: 'віддалено', default: '' } as const;
+type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers';
+const CATS: { id: Cat; label: string; icon: string }[] = [
+  { id: 'general', label: 'Загальне', icon: '⚙' },
+  { id: 'watch', label: 'Перегляд', icon: '▶' },
+  { id: 'sync', label: 'Синхронізація', icon: '⇅' },
+  { id: 'update', label: 'Оновлення', icon: '⬇' },
+  { id: 'servers', label: 'Сервери і ключі', icon: '☰' },
+];
+
+const SOURCE_LABEL = { user: 'змінено', remote: 'з конфігу', default: '' } as const;
+const LANG_NAMES: Record<string, string> = { 'uk-UA': 'Українська', 'ru-RU': 'Русский', 'en-US': 'English' };
+const date = (t: number) => new Date(t).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+let lastCat: Cat = 'general'; // the section stays open when the user comes back
 
 export function settingsScreen(): Screen {
-  const content = h('div', { class: 'page settings' });
+  const touch = () => document.documentElement.classList.contains('m-touch');
+  const cats = h('div', { class: 'set-cats', 'data-enter-active': 'all', 'data-nav-column': '' });
+  const pane = h('div', { class: 'set-pane', 'data-nav-column': '' });
+  const split = h('div', { class: 'set-split' }, cats, pane);
+  const content = h('div', { class: 'page settings' }, h('h1', null, 'Налаштування'), split);
   const el = withMenu('settings', content);
-  let closeList: (() => void) | null = null; // a list that is open now
+  let cat: Cat = lastCat;
+  let opened = false; // phone: a section is open over the list
 
-  /** Rebuild after a change, keeping focus on the same control. */
-  const rerender = () => {
-    const list = focusables(el);
-    const idx = list.indexOf(document.activeElement as HTMLElement);
-    const scroll = content.scrollTop;
-    content.innerHTML = '';
-    build();
-    content.scrollTop = scroll;
-    const after = focusables(el);
-    if (idx >= 0 && after[idx]) focusEl(after[idx]);
-  };
+  /* ---------------- rows ---------------- */
 
   const source = (key: keyof Settings) => {
     const s = SOURCE_LABEL[sourceOf(key)];
-    return s ? h('span', { class: 'src ' + sourceOf(key) }, s) : null;
+    return s ? h('span', { class: 'set-src ' + sourceOf(key) }, s) : null;
   };
 
-  const field = (label: string, key: keyof Settings, extra: { placeholder?: string; secret?: boolean } = {}) => {
-    const f = textField({
-      label,
-      value: () => String(settings()[key] ?? ''),
-      onChange: (v) => {
-        saveSettings({ [key]: v } as Partial<Settings>);
-        rerender();
-      },
-      ...extra,
-    });
-    const src = source(key);
-    if (src) f.appendChild(src);
-    return f;
-  };
-
-  const choice = <T extends string>(
-    label: string,
-    key: keyof Settings,
-    items: { id: T; label: string }[],
-    after?: () => void,
-  ) =>
+  /** «name · value ›» */
+  const row = (label: string, value: string, onClick: () => void, extra: { key?: keyof Settings; muted?: boolean; action?: boolean } = {}) =>
     h(
       'div',
-      { class: 'setting-row' },
-      h('span', { class: 'field-label' }, label),
-      chips<T>(items, () => settings()[key] as T, (v) => {
-        saveSettings({ [key]: v } as Partial<Settings>);
-        after?.();
-        rerender();
-      }),
-      source(key),
+      { f: true, class: 'set-row' + (extra.action ? ' action' : ''), onclick: onClick },
+      h('span', { class: 'set-label' }, label),
+      extra.key ? source(extra.key) : null,
+      h('span', { class: 'set-val' + (extra.muted ? ' muted' : '') }, value),
+      extra.action ? null : h('span', { class: 'set-chev' }, '›'),
     );
 
-  /** «Мова»: «Авто» = the device's language if Lumo has it, else English (the default; a gist value wins). */
-  const langChoice = () => {
-    const names: Record<string, string> = { 'uk-UA': 'Українська', 'ru-RU': 'Русский', 'en-US': 'English' };
-    const auto = deviceLang();
-    return h(
-      'div',
-      { class: 'setting-row' },
-      h('span', { class: 'field-label' }, 'Мова'),
-      chips<string>(
-        [{ id: 'auto', label: `Авто · ${names[auto]}` }, ...LANGS.map((id) => ({ id, label: names[id] }))],
-        () => (sourceOf('lang') === 'default' ? 'auto' : settings().lang),
-        (v) => {
-          if (v === 'auto') unsetSetting('lang');
-          else saveSettings({ lang: v });
-          rerender();
-        },
-      ),
-      sourceOf('lang') === 'default' ? null : source('lang'),
-    );
+  /** Only shows something (state, version): no focus, nothing to press. */
+  const infoRow = (label: string, value: string) =>
+    h('div', { class: 'set-row info' }, h('span', { class: 'set-label' }, label), h('span', { class: 'set-val' }, value));
+
+  const sub = (text: string) => h('div', { class: 'set-sub' }, text);
+  const note = (...text: (string | HTMLElement)[]) => h('p', { class: 'set-note' }, ...text);
+
+  /** A list: the current value marked, OK picks. */
+  const choiceRow = <T extends string>(label: string, key: keyof Settings, items: { id: T; label: string }[], after?: () => void) => {
+    const cur = settings()[key] as T;
+    const shown = items.find((x) => x.id === cur)?.label || cur || '—';
+    return row(label, shown, async () => {
+      const v = await askChoice(label, items, cur);
+      if (v === null || v === cur) return;
+      saveSettings({ [key]: v } as Partial<Settings>);
+      after?.();
+      redraw();
+    }, { key });
   };
 
-  /** Trackers of the sources that are set up, like the filter in the torrent search. */
-  const trackerSelect = () => {
-    const items = (names: string[]): SelectItem[] => {
-      const cur = settings().pickTracker.trim();
-      const list = names.slice();
-      // set by hand (gist, lumo) or not in the list yet
-      if (cur && cur !== 'any' && !list.some((x) => x.toLowerCase() === cur.toLowerCase())) list.unshift(cur);
-      return [{ id: 'any', label: 'Будь-який' }, ...list.map((x) => ({ id: x, label: x }))];
-    };
-    const { el: box, field: f } = selectField({
-      label: 'Бажаний трекер',
-      value: () => {
-        const cur = settings().pickTracker.trim() || 'any';
-        return knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
-      },
-      items: () => items(knownTrackers()),
-      load: async () => {
-        const r = await loadTrackers();
-        return { items: items(r.list), note: r.failed.length ? 'Не відповіло: ' + r.failed.join(', ') : '' };
-      },
-      onSelect: (id) => {
-        saveSettings({ pickTracker: id });
-        rerender();
-      },
-      onOpen: (close) => (closeList = close),
-    });
-    const src = source('pickTracker');
-    if (src) f.appendChild(src);
-    return box;
+  /** Так / Ні: OK switches at once. */
+  const toggleRow = (label: string, key: keyof Settings, after?: () => void) => {
+    const on = settings()[key] === '1';
+    return row(label, on ? 'Так' : 'Ні', () => {
+      saveSettings({ [key]: on ? '0' : '1' } as Partial<Settings>);
+      after?.();
+      redraw();
+    }, { key });
   };
 
-  const testBtn = (label: string, fn: () => Promise<string>) => {
-    const btn = h('button', { f: true, class: 'btn small' }, label);
-    btn.onclick = async () => {
-      btn.textContent = 'Перевіряю…';
+  /** Text: the TV's own input dialog (Android), our dialog elsewhere. */
+  const textRow = (label: string, key: keyof Settings, extra: { placeholder?: string; secret?: boolean } = {}) => {
+    const v = String(settings()[key] ?? '');
+    const shown = v ? (extra.secret ? '•'.repeat(Math.min(v.length, 10)) : v) : extra.placeholder || '—';
+    return row(label, shown, async () => {
+      const cur = String(settings()[key] ?? '');
+      const nv = isAndroid ? window.prompt(label, cur) : await askText(label, cur, extra.secret);
+      if (nv === null) return;
+      saveSettings({ [key]: nv.trim() } as Partial<Settings>);
+      redraw();
+    }, { key, muted: !v });
+  };
+
+  /** Does something; shows what is going on in the value place. */
+  const actionRow = (label: string, run: (setValue: (s: string) => void) => Promise<void> | void, value = '') => {
+    let busy = false;
+    const r = row(label, value, async () => {
+      if (busy) return;
+      busy = true;
       try {
-        toast('✓ ' + (await fn()), 4000);
-      } catch (e: any) {
-        toast('✗ ' + (e?.message || e), 6000);
-      }
-      btn.textContent = label;
-    };
-    return btn;
-  };
-
-  /** «Оновлення»: version, a newer GitHub release with its notes, check / install buttons. */
-  function updateBlock() {
-    content.appendChild(h('h2', null, 'Оновлення'));
-    const rel = available();
-    const checked = lastCheck();
-    content.appendChild(
-      h(
-        'p',
-        { class: 'muted' },
-        `Lumo ${__APP_VERSION__}`,
-        canUpdate
-          ? rel
-            ? ` · доступна ${rel.version}`
-            : checked
-              ? ` · найновіша (перевірено ${new Date(checked).toLocaleString('uk-UA')})`
-              : ''
-          : ' · оновлення встановлюється вручну',
-      ),
-    );
-    if (!canUpdate) return;
-    if (rel?.notes) {
-      const lines = rel.notes.split('\n').filter((l) => l.trim()).slice(0, 8);
-      content.appendChild(h('div', { class: 'muted update-notes' }, ...lines.map((l) => h('div', null, l.replace(/^[-*]\s*/, '• ')))));
-    }
-    const checkBtn = h('button', { f: true, class: 'btn small' }, 'Перевірити');
-    checkBtn.onclick = async () => {
-      checkBtn.textContent = 'Перевіряю…';
-      try {
-        const r = await checkUpdate();
-        toast(r ? `Доступна версія ${r.version}` : '✓ Встановлено найновішу версію');
-        rerender();
-      } catch (e: any) {
-        toast('✗ ' + (e?.message || e), 6000);
-        checkBtn.textContent = 'Перевірити';
-      }
-    };
-    const buttons: HTMLElement[] = [];
-    if (rel) {
-      const label = `⬇ Оновити до ${rel.version}`;
-      const goBtn = h('button', { f: true, class: 'btn small' }, label);
-      let busy = false;
-      goBtn.onclick = async () => {
-        if (busy) return;
-        busy = true;
-        goBtn.textContent = 'Завантажую…';
-        try {
-          await installUpdate(rel, (pct) => (goBtn.textContent = `Завантажую… ${pct}%`));
-          goBtn.textContent = isDesktop ? 'Перезапускаю…' : label;
-        } catch (e: any) {
-          toast('✗ ' + (e?.message || e), 8000);
-          goBtn.textContent = label;
-        }
+        await run((s) => (val.textContent = s));
+      } finally {
         busy = false;
-      };
-      buttons.push(goBtn);
-    }
-    buttons.push(checkBtn);
-    content.appendChild(h('div', { class: 'buttons' }, ...buttons));
-  }
+      }
+    }, { action: true });
+    const val = r.querySelector('.set-val') as HTMLElement;
+    return r;
+  };
 
-  /** Only the players installed on this device, and the system's own choice. */
-  function playersBlock(): HTMLElement {
-    const box = h('div', { class: 'setting-row' }, h('p', { class: 'muted' }, 'Шукаю встановлені плеєри…'));
-    const draw = (list: AndroidPlayer[]) => {
-      const cur = settings().playerPkg.trim();
-      const gone = !!cur && !list.some((p) => p.pkg === cur);
-      const all = [SYSTEM_CHOICE, ...list];
-      box.innerHTML = '';
-      box.appendChild(
-        chips(
-          all.map((p) => ({ id: p.pkg, label: p.name })),
-          () => (gone ? '' : cur),
-          (pkg) => {
-            saveSettings({ playerPkg: pkg });
-            rerender();
-          },
-        ),
-      );
-      box.appendChild(
-        h(
-          'p',
-          { class: 'muted' },
-          gone
-            ? 'Вибраного раніше плеєра на цьому пристрої немає, тому Android пропонує вибір. Вибери один зі списку.'
-            : list.length
-              ? 'Лише ті, що встановлені тут; вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'
-              : 'Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.',
-        ),
-      );
-    };
-    installedPlayers(true).then(draw);
-    return box;
-  }
-
-  /** «Синхронізація»: one account for all the user's devices (sync.ts). */
-  let pairing: { code: string; first: boolean } | null = null;
-  let stopPairing = false;
-  function syncBlock() {
-    content.appendChild(h('h2', null, 'Синхронізація'));
-    if (!syncConfigured()) {
-      content.appendChild(h('p', { class: 'muted' }, 'Сервер синхронізації не вказано.'));
-      content.appendChild(field('Адреса сервера', 'syncUrl', { placeholder: 'https://…' }));
-      return;
-    }
-    if (pairing) {
-      content.appendChild(h('div', { class: 'sync-code' }, pairing.code.replace(/(\d{3})(\d{3})/, '$1 $2')));
-      content.appendChild(
-        h(
-          'p',
-          { class: 'muted' },
-          pairing.first
-            ? 'Це перший пристрій: код підтверджується на сервері. Чекаю…'
-            : 'Введи цей код на пристрої, де синхронізація вже увімкнена: Налаштування → Синхронізація → «Додати пристрій». Чекаю…',
-        ),
-      );
-      const cancel = h('button', { f: true, class: 'btn small' }, 'Скасувати');
-      cancel.onclick = () => {
-        stopPairing = true;
-        pairing = null;
-        rerender();
-      };
-      content.appendChild(h('div', { class: 'buttons' }, cancel));
-      return;
-    }
-    if (!syncOn()) {
-      content.appendChild(
-        h('p', { class: 'muted' }, 'Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх твоїх пристроях.'),
-      );
-      const go = h('button', { f: true, class: 'btn small' }, 'Підключити цей пристрій');
-      go.onclick = async () => {
-        go.textContent = 'Зачекай…';
-        localStorage.removeItem('sync-off');
-        // the gist has the account key: no code needed
-        if (await autoJoin()) {
-          toast('✓ Синхронізацію увімкнено');
-          rerender();
-          return;
-        }
-        try {
-          const p = await startPairing();
-          pairing = { code: p.code, first: p.first };
-          stopPairing = false;
-          rerender();
-          const ok = await p.wait(() => stopPairing);
-          pairing = null;
-          if (ok) toast('✓ Синхронізацію увімкнено');
-          else if (!stopPairing) toast('Код більше не дійсний, спробуй ще раз', 5000);
-          rerender();
-        } catch (e: any) {
-          toast('✗ ' + (e?.message || e), 6000);
-          go.textContent = 'Підключити цей пристрій';
-        }
-      };
-      content.appendChild(h('div', { class: 'buttons' }, go));
-      return;
-    }
-    const at = lastSync();
-    content.appendChild(
-      h(
-        'p',
-        { class: 'muted' },
-        `Увімкнено · ${deviceName() || 'цей пристрій'}`,
-        at ? ` · синхронізовано ${new Date(at).toLocaleString('uk-UA')}` : '',
-      ),
-    );
-    const now = h('button', { f: true, class: 'btn small' }, 'Синхронізувати');
-    now.onclick = async () => {
-      now.textContent = 'Синхронізую…';
+  const testRow = (label: string, fn: () => Promise<string>) =>
+    actionRow(label, async (set) => {
+      set('Перевіряю…');
       try {
-        const changed = await syncNow();
-        toast(changed.length ? '✓ Отримано зміни з інших пристроїв' : '✓ Усе вже однакове');
-        rerender();
+        const msg = await fn();
+        set('✓');
+        toast('✓ ' + msg, 4000);
       } catch (e: any) {
+        set('✗');
         toast('✗ ' + (e?.message || e), 6000);
-        now.textContent = 'Синхронізувати';
-        if (!syncOn()) rerender();
       }
-    };
-    const add = h('button', { f: true, class: 'btn small' }, 'Додати пристрій');
-    add.onclick = async () => {
-      const code = isAndroid ? window.prompt('Код з нового пристрою', '') : await askText('Код з нового пристрою', '');
-      if (!code || !code.trim()) return;
-      try {
-        const r = await approve(code);
-        toast(`✓ Додано: ${r.name}`);
-        listOpen = true;
-        rerender();
-      } catch (e: any) {
-        toast(e instanceof HttpError && e.status === 404 ? 'Такого коду немає або він застарів' : '✗ ' + (e?.message || e), 6000);
-      }
-    };
-    const list = h('button', { f: true, class: 'btn small' }, listOpen ? 'Сховати пристрої' : 'Пристрої');
-    list.onclick = () => {
-      listOpen = !listOpen;
-      rerender();
-    };
-    const off = h('button', { f: true, class: 'btn small' }, 'Вимкнути тут');
-    off.onclick = () => {
-      if (!window.confirm('Вимкнути синхронізацію на цьому пристрої? Усе, що тут є, залишиться.')) return;
-      forget(true);
-      toast('Синхронізацію вимкнено на цьому пристрої');
-      rerender();
-    };
-    content.appendChild(h('div', { class: 'buttons' }, now, add, list, off));
-    if (listOpen) {
-      const box = h('div', { class: 'sync-devices' }, h('p', { class: 'muted' }, 'Завантажую…'));
-      content.appendChild(box);
-      devices()
-        .then((ds) => {
-          box.replaceChildren(
-            ...ds.map((d) => {
-              const seen = d.seen ? new Date(d.seen).toLocaleString('uk-UA') : 'ще не заходив';
-              const row = h('div', { class: 'sync-device' }, h('span', null, d.name + (d.me ? ' (цей)' : '')), h('span', { class: 'muted' }, seen));
-              if (!d.me) {
-                const rm = h('button', { f: true, class: 'btn small' }, 'Відв’язати');
-                rm.onclick = async () => {
-                  if (!window.confirm(`Відв’язати «${d.name}»? Він більше не синхронізуватиметься.`)) return;
-                  try {
-                    await removeDevice(d.id);
-                    toast('Відв’язано: ' + d.name);
-                    rerender();
-                  } catch (e: any) {
-                    toast('✗ ' + (e?.message || e), 6000);
-                  }
-                };
-                row.appendChild(rm);
-              }
-              return row;
-            }),
-          );
-        })
-        .catch((e) => box.replaceChildren(h('p', { class: 'muted' }, '✗ ' + (e?.message || e))));
-    }
-  }
-  let listOpen = false;
+    });
 
-  function build() {
-    const at = remoteUpdatedAt();
+  /* ---------------- sections ---------------- */
 
-    content.appendChild(h('h1', null, 'Налаштування'));
-    updateBlock();
-    syncBlock();
-
+  function general(): HTMLElement[] {
+    const out: HTMLElement[] = [];
     if (!isDesktop) {
-      content.appendChild(h('h2', null, 'Керування'));
-      content.appendChild(
-        choice(
-          'Режим',
+      out.push(
+        choiceRow(
+          'Керування',
           'inputMode',
           [
             { id: 'auto', label: 'Авто' },
@@ -397,147 +152,362 @@ export function settingsScreen(): Screen {
           applyInputMode,
         ),
       );
-      content.appendChild(
-        h('p', { class: 'muted' }, '«Авто»: на телевізорі пульт, на телефоні й планшеті сенсор.'),
-      );
     }
-
-    content.appendChild(h('h2', null, 'Меню'));
-    content.appendChild(
-      h('p', { class: 'muted' }, 'Щоб перемістити розділ, утримуй на ньому OK, переміщуй кнопками ↑ ↓ і натисни OK.'),
+    const auto = deviceLang();
+    const langCur = sourceOf('lang') === 'default' ? 'auto' : settings().lang;
+    out.push(
+      row('Мова каталогу', langCur === 'auto' ? `Авто · ${LANG_NAMES[auto]}` : LANG_NAMES[langCur] || langCur, async () => {
+        const v = await askChoice('Мова каталогу', [{ id: 'auto', label: `Авто · ${LANG_NAMES[auto]}` }, ...LANGS.map((id) => ({ id, label: LANG_NAMES[id] }))], langCur);
+        if (v === null || v === langCur) return;
+        if (v === 'auto') unsetSetting('lang');
+        else saveSettings({ lang: v });
+        redraw();
+      }, { key: sourceOf('lang') === 'default' ? undefined : 'lang' }),
     );
+    out.push(toggleRow('Якість на постерах фільмів', 'posterQuality'));
+    out.push(note('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.'));
+    out.push(sub('Меню'));
     if (menuMoved())
-      content.appendChild(
-        h(
-          'div',
-          { class: 'buttons' },
-          h(
-            'button',
-            {
-              f: true,
-              class: 'btn small',
-              onclick: () => {
-                resetMenu();
-                openSection('settings');
-                toast('Повернуто стандартний порядок');
-              },
-            },
-            'Повернути стандартний порядок',
-          ),
-        ),
+      out.push(
+        actionRow('Повернути стандартний порядок', () => {
+          resetMenu();
+          lastCat = cat;
+          openSection('settings');
+          toast('Повернуто стандартний порядок');
+        }),
       );
+    out.push(note('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.'));
+    return out;
+  }
 
-    content.appendChild(h('h2', null, 'Каталог (TMDB)'));
-    content.appendChild(field('Ключ TMDB (v3 або токен v4)', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
-    content.appendChild(field('API адреса (для проксі)', 'tmdbApi'));
-    content.appendChild(field('Адреса картинок', 'tmdbImg'));
-    content.appendChild(langChoice());
-    content.appendChild(
-      h('div', { class: 'buttons' }, testBtn('Перевірити TMDB', async () => {
-        await tmdb('/configuration');
-        return 'TMDB працює';
-      })),
-    );
-
-    content.appendChild(h('h2', null, 'Парсер торрентів'));
-    content.appendChild(
-      choice<ParserType>('Тип', 'parserType', [
-        { id: 'prowlarr', label: 'Prowlarr' },
-        { id: 'jackett', label: 'Jackett' },
-      ]),
-    );
-    content.appendChild(field('Адреса', 'parserUrl', { placeholder: 'напр. 192.168.1.10:9696' }));
-    content.appendChild(field('API ключ', 'parserKey', { secret: true, placeholder: 'не вказано' }));
-    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити парсер', () => testSource('main'))));
-
-    content.appendChild(h('h2', null, 'Додаткове джерело (Jackett API)'));
-    content.appendChild(
-      choice('Увімкнено', 'src2On', [
-        { id: '1', label: 'Так' },
-        { id: '0', label: 'Ні' },
-      ]),
-    );
-    content.appendChild(field('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
-    content.appendChild(field('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
-    content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити джерело', () => testSource('extra'))));
-
-    content.appendChild(h('h2', null, 'Якість на постерах'));
-    content.appendChild(
-      choice('Показувати для фільмів', 'posterQuality', [
-        { id: '1', label: 'Так' },
-        { id: '0', label: 'Ні' },
-      ]),
-    );
-    content.appendChild(
-      h(
-        'p',
-        { class: 'muted' },
-        'Найкраща знайдена якість: 4K, FHD, HD або SD. TC, TS і CAM — записи з кінотеатру. ' +
-          'Позначка з’являється після відкриття фільму або пошуку його торрентів. Додаткових запитів немає.',
-      ),
-    );
-
-    content.appendChild(h('h2', null, 'Автопідбір роздачі'));
-    content.appendChild(
-      choice('Шукати одразу', 'autoPick', [
-        { id: '1', label: 'Так' },
-        { id: '0', label: 'Ні' },
-      ]),
-    );
+  function watch(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (isDesktop) {
+      out.push(choiceRow('Плеєр', 'desktopPlayer', MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name }))));
+      out.push(note('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'));
+    } else if (isAndroid) {
+      out.push(playerRow());
+    }
+    out.push(sub('Автопідбір роздачі'));
+    out.push(toggleRow('Шукати роздачу одразу', 'autoPick'));
     if (settings().autoPick === '1') {
-      content.appendChild(
-        choice('Якість (обов’язково)', 'pickQuality', [
+      out.push(
+        choiceRow('Якість (обов’язково)', 'pickQuality', [
           { id: '1080p', label: '1080p' },
           { id: '4K', label: '4K' },
           { id: '720p', label: '720p' },
           { id: 'any', label: 'Будь-яка' },
         ]),
       );
-      content.appendChild(trackerSelect());
-      content.appendChild(
-        choice('Бажаний кодек', 'pickCodec', [
+      out.push(trackerRow());
+      out.push(
+        choiceRow('Бажаний кодек', 'pickCodec', [
           { id: 'hevc', label: 'H.265' },
           { id: 'avc', label: 'H.264' },
           { id: 'any', label: 'Будь-який' },
         ]),
       );
     }
-    content.appendChild(
-      h(
-        'p',
-        { class: 'muted' },
-        'Коли відкриваєш тайтл, Lumo сам шукає роздачу: з’являються кнопки серій, а для фільму — «Дивитися». ' +
-          'Інша якість не підходить; трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.',
-      ),
-    );
+    out.push(note('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.'));
+    return out;
+  }
 
-    content.appendChild(h('h2', null, 'TorrServer'));
+  /** Android: only the players installed here, and the system's own choice. */
+  function playerRow(): HTMLElement {
+    const cur = settings().playerPkg.trim();
+    const r = row('Плеєр', '…', async () => {
+      const list = await installedPlayers(true);
+      const now = settings().playerPkg.trim();
+      const gone = !!now && !list.some((p) => p.pkg === now);
+      const v = await askChoice('Плеєр', [SYSTEM_CHOICE, ...list].map((p) => ({ id: p.pkg, label: p.name })), gone ? '' : now);
+      if (v === null || v === now) return;
+      saveSettings({ playerPkg: v });
+      redraw();
+    }, { key: 'playerPkg' });
+    const val = r.querySelector('.set-val') as HTMLElement;
+    const n = note('Вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.');
+    installedPlayers(true).then((list) => {
+      const p = list.find((x) => x.pkg === cur);
+      if (!cur) val.textContent = SYSTEM_CHOICE.name;
+      else if (p) val.textContent = p.name;
+      else {
+        val.textContent = SYSTEM_CHOICE.name;
+        n.textContent = 'Вибраного раніше плеєра тут немає, тому Android пропонує вибір. Вибери один зі списку.';
+      }
+      if (!list.length) n.textContent = 'Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.';
+    });
+    const box = h('div', null, r, n);
+    return box;
+  }
+
+  /** Trackers of the sources that are set up (the list is refreshed when it is opened). */
+  function trackerRow(): HTMLElement {
+    const items = (names: string[]) => {
+      const cur = settings().pickTracker.trim();
+      const list = names.slice();
+      if (cur && cur !== 'any' && !list.some((x) => x.toLowerCase() === cur.toLowerCase())) list.unshift(cur);
+      return [{ id: 'any', label: 'Будь-який' }, ...list.map((x) => ({ id: x, label: x }))];
+    };
+    const cur = settings().pickTracker.trim() || 'any';
+    const shown = cur === 'any' ? 'Будь-який' : knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
+    const r = row('Бажаний трекер', shown, async () => {
+      val.textContent = 'Оновлюю список…';
+      let list = items(knownTrackers());
+      try {
+        const res = await Promise.race([loadTrackers(), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]);
+        if (res) {
+          list = items(res.list);
+          if (res.failed.length) toast('Не відповіло: ' + res.failed.join(', '), 4000);
+        }
+      } catch {
+        /* the known list is enough */
+      }
+      val.textContent = shown;
+      const now = settings().pickTracker.trim() || 'any';
+      const match = list.find((x) => x.id.toLowerCase() === now.toLowerCase())?.id || now;
+      const v = await askChoice('Бажаний трекер', list, match);
+      if (v === null || v === match) return;
+      saveSettings({ pickTracker: v });
+      redraw();
+    }, { key: 'pickTracker' });
+    const val = r.querySelector('.set-val') as HTMLElement;
+    return r;
+  }
+
+  /* --- sync --- */
+  let pairing: { code: string; first: boolean } | null = null;
+  let stopPairing = false;
+  let listOpen = false;
+
+  function sync(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (!syncConfigured()) {
+      out.push(note('Сервер синхронізації не вказано.'));
+      out.push(textRow('Адреса сервера', 'syncUrl', { placeholder: 'https://…' }));
+      return out;
+    }
+    if (pairing) {
+      out.push(h('div', { class: 'sync-code' }, pairing.code.replace(/(\d{3})(\d{3})/, '$1 $2')));
+      out.push(
+        note(
+          pairing.first
+            ? 'Це перший пристрій: код підтверджується на сервері. Чекаю…'
+            : 'Введи цей код на пристрої, де синхронізація вже увімкнена: Налаштування → Синхронізація → «Додати пристрій». Чекаю…',
+        ),
+      );
+      out.push(
+        actionRow('Скасувати', () => {
+          stopPairing = true;
+          pairing = null;
+          redraw();
+        }),
+      );
+      return out;
+    }
+    if (!syncOn()) {
+      out.push(infoRow('Стан', 'Вимкнено'));
+      out.push(
+        actionRow('Підключити цей пристрій', async (set) => {
+          set('Зачекай…');
+          localStorage.removeItem('sync-off');
+          if (await autoJoin()) {
+            toast('✓ Синхронізацію увімкнено');
+            redraw();
+            return;
+          }
+          try {
+            const p = await startPairing();
+            pairing = { code: p.code, first: p.first };
+            stopPairing = false;
+            redraw();
+            const ok = await p.wait(() => stopPairing);
+            pairing = null;
+            if (ok) toast('✓ Синхронізацію увімкнено');
+            else if (!stopPairing) toast('Код більше не дійсний, спробуй ще раз', 5000);
+            redraw();
+          } catch (e: any) {
+            toast('✗ ' + (e?.message || e), 6000);
+            set('');
+          }
+        }),
+      );
+      out.push(note('Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх твоїх пристроях.'));
+      return out;
+    }
+    const at = lastSync();
+    out.push(infoRow('Стан', `Увімкнено · ${deviceName() || 'цей пристрій'}`));
+    out.push(
+      actionRow('Синхронізувати зараз', async (set) => {
+        set('Синхронізую…');
+        try {
+          const changed = await syncNow();
+          toast(changed.length ? '✓ Отримано зміни з інших пристроїв' : '✓ Усе вже однакове');
+          redraw();
+        } catch (e: any) {
+          toast('✗ ' + (e?.message || e), 6000);
+          set('');
+          if (!syncOn()) redraw();
+        }
+      }, at ? date(at) : ''),
+    );
+    out.push(
+      actionRow('Додати пристрій', async () => {
+        const code = isAndroid ? window.prompt('Код з нового пристрою', '') : await askText('Код з нового пристрою', '');
+        if (!code || !code.trim()) return;
+        try {
+          const r = await approve(code);
+          toast(`✓ Додано: ${r.name}`);
+          listOpen = true;
+          redraw();
+        } catch (e: any) {
+          toast(e instanceof HttpError && e.status === 404 ? 'Такого коду немає або він застарів' : '✗ ' + (e?.message || e), 6000);
+        }
+      }),
+    );
+    out.push(
+      row('Пристрої', listOpen ? 'сховати' : 'показати', () => {
+        listOpen = !listOpen;
+        redraw();
+      }),
+    );
+    if (listOpen) {
+      const box = h('div', { class: 'sync-devices' }, note('Завантажую…'));
+      out.push(box);
+      devices()
+        .then((ds) => {
+          box.replaceChildren(
+            ...ds.map((d) => {
+              const seen = d.seen ? date(d.seen) : 'ще не заходив';
+              if (d.me) return infoRow(d.name + ' (цей)', seen);
+              return actionRow(
+                d.name,
+                async () => {
+                  if (!window.confirm(`Відв’язати «${d.name}»? Він більше не синхронізуватиметься.`)) return;
+                  try {
+                    await removeDevice(d.id);
+                    toast('Відв’язано: ' + d.name);
+                    redraw();
+                  } catch (e: any) {
+                    toast('✗ ' + (e?.message || e), 6000);
+                  }
+                },
+                seen + ' · відв’язати',
+              );
+            }),
+          );
+          keepFocus();
+        })
+        .catch((e) => box.replaceChildren(note('✗ ' + (e?.message || e))));
+    }
+    out.push(
+      actionRow('Вимкнути на цьому пристрої', () => {
+        if (!window.confirm('Вимкнути синхронізацію на цьому пристрої? Усе, що тут є, залишиться.')) return;
+        forget(true);
+        toast('Синхронізацію вимкнено на цьому пристрої');
+        redraw();
+      }),
+    );
+    out.push(note('Пристрої з віддаленим конфігом підключаються самі.'));
+    return out;
+  }
+
+  function update(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const rel = available();
+    const checked = lastCheck();
+    out.push(infoRow('Версія', `Lumo ${__APP_VERSION__}` + (canUpdate ? (rel ? ` · доступна ${rel.version}` : checked ? ' · найновіша' : '') : '')));
+    if (!canUpdate) {
+      out.push(note('Тут оновлення встановлюється вручну.'));
+      return out;
+    }
+    if (rel) {
+      const label = `Оновити до ${rel.version}`;
+      out.push(
+        actionRow(label, async (set) => {
+          set('Завантажую…');
+          try {
+            await installUpdate(rel, (pct) => set(`Завантажую… ${pct}%`));
+            set(isDesktop ? 'Перезапускаю…' : '');
+          } catch (e: any) {
+            toast('✗ ' + (e?.message || e), 8000);
+            set('');
+          }
+        }),
+      );
+      if (rel.notes) {
+        const lines = rel.notes.split('\n').filter((l) => l.trim()).slice(0, 8);
+        out.push(h('div', { class: 'set-note update-notes' }, ...lines.map((l) => h('div', null, l.replace(/^[-*]\s*/, '• ')))));
+      }
+    }
+    out.push(
+      actionRow('Перевірити', async (set) => {
+        set('Перевіряю…');
+        try {
+          const r = await checkUpdate();
+          toast(r ? `Доступна версія ${r.version}` : '✓ Встановлено найновішу версію');
+          redraw();
+        } catch (e: any) {
+          toast('✗ ' + (e?.message || e), 6000);
+          set('');
+        }
+      }, checked ? date(checked) : ''),
+    );
+    return out;
+  }
+
+  function servers(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    out.push(note('Зазвичай усе тут приходить з віддаленого конфігу — змінювати не треба.'));
+
+    out.push(sub('Каталог (TMDB)'));
+    out.push(textRow('Ключ TMDB', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
+    out.push(textRow('API адреса (для проксі)', 'tmdbApi'));
+    out.push(textRow('Адреса картинок', 'tmdbImg'));
+    out.push(testRow('Перевірити TMDB', async () => {
+      await tmdb('/configuration');
+      return 'TMDB працює';
+    }));
+
+    out.push(sub('Парсер торрентів'));
+    out.push(
+      choiceRow<ParserType>('Тип', 'parserType', [
+        { id: 'prowlarr', label: 'Prowlarr' },
+        { id: 'jackett', label: 'Jackett' },
+      ]),
+    );
+    out.push(textRow('Адреса', 'parserUrl', { placeholder: 'напр. 192.168.1.10:9696' }));
+    out.push(textRow('API ключ', 'parserKey', { secret: true, placeholder: 'не вказано' }));
+    out.push(testRow('Перевірити парсер', () => testSource('main')));
+
+    out.push(sub('Додаткове джерело (Jackett API)'));
+    out.push(toggleRow('Увімкнено', 'src2On'));
+    out.push(textRow('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
+    out.push(textRow('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
+    out.push(testRow('Перевірити джерело', () => testSource('extra')));
+
+    out.push(sub('TorrServer'));
     if (canLocalTs()) {
-      content.appendChild(
-        choice(
+      out.push(
+        choiceRow(
           'Режим',
           'tsMode',
           [
             { id: 'remote', label: 'Віддалений' },
             { id: 'local', label: 'Вбудований' },
           ],
-          // switching: start the built-in one right away, or stop it
           () => void (settings().tsMode === 'local' ? startLocal() : window.lumo!.tsLocal('stop')),
         ),
       );
     }
     if (isLocal()) {
-      const status = h('p', { class: 'muted ts-status' }, 'Запускаю вбудований TorrServer…');
+      const status = note('Запускаю вбудований TorrServer…');
       const show = (st: LocalTsStatus) => {
-        status.textContent = st.running
-          ? `✓ Працює: ${st.version} · 127.0.0.1:${st.port} · лише на цьому Mac`
-          : '✗ ' + (st.error || 'Не запущено');
-        status.classList.toggle('ok', st.running);
+        status.textContent = st.running ? `✓ Працює: ${st.version} · 127.0.0.1:${st.port} · лише на цьому Mac` : '✗ ' + (st.error || 'Не запущено');
       };
       startLocal().then(show);
-      content.appendChild(status);
-      content.appendChild(
-        choice(
+      out.push(status);
+      out.push(
+        choiceRow(
           'Кеш',
           'tsCacheMB',
           [
@@ -546,84 +516,146 @@ export function settingsScreen(): Screen {
             { id: '512', label: '512 МБ' },
             { id: '1024', label: '1 ГБ' },
           ],
-          () => void startLocal().then(show), // applied to the running server
+          () => void startLocal().then(show),
         ),
       );
-      const restart = h('button', { f: true, class: 'btn small' }, 'Перезапустити');
-      restart.onclick = async () => {
-        status.textContent = 'Перезапускаю…';
-        show(await window.lumo!.tsLocal('restart', { cacheMB: +settings().tsCacheMB || 0 }));
-      };
-      content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo), restart));
-      content.appendChild(
-        h(
-          'p',
-          { class: 'muted' },
-          'Торренти качаються напряму на цей комп’ютер (без VPS). Сервер працює, поки відкритий Lumo. TorrServer MatriX — github.com/YouROK/TorrServer (GPL-3.0).',
-        ),
+      out.push(testRow('Перевірити TorrServer', echo));
+      out.push(
+        actionRow('Перезапустити', async () => {
+          status.textContent = 'Перезапускаю…';
+          show(await window.lumo!.tsLocal('restart', { cacheMB: +settings().tsCacheMB || 0 }));
+        }),
       );
     } else {
-      content.appendChild(field('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
-      content.appendChild(field('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
-      content.appendChild(field('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
-      content.appendChild(h('div', { class: 'buttons' }, testBtn('Перевірити TorrServer', echo)));
+      out.push(textRow('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
+      out.push(textRow('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
+      out.push(textRow('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
+      out.push(testRow('Перевірити TorrServer', echo));
     }
 
-    content.appendChild(h('h2', null, 'Зовнішній плеєр'));
-    if (isDesktop) {
-      content.appendChild(
-        choice(
-          'Плеєр на Mac',
-          'desktopPlayer',
-          MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name })),
-        ),
-      );
-      content.appendChild(
-        h('p', { class: 'muted' }, '«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'),
-      );
-    } else if (isAndroid) {
-      content.appendChild(playersBlock());
-    }
-
-    content.appendChild(h('h2', null, 'Віддалений конфіг'));
-    content.appendChild(field('Адреса конфігу (JSON)', 'configUrl', { placeholder: 'не вказано' }));
-    content.appendChild(
-      h(
-        'p',
-        { class: 'muted' },
-        at ? 'Останнє оновлення: ' + new Date(at).toLocaleString('uk-UA') : 'Ще не завантажувався.',
-        ' Оновлюється при кожному запуску.',
-      ),
+    out.push(sub('Віддалений конфіг'));
+    out.push(textRow('Адреса конфігу (JSON)', 'configUrl', { placeholder: 'не вказано' }));
+    const at = remoteUpdatedAt();
+    out.push(
+      actionRow('Оновити зараз', async (set) => {
+        set('Завантажую…');
+        try {
+          const r = await refreshRemote();
+          toast(r.changed.length ? `✓ Оновлено: ${r.changed.join(', ')}` : '✓ Конфіг актуальний, змін немає', 5000);
+          redraw();
+        } catch (e: any) {
+          toast('✗ ' + (e?.message || e), 6000);
+          set('');
+        }
+      }, at ? date(at) : 'ще не завантажувався'),
     );
-    const refreshBtn = h('button', { f: true, class: 'btn small' }, 'Оновити зараз');
-    refreshBtn.onclick = async () => {
-      refreshBtn.textContent = 'Завантажую…';
-      try {
-        const r = await refreshRemote();
-        toast(r.changed.length ? `✓ Оновлено: ${r.changed.join(', ')}` : '✓ Конфіг актуальний, змін немає', 5000);
-        rerender();
-      } catch (e: any) {
-        toast('✗ ' + (e?.message || e), 6000);
-        refreshBtn.textContent = 'Оновити зараз';
-      }
-    };
-    const resetBtn = h('button', { f: true, class: 'btn small' }, 'Скинути мої зміни');
-    resetBtn.onclick = () => {
-      if (!window.confirm('Скинути всі зміни, зроблені на ТВ, і повернути стандартні / віддалені значення?')) return;
-      resetUserSettings();
-      toast('Зміни скинуто');
-      rerender();
-    };
-    content.appendChild(h('div', { class: 'buttons' }, refreshBtn, resetBtn));
+    out.push(
+      actionRow('Скинути мої зміни', () => {
+        if (!window.confirm('Скинути всі зміни, зроблені на цьому пристрої, і повернути стандартні / віддалені значення?')) return;
+        resetUserSettings();
+        toast('Зміни скинуто');
+        redraw();
+      }),
+    );
+    return out;
   }
 
-  build();
+  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, watch, sync, update, servers };
+
+  /* ---------------- drawing ---------------- */
+
+  function drawCats() {
+    cats.replaceChildren(
+      ...CATS.map((c) =>
+        h(
+          'div',
+          {
+            f: true,
+            class: 'set-cat' + (c.id === cat ? ' active' : ''),
+            'data-cat': c.id,
+            onclick: () => open(c.id, true),
+          },
+          h('span', { class: 'set-cat-icon' }, c.icon),
+          h('span', null, c.label),
+          h('span', { class: 'set-chev' }, '›'),
+        ),
+      ),
+    );
+  }
+
+  function drawPane() {
+    const back = touch()
+      ? h('div', { f: true, class: 'set-back', onclick: () => closePhone() }, '‹ Усі налаштування')
+      : null;
+    pane.replaceChildren(...(back ? [back] : []), h('h2', null, CATS.find((c) => c.id === cat)!.label), ...SECTIONS[cat]());
+  }
+
+  /** `byUser`: chosen (click / OK) rather than just moved onto with the remote. */
+  function open(id: Cat, byUser: boolean) {
+    const changed = id !== cat;
+    cat = lastCat = id;
+    if (changed) {
+      cats.querySelectorAll('.set-cat').forEach((e) => e.classList.toggle('active', e.getAttribute('data-cat') === id));
+      drawPane();
+      pane.scrollTop = 0;
+    }
+    if (touch() && byUser) {
+      opened = true;
+      split.classList.add('opened');
+      if (!changed) drawPane();
+      content.scrollTop = 0;
+    } else if (byUser && !touch()) {
+      // OK / click on a section: go into it
+      const first = focusables(pane)[0];
+      if (first) focusEl(first);
+    }
+  }
+
+  function closePhone() {
+    opened = false;
+    split.classList.remove('opened');
+    const c = cats.querySelector<HTMLElement>(`[data-cat="${cat}"]`);
+    if (c) focusEl(c);
+  }
+
+  /** Redraw the open section, the focus stays on the same row. */
+  function redraw() {
+    const list = focusables(pane);
+    const idx = list.indexOf(document.activeElement as HTMLElement);
+    const top = pane.scrollTop;
+    drawPane();
+    pane.scrollTop = top;
+    keepFocus(idx);
+  }
+  let wantIdx = -1;
+  function keepFocus(idx = wantIdx) {
+    wantIdx = idx;
+    if (idx < 0) return;
+    const after = focusables(pane);
+    if (after[idx]) focusEl(after[idx]);
+  }
+
+  // remote: moving onto a section shows it at once. Watched through the `focused` mark (nav.ts sets it),
+  // not focus events: those don't come while the window itself isn't focused.
+  new MutationObserver(() => {
+    if (touch()) return;
+    const id = cats.querySelector('.set-cat.focused')?.getAttribute('data-cat') as Cat | null;
+    if (id && id !== cat) open(id, false);
+  }).observe(cats, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  pane.addEventListener('focusin', () => (wantIdx = -1));
+
+  drawCats();
+  drawPane();
+  if (touch() && opened) split.classList.add('opened');
+
   return {
     el,
     onBack: () => {
-      if (!closeList) return false;
-      closeList();
-      return true;
+      if (touch() && opened) {
+        closePhone();
+        return true;
+      }
+      return false;
     },
   };
 }

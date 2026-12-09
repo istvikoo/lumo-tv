@@ -59,11 +59,31 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     return !!to;
   }
 
+  // from one column to a neighbour that asks for it (`data-enter-active="all"`): its active item, whatever
+  // the height (Settings: "left" from any row → the open section, never the side menu below it)
+  const ownColumn = horizontal ? cur.closest<HTMLElement>('[data-nav-column]') : null;
+  if (ownColumn?.parentElement) {
+    for (const sib of Array.from(ownColumn.parentElement.children) as HTMLElement[]) {
+      if (sib === ownColumn || !sib.matches('[data-nav-column][data-enter-active="all"]')) continue;
+      const r = sib.getBoundingClientRect();
+      if ((dir === 'left' && r.right <= a.left) || (dir === 'right' && r.left >= a.right)) {
+        const t = sib.querySelector<HTMLElement>('.f.active') || sib.querySelector<HTMLElement>('.f');
+        if (t) {
+          focusEl(t, true);
+          return true;
+        }
+      }
+    }
+  }
+
   type Cand = { el: HTMLElement; main: number; cross: number; overlap: boolean };
   const cands: Cand[] = [];
   const inMenu = cur.classList.contains('menu-item');
+  // a column that keeps up / down inside itself (`data-nav-column`: the two panes of Settings)
+  const column = horizontal ? null : cur.closest<HTMLElement>('[data-nav-column]');
   for (const el of list) {
     if (el === cur) continue;
+    if (column && !column.contains(el)) continue;
     // up/down never cross between the side menu and the content: at the last
     // row "down" must stop, not jump into the menu (the menu is entered with "left")
     if (!horizontal && el.classList.contains('menu-item') !== inMenu) continue;
@@ -117,9 +137,11 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   if (target.classList.contains('menu-item') && !cur.classList.contains('menu-item')) {
     target = root.querySelector<HTMLElement>('.menu-item.active') || target;
   }
-  // up / down into a group that asks for it (seasons) → its active chip, not the nearest one
-  const group = horizontal ? null : target.closest<HTMLElement>('[data-enter-active]');
-  if (group && !group.contains(cur)) target = group.querySelector<HTMLElement>('.f.active') || target;
+  // up / down into a group that asks for it (seasons) → its active chip, not the nearest one;
+  // `data-enter-active="all"`: from the side as well (the sections of Settings)
+  const group = target.closest<HTMLElement>('[data-enter-active]');
+  if (group && !group.contains(cur) && (!horizontal || group.dataset.enterActive === 'all'))
+    target = group.querySelector<HTMLElement>('.f.active') || target;
   focusEl(target, true);
   return true;
 }
@@ -174,6 +196,9 @@ function sameColumn(row: Element, from: HTMLElement): HTMLElement | null {
  * don't fit: the open menu covers the first cards.
  */
 function besideMenu(cur: HTMLElement, list: HTMLElement[]): HTMLElement | null {
+  // a column of sections (Settings): its open one, wherever the menu item is
+  const sections = list.find((el) => el.closest('[data-nav-column][data-enter-active="all"]') && el.classList.contains('active'));
+  if (sections) return sections;
   const a = cur.getBoundingClientRect();
   const y = a.top + a.height / 2;
   const all = list
