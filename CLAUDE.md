@@ -221,7 +221,7 @@ Setting `posterQuality`, films only (like in Lampa, which takes `release_quality
 
 ## Automatic choice of a release (v0.14.0)
 
-Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, nCore, hevc). Anime too; it is searched by name alone (`searchText`).
+Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, any tracker, any codec — 0.28.1, at the user's request for a first start; before: nCore, hevc). Anime too; it is searched by name alone (`searchText`).
 - **Opening a title only searches; nothing is added to TorrServer before a button is pressed** (nCore: ratio, hit'n'run).
   Episodes come from release titles + TMDB, so a file may be missing → toast, that release is skipped for that episode.
 - Quality is required. Series: preferred tracker (if it has at least half of the season) → how much of the season one source
