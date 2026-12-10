@@ -491,32 +491,6 @@ export function settingsScreen(): Screen {
     const out: HTMLElement[] = [];
     out.push(note(t('Зазвичай усе тут приходить з віддаленого конфігу — змінювати не треба.')));
 
-    out.push(sub(t('Каталог (TMDB)')));
-    out.push(textRow(t('Ключ TMDB'), 'tmdbKey', { secret: true, placeholder: t('не вказано') }));
-    out.push(textRow(t('API адреса (для проксі)'), 'tmdbApi'));
-    out.push(textRow(t('Адреса картинок'), 'tmdbImg'));
-    out.push(testRow(t('Перевірити TMDB'), async () => {
-      await tmdb('/configuration');
-      return t('TMDB працює');
-    }));
-
-    out.push(sub(t('Парсер торрентів')));
-    out.push(
-      choiceRow<ParserType>(t('Тип'), 'parserType', [
-        { id: 'prowlarr', label: 'Prowlarr' },
-        { id: 'jackett', label: 'Jackett' },
-      ]),
-    );
-    out.push(textRow(t('Адреса'), 'parserUrl', { placeholder: t('напр. 192.168.1.10:9696') }));
-    out.push(textRow(t('API ключ'), 'parserKey', { secret: true, placeholder: t('не вказано') }));
-    out.push(testRow(t('Перевірити парсер'), () => testSource('main')));
-
-    out.push(sub(t('Додаткове джерело (Jackett API)')));
-    out.push(toggleRow(t('Увімкнено'), 'src2On'));
-    out.push(textRow(t('Адреса'), 'src2Url', { placeholder: t('напр. https://jac.red') }));
-    out.push(textRow(t('API ключ (якщо треба)'), 'src2Key', { secret: true, placeholder: t('без ключа') }));
-    out.push(testRow(t('Перевірити джерело'), () => testSource('extra')));
-
     out.push(sub('TorrServer'));
     if (canLocalTs()) {
       out.push(
@@ -565,6 +539,23 @@ export function settingsScreen(): Screen {
       out.push(testRow(t('Перевірити TorrServer'), echo));
     }
 
+    out.push(sub(t('Парсер торрентів')));
+    out.push(
+      choiceRow<ParserType>(t('Тип'), 'parserType', [
+        { id: 'prowlarr', label: 'Prowlarr' },
+        { id: 'jackett', label: 'Jackett' },
+      ]),
+    );
+    out.push(textRow(t('Адреса'), 'parserUrl', { placeholder: t('напр. 192.168.1.10:9696') }));
+    out.push(textRow(t('API ключ'), 'parserKey', { secret: true, placeholder: t('не вказано') }));
+    out.push(testRow(t('Перевірити парсер'), () => testSource('main')));
+
+    out.push(sub(t('Додаткове джерело (Jackett API)')));
+    out.push(toggleRow(t('Увімкнено'), 'src2On'));
+    out.push(textRow(t('Адреса'), 'src2Url', { placeholder: t('напр. https://jac.red') }));
+    out.push(textRow(t('API ключ (якщо треба)'), 'src2Key', { secret: true, placeholder: t('без ключа') }));
+    out.push(testRow(t('Перевірити джерело'), () => testSource('extra')));
+
     out.push(sub(t('Віддалений конфіг')));
     out.push(textRow(t('Адреса конфігу (JSON)'), 'configUrl', { placeholder: t('не вказано') }));
     const at = remoteUpdatedAt();
@@ -589,6 +580,15 @@ export function settingsScreen(): Screen {
         redraw();
       }),
     );
+
+    out.push(sub(t('Каталог (TMDB)')));
+    out.push(textRow(t('Ключ TMDB'), 'tmdbKey', { secret: true, placeholder: t('не вказано') }));
+    out.push(textRow(t('API адреса (для проксі)'), 'tmdbApi'));
+    out.push(textRow(t('Адреса картинок'), 'tmdbImg'));
+    out.push(testRow(t('Перевірити TMDB'), async () => {
+      await tmdb('/configuration');
+      return t('TMDB працює');
+    }));
     return out;
   }
 

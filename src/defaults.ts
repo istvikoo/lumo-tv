@@ -31,7 +31,8 @@ export const DEFAULTS: Settings = {
   parserType: 'prowlarr',
   parserUrl: env.VITE_PARSER_URL || '',
   parserKey: env.VITE_PARSER_KEY || '',
-  tsUrl: env.VITE_TS_URL || '',
+  // TorrServer on this very device (the TorrServer app on Android, the program on a Mac) unless told otherwise
+  tsUrl: env.VITE_TS_URL || 'http://127.0.0.1:8090',
   tsUser: env.VITE_TS_USER || '',
   tsPass: env.VITE_TS_PASS || '',
   tsMode: 'remote',

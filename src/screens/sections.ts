@@ -14,7 +14,7 @@ import { askChoice } from '../ui/modal';
 import { toast } from '../ui/dom';
 import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen, settingsAt } from './settings';
-import { isLocal } from '../api/torrserver';
+import { isLocal, echo } from '../api/torrserver';
 import { openAll } from './all';
 import { t } from '../i18n';
 
@@ -179,7 +179,17 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     return s;
   }
   // the public build has no TorrServer: say what is needed to watch (the catalog works anyway)
-  if (active === 'home' && !settings().tsUrl.trim() && !isLocal()) content.appendChild(noTsBox());
+  // no TorrServer answers (the public build's default 127.0.0.1:8090 with nothing there): say what is needed to watch
+  if (active === 'home' && !isLocal()) {
+    const slot = h('div');
+    content.appendChild(slot);
+    const answers = settings().tsUrl.trim()
+      ? Promise.race([echo().then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]).catch(() => false)
+      : Promise.resolve(false);
+    answers.then((ok) => {
+      if (!ok && slot.isConnected) slot.replaceWith(noTsBox());
+    });
+  }
   const spin = loader();
   const slots = rows.map(() => h('div'));
   append(content, [spin, ...slots]);

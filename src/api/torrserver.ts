@@ -60,9 +60,9 @@ export async function echo(): Promise<string> {
 }
 
 export async function add(link: string, title: string, poster: string): Promise<TsTorrent> {
-  const t = await torrents({ action: 'add', link, title, poster, save_to_db: false });
-  if (!t || !t.hash) throw new Error(t('TorrServer не зміг додати торрент'));
-  return t;
+  const added = await torrents({ action: 'add', link, title, poster, save_to_db: false });
+  if (!added || !added.hash) throw new Error(t('TorrServer не зміг додати торрент'));
+  return added;
 }
 
 export function get(hash: string): Promise<TsTorrent> {
