@@ -86,8 +86,8 @@ The repository is **public** since 2026-12-03, so are its releases.
 ## Sync through Firebase (v0.27.0)
 
 The user's choice after the own server (below): self-service accounts, no VPS. Firebase project `lumo-sync` (Spark, free), the user's Google
-account; Authentication e-mail/password, Firestore `eur3`. Config = settings `fbApiKey`, `fbProject` (gist; full builds bake `VITE_FB_*`,
-release builds don't). The web key is not a secret, the rules protect the data.
+account; Authentication e-mail/password, Firestore `eur3`. Config = settings `fbApiKey`, `fbProject` (gist; full builds bake `VITE_FB_*`, and since 0.28.0 the public release
+builds too — the user wants strangers to have sync with their own accounts; `release.mjs` lets these two values through its scan). The web key is not a secret, the rules protect the data.
 - **Accounts**: everyone signs up themselves in Settings → Синхронізація (e-mail, password twice) or on the TV via «Увійти через телефон (QR)»
   → `docs/tv/` on any phone. «Забули пароль» = Firebase's reset e-mail. Signing in where another account's data is → ask: wipe or merge
   (`sync-uid`) — two buttons, «Об’єднати» first and focused, asked only if favorites / history / progress / ticks / follows are here

@@ -77,6 +77,18 @@ if (!secrets.length) console.warn('! .env.local не знайдено: нема 
 // catalog works at once without a key on the device. Not a secret: it only reads the catalog, rate-limited.
 env.VITE_TMDB_API = 'https://lumo-tmdb.lumo-appapi.workers.dev/3';
 
+// Firebase (sync with own accounts) goes into the public build too, at the user's request (2026-12-10): its web key is
+// not a secret — it only names the project; firebase/firestore.rules keep every account to its own data. These two
+// values are therefore not searched for below; every other .env.local value still is.
+const PUBLIC = ['VITE_FB_API_KEY', 'VITE_FB_PROJECT'];
+for (const k of PUBLIC) {
+  const line = fs.existsSync('.env.local') && fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).find((l) => l.startsWith(k + '='));
+  const v = line ? line.slice(k.length + 1).trim().replace(/^["']|["']$/g, '') : '';
+  if (!v) continue;
+  env[k] = v;
+  for (let i = secrets.length - 1; i >= 0; i--) if (secrets[i] === v) secrets.splice(i, 1);
+}
+
 console.log(`\n▶ Збираю ${tag} без приватних значень…`);
 const run = (script) => sh(win ? 'npm.cmd' : 'npm', ['run', script], { env });
 run('build');
