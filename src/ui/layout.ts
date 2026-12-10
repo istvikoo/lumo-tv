@@ -5,6 +5,7 @@ import { read, write } from '../store';
 import { mergeOrder } from '../next';
 import { grabKeys, onHold } from '../input';
 import { focusEl } from '../nav';
+import { t } from '../i18n';
 
 const ICONS: Record<Section | 'more', string> = {
   home: '<path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/>',
@@ -23,16 +24,16 @@ const ICONS: Record<Section | 'more', string> = {
 };
 
 const LABELS: [Section, string][] = [
-  ['home', 'Головна'],
-  ['movies', 'Фільми'],
-  ['tv', 'Серіали'],
-  ['cartoons', 'Мультфільми'],
-  ['anime', 'Аніме'],
-  ['search', 'Пошук'],
-  ['updates', 'Оновлення'],
-  ['favorites', 'Закладки'],
-  ['history', 'Історія'],
-  ['settings', 'Налаштування'],
+  ['home', t('Головна')],
+  ['movies', t('Фільми')],
+  ['tv', t('Серіали')],
+  ['cartoons', t('Мультфільми')],
+  ['anime', t('Аніме')],
+  ['search', t('Пошук')],
+  ['updates', t('Оновлення')],
+  ['favorites', t('Закладки')],
+  ['history', t('Історія')],
+  ['settings', t('Налаштування')],
 ];
 
 const ORDER = 'menu-order';
@@ -66,7 +67,7 @@ function moveItem(menu: HTMLElement, el: HTMLElement) {
     el.classList.remove('moving');
     if (!el.isConnected) return;
     write(ORDER, Array.from(menu.querySelectorAll('.menu-item')).map((x) => x.getAttribute('data-id')));
-    toast('Порядок розділів збережено');
+    toast(t('Порядок розділів збережено'));
   };
   const onClick = (e: MouseEvent) => {
     e.preventDefault();
@@ -83,7 +84,7 @@ function moveItem(menu: HTMLElement, el: HTMLElement) {
     const all = items();
     place(all[all.indexOf(el) + (k === 'up' || k === 'left' ? -1 : 1)]);
   });
-  toast('Переміщуй кнопками ↑ ↓, потім натисни OK', 4000);
+  toast(t('Переміщуй кнопками ↑ ↓, потім натисни OK'), 4000);
 }
 
 function icon(s: Section | 'more') {
@@ -167,7 +168,7 @@ export function withMenu(active: Section, content: HTMLElement): HTMLElement {
     { class: 'menu-item m-more' + (hiddenActive ? ' active' : ''), onclick: () => openMore(active) },
     icon('more'),
     moreBadge,
-    h('span', { class: 'label' }, 'Ще'),
+    h('span', { class: 'label' }, t('Ще')),
   );
   const menu: HTMLElement = h(
     'nav',

@@ -11,6 +11,7 @@ import { contentReady, current, type Screen } from '../router';
 import { noKeyBox } from './sections';
 import { isAndroid, isDesktop } from '../platform';
 import { focusEl } from '../nav';
+import { t } from '../i18n';
 
 const WAIT = 350; // ms after the last letter
 const ANIME_WAIT = 900; // …for AniList: it allows about 30 requests a minute
@@ -50,7 +51,7 @@ export function searchScreen(): Screen {
   let runId = 0; // bumps on every search; older responses are ignored
   let timer = 0;
   let idleShown = false;
-  const PLACEHOLDER = 'Фільм, серіал, мультфільм або аніме';
+  const PLACEHOLDER = t('Фільм, серіал, мультфільм або аніме');
 
   const text = h('span', { class: 'search-text' });
   const input = h('input', { class: 'search-input', type: 'text', placeholder: PLACEHOLDER, spellcheck: false, autocomplete: 'off' });
@@ -121,10 +122,10 @@ export function searchScreen(): Screen {
           h(
             'div',
             { class: 'chips' },
-            h('span', { class: 'hints-label' }, 'Нещодавні'),
+            h('span', { class: 'hints-label' }, t('Нещодавні')),
             past.map((q) => chip(q, () => choose(q))),
             chip(
-              'Очистити',
+              t('Очистити'),
               () => {
                 write('searches', []);
                 idle();
@@ -150,7 +151,7 @@ export function searchScreen(): Screen {
     const my = ++runId;
     const q = lastQuery.trim();
     bar.classList.add('busy');
-    if (!results.firstChild) results.appendChild(loader('Шукаю…'));
+    if (!results.firstChild) results.appendChild(loader(t('Шукаю…')));
     try {
       const rows = [searchRow('movie', q), searchRow('tv', q)];
       const groups = await Promise.all(rows.map((r) => r.load(1)));
@@ -165,11 +166,11 @@ export function searchScreen(): Screen {
         groups.forEach((g, i) => {
           if (g.length) results.appendChild(rowEl(rows[i].title, g, rows[i]));
         });
-        if (!results.firstChild) results.appendChild(loader('Шукаю серед аніме…'));
+        if (!results.firstChild) results.appendChild(loader(t('Шукаю серед аніме…')));
         // for releases TMDB doesn't know (or a precise query like "Show S02E07 1080p")
         hints.appendChild(
           chip(
-            `🔍 Шукати торренти: «${q}»`,
+            t('🔍 Шукати торренти: «{0}»', q),
             () => {
               remember(q);
               openTorrents(freeCard(q), q);
@@ -191,7 +192,7 @@ export function searchScreen(): Screen {
     if (!jump) await new Promise((r) => setTimeout(r, ANIME_WAIT - WAIT));
     if (my !== runId) return;
     let list: Card[] = [];
-    let text = 'У каталозі нічого не знайдено. Спробуй інакше або пошукай торренти.';
+    let text = t('У каталозі нічого не знайдено. Спробуй інакше або пошукай торренти.');
     try {
       list = await aniSearch(q);
     } catch (e: any) {
@@ -199,7 +200,7 @@ export function searchScreen(): Screen {
     }
     if (my !== runId) return;
     if (!other) results.innerHTML = '';
-    if (list.length) results.appendChild(rowEl('Аніме', list));
+    if (list.length) results.appendChild(rowEl(t('Аніме'), list));
     else if (!other) results.appendChild(h('p', { class: 'muted' }, text));
     if (jump && !other && list.length) focusResult();
     contentReady(s);
@@ -216,7 +217,7 @@ export function searchScreen(): Screen {
 
   /** Android's own dialog: system keyboard and voice. */
   const system = async () => {
-    const label = 'Назва фільму чи серіалу';
+    const label = t('Назва фільму чи серіалу');
     const v = isAndroid ? window.prompt(label, lastQuery) : await askText(label, lastQuery);
     if (v !== null) setQuery(v, true);
   };
@@ -227,8 +228,8 @@ export function searchScreen(): Screen {
       type: (x) => setQuery(lastQuery + x),
       erase: () => setQuery(lastQuery.slice(0, -1)),
       more: [
-        { label: 'Очистити', run: () => setQuery(''), span: 3 },
-        { label: 'Голос / клавіатура', run: system, span: 4 },
+        { label: t('Очистити'), run: () => setQuery(''), span: 3 },
+        { label: t('Голос / клавіатура'), run: system, span: 4 },
       ],
     });
     let lastKey: HTMLElement | null = null;

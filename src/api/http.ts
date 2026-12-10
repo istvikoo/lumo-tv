@@ -1,4 +1,5 @@
 import { log } from '../log';
+import { t } from '../i18n';
 // On Android, CapacitorHttp patches window.fetch to go through native code;
 // on macOS requests go through Electron's main process. Either way CORS does
 // not apply to Prowlarr / Jackett / TorrServer.
@@ -25,8 +26,8 @@ export async function request<T = any>(
   if (window.lumo) {
     const r = await window.lumo.fetch(url, { method: opts.method || 'GET', headers, body, timeout });
     if (r.error) log('warn', r.error === 'timeout' ? 'timeout' : 'network error', redact(url));
-    if (r.error === 'timeout') throw new Error('Час очікування вичерпано: ' + host(url));
-    if (r.error) throw new Error('Немає з’єднання з ' + host(url));
+    if (r.error === 'timeout') throw new Error(t('Час очікування вичерпано: ') + host(url));
+    if (r.error) throw new Error(t('Немає з’єднання з ') + host(url));
     return handle<T>(url, r.status, r.text);
   }
   // Own timer around the whole request incl. body: Capacitor's native POST
@@ -37,7 +38,7 @@ export async function request<T = any>(
     timer = window.setTimeout(() => {
       ctrl?.abort();
       log('warn', 'timeout', redact(url));
-      reject(new Error('Час очікування вичерпано: ' + host(url)));
+      reject(new Error(t('Час очікування вичерпано: ') + host(url)));
     }, timeout);
   });
   const doFetch = async () => {
@@ -46,8 +47,8 @@ export async function request<T = any>(
       res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
     } catch (e: any) {
       log('warn', e?.name === 'AbortError' ? 'timeout' : 'network error', redact(url));
-      if (e?.name === 'AbortError') throw new Error('Час очікування вичерпано: ' + host(url));
-      throw new Error('Немає з’єднання з ' + host(url));
+      if (e?.name === 'AbortError') throw new Error(t('Час очікування вичерпано: ') + host(url));
+      throw new Error(t('Немає з’єднання з ') + host(url));
     }
     return { status: res.status, text: await res.text() };
   };
@@ -65,8 +66,8 @@ function handle<T>(url: string, status: number, text: string): T {
   if (status < 200 || status >= 300) {
     log('warn', `HTTP ${status}`, redact(url));
     if (status === 401 || status === 403)
-      throw new HttpError('Доступ заборонено (перевір ключ / пароль): ' + host(url), status, text);
-    throw new HttpError(`Помилка ${status}: ${host(url)}`, status, text);
+      throw new HttpError(t('Доступ заборонено (перевір ключ / пароль): ') + host(url), status, text);
+    throw new HttpError(t('Помилка {0}: {1}', status, host(url)), status, text);
   }
   if (!text) return null as T;
   try {

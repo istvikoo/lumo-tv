@@ -1,5 +1,6 @@
 import { request, trimSlash } from './http';
 import { settings, type Card } from '../store';
+import { t } from '../i18n';
 
 const cache = new Map<string, { t: number; data: any }>();
 const TTL = 10 * 60 * 1000;
@@ -18,7 +19,7 @@ export function tmdbReady(): boolean {
 export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const s = settings();
   const key = s.tmdbKey.trim();
-  if (!tmdbReady()) throw new Error('Вкажи ключ TMDB у налаштуваннях');
+  if (!tmdbReady()) throw new Error(t('Вкажи ключ TMDB у налаштуваннях'));
   const q: Record<string, string> = { language: s.lang };
   for (const k in params) q[k] = String(params[k]);
   const headers: Record<string, string> = {};
@@ -142,13 +143,13 @@ const watchedNow = {
 
 // Home order: (Оновлення) → these → (Схожі на: …)
 export const homeRows: Row[] = [
-  { title: 'У тренді', load: list('/trending/all/week') },
-  { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
-  { title: 'Фільми, які зараз дивляться', load: watchedNow.films },
-  { title: 'Серіали, які зараз дивляться', load: watchedNow.series },
-  { title: 'Популярні фільми', load: list('/movie/popular', 'movie') },
-  { title: 'Найкращі серіали', load: seriesList('/tv/top_rated') },
-  { title: 'Найкращі фільми', load: list('/movie/top_rated', 'movie') },
+  { title: t('У тренді'), load: list('/trending/all/week') },
+  { title: t('Зараз у кіно'), load: list('/movie/now_playing', 'movie') },
+  { title: t('Фільми, які зараз дивляться'), load: watchedNow.films },
+  { title: t('Серіали, які зараз дивляться'), load: watchedNow.series },
+  { title: t('Популярні фільми'), load: list('/movie/popular', 'movie') },
+  { title: t('Найкращі серіали'), load: seriesList('/tv/top_rated') },
+  { title: t('Найкращі фільми'), load: list('/movie/top_rated', 'movie') },
 ];
 
 const day = (offset: number) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
@@ -167,24 +168,24 @@ const studio = (title: string, company: number): Row => ({
 
 export function cartoonRows(): Row[] {
   return [
-    { title: 'Мультфільми, які зараз дивляться', load: watchedNow.cartoons },
-    { title: 'Мультсеріали, які зараз дивляться', load: watchedNow.cartoonSeries },
+    { title: t('Мультфільми, які зараз дивляться'), load: watchedNow.cartoons },
+    { title: t('Мультсеріали, які зараз дивляться'), load: watchedNow.cartoonSeries },
     {
-      title: 'Нові мультфільми',
+      title: t('Нові мультфільми'),
       load: cartoonList('/discover/movie', 'movie', {
         'primary_release_date.gte': day(-120),
         'primary_release_date.lte': day(0),
         sort_by: 'popularity.desc',
       }),
     },
-    { title: 'Популярні мультфільми', load: cartoonList('/discover/movie', 'movie', { sort_by: 'popularity.desc' }) },
-    { title: 'Популярні мультсеріали', load: cartoonList('/discover/tv', 'tv', { sort_by: 'popularity.desc' }) },
+    { title: t('Популярні мультфільми'), load: cartoonList('/discover/movie', 'movie', { sort_by: 'popularity.desc' }) },
+    { title: t('Популярні мультсеріали'), load: cartoonList('/discover/tv', 'tv', { sort_by: 'popularity.desc' }) },
     {
-      title: 'Для малечі',
+      title: t('Для малечі'),
       load: cartoonList('/discover/tv', 'tv', { with_genres: '16,10762', sort_by: 'popularity.desc' }),
     },
     {
-      title: 'Найкращі мультфільми',
+      title: t('Найкращі мультфільми'),
       load: cartoonList('/discover/movie', 'movie', { 'vote_count.gte': 1000, sort_by: 'vote_average.desc' }),
     },
     studio('Pixar', 3),
@@ -194,15 +195,15 @@ export function cartoonRows(): Row[] {
     studio('Sony Animation', 2251),
     studio('LAIKA', 11537),
     {
-      title: 'Українська анімація',
+      title: t('Українська анімація'),
       load: cartoonList('/discover/movie', 'movie', { with_original_language: 'uk', sort_by: 'popularity.desc' }),
     },
     {
-      title: 'Українські мультсеріали',
+      title: t('Українські мультсеріали'),
       load: cartoonList('/discover/tv', 'tv', { with_original_language: 'uk', sort_by: 'popularity.desc' }),
     },
     {
-      title: 'Для дорослих',
+      title: t('Для дорослих'),
       load: cartoonList('/discover/tv', 'tv', {
         without_genres: '10762,10751', // not kids / family
         with_original_language: 'en',
@@ -213,15 +214,15 @@ export function cartoonRows(): Row[] {
 }
 
 export const movieRows: Row[] = [
-  { title: 'Зараз дивляться', load: watchedNow.films },
-  { title: 'Популярні', load: list('/movie/popular', 'movie') },
-  { title: 'Зараз у кіно', load: list('/movie/now_playing', 'movie') },
-  { title: 'Найкращі', load: list('/movie/top_rated', 'movie') },
-  { title: 'Бойовики', load: list('/discover/movie', 'movie', { with_genres: 28, sort_by: 'popularity.desc' }) },
-  { title: 'Комедії', load: list('/discover/movie', 'movie', { with_genres: 35, sort_by: 'popularity.desc' }) },
-  { title: 'Жахи', load: list('/discover/movie', 'movie', { with_genres: 27, sort_by: 'popularity.desc' }) },
-  { title: 'Фантастика', load: list('/discover/movie', 'movie', { with_genres: 878, sort_by: 'popularity.desc' }) },
-  { title: 'Мультфільми', load: list('/discover/movie', 'movie', { with_genres: 16, sort_by: 'popularity.desc' }) },
+  { title: t('Зараз дивляться'), load: watchedNow.films },
+  { title: t('Популярні'), load: list('/movie/popular', 'movie') },
+  { title: t('Зараз у кіно'), load: list('/movie/now_playing', 'movie') },
+  { title: t('Найкращі'), load: list('/movie/top_rated', 'movie') },
+  { title: t('Бойовики'), load: list('/discover/movie', 'movie', { with_genres: 28, sort_by: 'popularity.desc' }) },
+  { title: t('Комедії'), load: list('/discover/movie', 'movie', { with_genres: 35, sort_by: 'popularity.desc' }) },
+  { title: t('Жахи'), load: list('/discover/movie', 'movie', { with_genres: 27, sort_by: 'popularity.desc' }) },
+  { title: t('Фантастика'), load: list('/discover/movie', 'movie', { with_genres: 878, sort_by: 'popularity.desc' }) },
+  { title: t('Мультфільми'), load: list('/discover/movie', 'movie', { with_genres: 16, sort_by: 'popularity.desc' }) },
 ];
 
 const FRESH = -5 * 365; // days: older shows would fill every list sorted by popularity
@@ -237,9 +238,9 @@ export function tvRows(): Row[] {
     load: seriesList('/discover/tv', { ...series, with_genres: id, 'first_air_date.gte': day(FRESH), 'vote_count.gte': 20 }),
   });
   return [
-    { title: 'Зараз дивляться', load: watchedNow.series },
+    { title: t('Зараз дивляться'), load: watchedNow.series },
     {
-      title: 'Онгоінги',
+      title: t('Онгоінги'),
       load: seriesList('/discover/tv', {
         ...series,
         'air_date.gte': day(-7),
@@ -248,11 +249,11 @@ export function tvRows(): Row[] {
       }),
     },
     {
-      title: 'Нові серіали',
+      title: t('Нові серіали'),
       load: seriesList('/discover/tv', { ...series, 'first_air_date.gte': day(HALF_YEAR), 'first_air_date.lte': day(0) }),
     },
     {
-      title: 'Популярні останніх років',
+      title: t('Популярні останніх років'),
       load: seriesList('/discover/tv', {
         ...series,
         'first_air_date.gte': day(FRESH),
@@ -260,12 +261,12 @@ export function tvRows(): Row[] {
         'vote_count.gte': 20,
       }),
     },
-    { title: 'Найкращі за весь час', load: seriesList('/tv/top_rated') },
-    genre('Драми', 18),
-    genre('Кримінал', 80),
-    genre('Фантастика', 10765),
+    { title: t('Найкращі за весь час'), load: seriesList('/tv/top_rated') },
+    genre(t('Драми'), 18),
+    genre(t('Кримінал'), 80),
+    genre(t('Фантастика'), 10765),
     {
-      title: 'Анімація',
+      title: t('Анімація'),
       load: seriesList('/discover/tv', { ...popular, with_genres: 16, 'first_air_date.gte': day(FRESH) }),
     },
   ];
@@ -298,6 +299,6 @@ export async function animeHits(query: string): Promise<{ type: 'movie' | 'tv'; 
 
 /** Films and series are searched apart, so each has its own row with its own further pages. */
 export const searchRow = (type: 'movie' | 'tv', query: string): Row => ({
-  title: type === 'movie' ? 'Фільми' : 'Серіали',
+  title: type === 'movie' ? t('Фільми') : t('Серіали'),
   load: list(`/search/${type}`, type, { query, include_adult: 'false' }),
 });

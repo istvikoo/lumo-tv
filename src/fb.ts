@@ -6,6 +6,7 @@
 import { request, HttpError } from './api/http';
 import { read, write, settings } from './store';
 import type { Op } from './syncdata';
+import { t, uiLang } from './i18n';
 
 const AUTH = 'fb-auth';
 
@@ -58,17 +59,17 @@ export function fbCode(e: unknown): string {
 export function fbMessage(e: unknown): string {
   const c = fbCode(e);
   const known: Record<string, string> = {
-    EMAIL_EXISTS: 'Акаунт з цією поштою вже є — увійди',
-    INVALID_LOGIN_CREDENTIALS: 'Неправильна пошта або пароль',
-    INVALID_PASSWORD: 'Неправильна пошта або пароль',
-    EMAIL_NOT_FOUND: 'Неправильна пошта або пароль',
-    INVALID_EMAIL: 'Це не схоже на адресу пошти',
-    WEAK_PASSWORD: 'Пароль закороткий: щонайменше 6 символів',
-    MISSING_PASSWORD: 'Введи пароль',
-    TOO_MANY_ATTEMPTS_TRY_LATER: 'Забагато спроб, спробуй пізніше',
-    USER_DISABLED: 'Цей акаунт вимкнено',
-    OPERATION_NOT_ALLOWED: 'Вхід за поштою вимкнено в Firebase',
-    PERMISSION_DENIED: 'Firebase не дозволив (правила доступу)',
+    EMAIL_EXISTS: t('Акаунт з цією поштою вже є — увійди'),
+    INVALID_LOGIN_CREDENTIALS: t('Неправильна пошта або пароль'),
+    INVALID_PASSWORD: t('Неправильна пошта або пароль'),
+    EMAIL_NOT_FOUND: t('Неправильна пошта або пароль'),
+    INVALID_EMAIL: t('Це не схоже на адресу пошти'),
+    WEAK_PASSWORD: t('Пароль закороткий: щонайменше 6 символів'),
+    MISSING_PASSWORD: t('Введи пароль'),
+    TOO_MANY_ATTEMPTS_TRY_LATER: t('Забагато спроб, спробуй пізніше'),
+    USER_DISABLED: t('Цей акаунт вимкнено'),
+    OPERATION_NOT_ALLOWED: t('Вхід за поштою вимкнено в Firebase'),
+    PERMISSION_DENIED: t('Firebase не дозволив (правила доступу)'),
   };
   return known[c] || (e instanceof Error ? e.message : String(e));
 }
@@ -121,14 +122,14 @@ export const fbResetPassword = (email: string) =>
 /** A fresh ID token (they live an hour). A dead refresh token (account removed / password changed) → signed out. */
 async function idToken(): Promise<string> {
   const a = fbUser();
-  if (!a) throw new Error('Не виконано вхід');
+  if (!a) throw new Error(t('Не виконано вхід'));
   if (Date.now() < a.exp) return a.id;
   try {
     return (await fbUseRefresh(a.refresh)).id;
   } catch (e) {
     if (e instanceof HttpError && (e.status === 400 || e.status === 401 || e.status === 403)) {
       fbSignOut();
-      throw new Error('Вхід застарів — увійди знову');
+      throw new Error(t('Вхід застарів — увійди знову'));
     }
     throw e;
   }
@@ -245,7 +246,7 @@ function randomId(n = 32): string {
  */
 export function tvPairing(): { url: string; code: string; wait: (stop: () => boolean) => Promise<FbAuth | null> } {
   const id = randomId();
-  const url = `${TV_PAGE}#p=${id}&k=${encodeURIComponent(key())}&pr=${encodeURIComponent(project())}`;
+  const url = `${TV_PAGE}#p=${id}&k=${encodeURIComponent(key())}&pr=${encodeURIComponent(project())}&l=${uiLang()}`;
   const wait = async (stop: () => boolean) => {
     const end = Date.now() + 15 * 60 * 1000;
     while (Date.now() < end && !stop()) {

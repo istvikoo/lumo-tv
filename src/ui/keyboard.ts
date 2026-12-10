@@ -2,12 +2,13 @@
 // of the screen and gives the text only when it is closed.
 import { h } from './dom';
 import { read, settings, write } from '../store';
+import { t } from '../i18n';
 
 const EN = { label: 'ENG', letters: 'abcdefghijklmnopqrstuvwxyz' };
 /** By the interface language; English is always there. At most 35 letters each. */
 const OWN: Record<string, { label: string; letters: string }> = {
-  uk: { label: 'УКР', letters: 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя’' },
-  ru: { label: 'РУС', letters: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя' },
+  uk: { label: t('УКР'), letters: 'абвгґдеєжзиіїйклмнопрстуфхцчшщьюя’' },
+  ru: { label: t('РУС'), letters: 'абвгдеёжзийклмнопрстуфхцчшщъыьэюя' },
   hu: { label: 'MAG', letters: 'aábcdeéfghiíjklmnoóöőpqrstuúüűvwxyz' },
 };
 const MOST = 35;
@@ -72,7 +73,7 @@ export function keyboardEl(opts: {
       'div',
       { class: 'keys' },
       own ? langKey : null,
-      big({ label: 'пробіл', run: () => opts.type(' '), span: own ? 3 : 5 }),
+      big({ label: t('пробіл'), run: () => opts.type(' '), span: own ? 3 : 5 }),
       big({ label: '⌫', run: opts.erase, span: 2 }),
       opts.more.map(big),
     ),

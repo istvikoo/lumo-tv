@@ -1,6 +1,7 @@
 import { h } from './dom';
 import { focusEl, move } from '../nav';
 import { grabKeys } from '../input';
+import { t } from '../i18n';
 
 /**
  * Text input dialog with a real <input>. Used on macOS / browser
@@ -41,7 +42,7 @@ export function askText(label: string, value: string, secret = false): Promise<s
           'div',
           { class: 'modal-buttons' },
           h('button', { class: 'btn primary', onclick: () => done(input.value) }, 'OK'),
-          h('button', { class: 'btn', onclick: () => done(null) }, 'Скасувати'),
+          h('button', { class: 'btn', onclick: () => done(null) }, t('Скасувати')),
         ),
       ),
     );

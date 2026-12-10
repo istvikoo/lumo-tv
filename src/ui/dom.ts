@@ -1,4 +1,5 @@
 import { log } from '../log';
+import { t } from '../i18n';
 type Child = Node | string | number | null | undefined | false;
 type Props = Record<string, any> | null;
 
@@ -54,7 +55,7 @@ export function toast(text: string, ms = 3000) {
   toastTimer = window.setTimeout(() => t.classList.remove('show'), ms);
 }
 
-export function loader(text = 'Завантаження…') {
+export function loader(text = t('Завантаження…')) {
   return h('div', { class: 'loader' }, h('div', { class: 'spinner' }), h('div', null, text));
 }
 
@@ -64,13 +65,13 @@ export function errorBox(e: unknown, retry?: () => void) {
     'div',
     { class: 'error' },
     h('div', null, msg),
-    retry && h('button', { f: true, class: 'btn', onclick: retry }, 'Спробувати ще'),
+    retry && h('button', { f: true, class: 'btn', onclick: retry }, t('Спробувати ще')),
   );
 }
 
 export function formatSize(bytes: number) {
   if (!bytes) return '';
-  const u = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+  const u = [t('Б'), t('КБ'), t('МБ'), t('ГБ'), t('ТБ')];
   let i = 0;
   while (bytes >= 1024 && i < u.length - 1) {
     bytes /= 1024;

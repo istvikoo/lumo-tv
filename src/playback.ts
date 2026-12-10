@@ -11,6 +11,7 @@ import { details } from './api/title';
 import { log } from './log';
 import { toast } from './ui/dom';
 import { isAndroid } from './platform';
+import { t } from './i18n';
 
 export interface Play {
   card: Card;
@@ -48,7 +49,7 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
   if (watched) markWatched(p.hash, p.file, p.wkey);
   else if (result?.duration)
-    toast(`Зупинено на ${Math.round(((result.position || 0) / result.duration) * 100)} % — поки не позначаю як переглянуте`, 4000);
+    toast(t('Зупинено на {0} % — поки не позначаю як переглянуте', Math.round(((result.position || 0) / result.duration) * 100)), 4000);
   addHistory(p.card);
   saveProgress(p);
   notePlayed(p, () => details('tv', p.card.id)).catch((e) => log('warn', 'follow not started:', p.card.title, e));

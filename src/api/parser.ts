@@ -4,6 +4,7 @@
 import { request, normalizeUrl } from './http';
 import { read, settings, write, type ParserType } from '../store';
 import { codecOf } from '../autopick';
+import { t } from '../i18n';
 
 export interface TorrentResult {
   title: string;
@@ -240,7 +241,7 @@ export async function searchBound(
   // the source may have been renamed / replaced in settings: then ask all of them
   const own = list.filter((s) => s.name === bound.source);
   const use = own.length ? own : list;
-  if (!use.length) throw new Error('Не налаштовано жодного джерела торрентів');
+  if (!use.length) throw new Error(t('Не налаштовано жодного джерела торрентів'));
   const settled = await Promise.all(
     use.map((src) =>
       searchOne(
@@ -261,7 +262,7 @@ export async function searchBound(
 export async function testSource(which: 'main' | 'extra'): Promise<string> {
   const s = settings();
   if (which === 'main') {
-    if (!s.parserUrl.trim()) throw new Error('Адресу парсера не вказано');
+    if (!s.parserUrl.trim()) throw new Error(t('Адресу парсера не вказано'));
     const base = normalizeUrl(s.parserUrl);
     if (s.parserType === 'prowlarr') {
       const st = await request<any>(`${base}/api/v1/system/status`, { headers: { 'X-Api-Key': s.parserKey.trim() } });
@@ -272,7 +273,7 @@ export async function testSource(which: 'main' | 'extra'): Promise<string> {
     which === 'main'
       ? { name: 'Jackett', type: 'jackett', url: s.parserUrl, key: s.parserKey }
       : { name: hostName(s.src2Url), type: 'jackett', url: s.src2Url, key: s.src2Key };
-  if (!src.url.trim()) throw new Error('Адресу не вказано');
+  if (!src.url.trim()) throw new Error(t('Адресу не вказано'));
   const r = await searchOne(src, 'Matrix 1999');
-  return `${src.name} OK, тестовий пошук: ${r.length} результатів`;
+  return t('{0} OK, тестовий пошук: {1} результатів', src.name, r.length);
 }

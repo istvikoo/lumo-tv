@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Lumo — вхід на телевізорі</title>
+<title>Lumo</title>
 <style>
   :root { color-scheme: dark; --bg:#0f1115; --bg2:#171a21; --bg3:#222632; --text:#eef0f4; --muted:#8b92a3; --accent:#ffb400; --bad:#ff6b5b; --good:#4cd17a; }
   * { box-sizing: border-box; }
@@ -33,21 +33,21 @@
 <body>
 <main id="app">
   <div class="logo"><svg viewBox="0 0 200 200"><rect x="10" y="10" width="180" height="180" rx="40" fill="#12151c"/><path d="M58 48 h26 v80 h58 v26 h-84 Z" fill="#ffb400"/><path d="M104 62 L104 108 L142 85 Z" fill="#ffb400"/></svg>Lumo</div>
-  <h1>Вхід на телевізорі</h1>
-  <p>Увійди або створи акаунт — телевізор увійде в нього сам за кілька секунд.</p>
-  <div class="tabs"><button id="t-in" class="on" type="button">Увійти</button><button id="t-up" type="button">Створити акаунт</button></div>
+  <h1 data-i="h1">Вхід на телевізорі</h1>
+  <p data-i="lead">Увійди або створи акаунт — телевізор увійде в нього сам за кілька секунд.</p>
+  <div class="tabs"><button id="t-in" class="on" type="button" data-i="in">Увійти</button><button id="t-up" type="button" data-i="up">Створити акаунт</button></div>
   <form id="f" autocomplete="on">
-    <label for="email">Пошта</label>
+    <label for="email" data-i="email">Пошта</label>
     <input id="email" type="email" autocomplete="username" required>
-    <label for="pass">Пароль</label>
+    <label for="pass" data-i="pass">Пароль</label>
     <input id="pass" type="password" autocomplete="current-password" minlength="6" required>
     <div id="again-box" hidden>
-      <label for="again">Пароль ще раз</label>
+      <label for="again" data-i="again">Пароль ще раз</label>
       <input id="again" type="password" autocomplete="new-password" minlength="6">
     </div>
-    <button class="go" id="go" type="submit">Увійти</button>
+    <button class="go" id="go" type="submit" data-i="go_in">Увійти</button>
   </form>
-  <button class="link" id="forgot" type="button">Забули пароль?</button>
+  <button class="link" id="forgot" type="button" data-i="forgot">Забули пароль?</button>
   <div class="msg" id="msg"></div>
 </main>
 <script>
@@ -56,30 +56,50 @@
 (function () {
   var h = new URLSearchParams(location.hash.slice(1));
   var pair = h.get('p'), key = h.get('k'), project = h.get('pr');
+  // the TV's interface language (l = uk / ru / en); Ukrainian is in the page itself
+  var L = {
+    en: { h1: 'Sign in on the TV', lead: 'Sign in or create an account — the TV signs in by itself in a few seconds.', in: 'Sign in', up: 'Create an account',
+      email: 'E-mail', pass: 'Password', again: 'Password again', forgot: 'Forgot password?', go_in: 'Sign in', go_up: 'Create and sign in',
+      wait: 'Please wait…', mismatch: 'Passwords don’t match', bad_link: 'The link is incomplete. Scan the QR code on the TV again.',
+      need_email: 'Enter your e-mail first', sent: 'A password reset e-mail was sent to ', done: 'Done', done_lead: 'The TV will sign in within a few seconds. You can close this page.',
+      EMAIL_EXISTS: 'An account with this e-mail exists — sign in', BAD: 'Wrong e-mail or password', INVALID_EMAIL: 'That doesn’t look like an e-mail address',
+      WEAK_PASSWORD: 'Password too short: at least 6 characters', TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many attempts, try later', PERMISSION_DENIED: 'The code expired — refresh the QR code on the TV', error: 'Error: ' },
+    ru: { h1: 'Вход на телевизоре', lead: 'Войди или создай аккаунт — телевизор войдёт в него сам за несколько секунд.', in: 'Войти', up: 'Создать аккаунт',
+      email: 'Почта', pass: 'Пароль', again: 'Пароль ещё раз', forgot: 'Забыли пароль?', go_in: 'Войти', go_up: 'Создать и войти',
+      wait: 'Подожди…', mismatch: 'Пароли не совпадают', bad_link: 'Ссылка неполная. Отсканируй QR-код на телевизоре ещё раз.',
+      need_email: 'Сначала введи почту', sent: 'Письмо для нового пароля отправлено на ', done: 'Готово', done_lead: 'Телевизор войдёт в аккаунт за несколько секунд. Эту страницу можно закрыть.',
+      EMAIL_EXISTS: 'Аккаунт с этой почтой уже есть — войди', BAD: 'Неправильная почта или пароль', INVALID_EMAIL: 'Это не похоже на адрес почты',
+      WEAK_PASSWORD: 'Пароль слишком короткий: не меньше 6 символов', TOO_MANY_ATTEMPTS_TRY_LATER: 'Слишком много попыток, попробуй позже', PERMISSION_DENIED: 'Код устарел — обнови QR-код на телевизоре', error: 'Ошибка: ' },
+  }[h.get('l')] || null;
+  var tr = function (k, uk) { return (L && L[k]) || uk; };
+  if (L) {
+    document.documentElement.lang = h.get('l');
+    document.querySelectorAll('[data-i]').forEach(function (el) { el.textContent = L[el.getAttribute('data-i')] || el.textContent; });
+  }
   var $ = function (id) { return document.getElementById(id); };
   var msg = function (t, kind) { $('msg').textContent = t; $('msg').className = 'msg ' + (kind || ''); };
-  if (!pair || !key || !project) { msg('Посилання неповне. Відскануй QR-код на телевізорі ще раз.', 'bad'); $('f').hidden = true; return; }
+  if (!pair || !key || !project) { msg(tr('bad_link', 'Посилання неповне. Відскануй QR-код на телевізорі ще раз.'), 'bad'); $('f').hidden = true; return; }
   var up = false;
   function mode(isUp) {
     up = isUp;
     $('t-in').className = isUp ? '' : 'on'; $('t-up').className = isUp ? 'on' : '';
-    $('again-box').hidden = !isUp; $('go').textContent = isUp ? 'Створити і увійти' : 'Увійти';
+    $('again-box').hidden = !isUp; $('go').textContent = isUp ? tr('go_up', 'Створити і увійти') : tr('go_in', 'Увійти');
     $('pass').autocomplete = isUp ? 'new-password' : 'current-password'; msg('');
   }
   $('t-in').onclick = function () { mode(false); };
   $('t-up').onclick = function () { mode(true); };
+  var bad = tr('BAD', 'Неправильна пошта або пароль');
   var ERR = {
-    EMAIL_EXISTS: 'Акаунт з цією поштою вже є — увійди', INVALID_LOGIN_CREDENTIALS: 'Неправильна пошта або пароль',
-    INVALID_PASSWORD: 'Неправильна пошта або пароль', EMAIL_NOT_FOUND: 'Неправильна пошта або пароль',
-    INVALID_EMAIL: 'Це не схоже на адресу пошти', WEAK_PASSWORD: 'Пароль закороткий: щонайменше 6 символів',
-    TOO_MANY_ATTEMPTS_TRY_LATER: 'Забагато спроб, спробуй пізніше', PERMISSION_DENIED: 'Код застарів — онови QR-код на телевізорі'
+    EMAIL_EXISTS: tr('EMAIL_EXISTS', 'Акаунт з цією поштою вже є — увійди'), INVALID_LOGIN_CREDENTIALS: bad, INVALID_PASSWORD: bad, EMAIL_NOT_FOUND: bad,
+    INVALID_EMAIL: tr('INVALID_EMAIL', 'Це не схоже на адресу пошти'), WEAK_PASSWORD: tr('WEAK_PASSWORD', 'Пароль закороткий: щонайменше 6 символів'),
+    TOO_MANY_ATTEMPTS_TRY_LATER: tr('TOO_MANY_ATTEMPTS_TRY_LATER', 'Забагато спроб, спробуй пізніше'), PERMISSION_DENIED: tr('PERMISSION_DENIED', 'Код застарів — онови QR-код на телевізорі')
   };
   function post(url, body, token) {
     var headers = { 'content-type': 'application/json' };
     if (token) headers.authorization = 'Bearer ' + token;
     return fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) }).then(function (r) {
       return r.json().then(function (j) {
-        if (!r.ok) { var c = String((j.error && (j.error.message || j.error.status)) || r.status).split(' ')[0]; throw new Error(ERR[c] || ('Помилка: ' + c)); }
+        if (!r.ok) { var c = String((j.error && (j.error.message || j.error.status)) || r.status).split(' ')[0]; throw new Error(ERR[c] || (tr('error', 'Помилка: ') + c)); }
         return j;
       });
     });
@@ -87,22 +107,22 @@
   $('f').onsubmit = function (e) {
     e.preventDefault();
     var email = $('email').value.trim(), pass = $('pass').value;
-    if (up && pass !== $('again').value) return msg('Паролі не збігаються', 'bad');
-    $('go').disabled = true; msg('Зачекай…');
+    if (up && pass !== $('again').value) return msg(tr('mismatch', 'Паролі не збігаються'), 'bad');
+    $('go').disabled = true; msg(tr('wait', 'Зачекай…'));
     var auth = 'https://identitytoolkit.googleapis.com/v1/accounts:' + (up ? 'signUp' : 'signInWithPassword') + '?key=' + encodeURIComponent(key);
     post(auth, { email: email, password: pass, returnSecureToken: true }).then(function (a) {
       var exp = new Date(Date.now() + 10 * 60 * 1000).toISOString();
       var url = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(project) + '/databases/(default)/documents/pairs?documentId=' + encodeURIComponent(pair);
       return post(url, { fields: { uid: { stringValue: a.localId }, token: { stringValue: a.refreshToken }, exp: { timestampValue: exp } } }, a.idToken);
     }).then(function () {
-      $('app').innerHTML = '<div class="done"><div class="big">✓</div><h1>Готово</h1><p>Телевізор увійде в акаунт за кілька секунд. Цю сторінку можна закрити.</p></div>';
+      $('app').innerHTML = '<div class="done"><div class="big">✓</div><h1>' + tr('done', 'Готово') + '</h1><p>' + tr('done_lead', 'Телевізор увійде в акаунт за кілька секунд. Цю сторінку можна закрити.') + '</p></div>';
     }).catch(function (err) { msg(err.message, 'bad'); $('go').disabled = false; });
   };
   $('forgot').onclick = function () {
     var email = $('email').value.trim();
-    if (!email) return msg('Спершу введи пошту', 'bad');
+    if (!email) return msg(tr('need_email', 'Спершу введи пошту'), 'bad');
     post('https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=' + encodeURIComponent(key), { requestType: 'PASSWORD_RESET', email: email })
-      .then(function () { msg('Лист для нового пароля надіслано на ' + email, 'good'); })
+      .then(function () { msg(tr('sent', 'Лист для нового пароля надіслано на ') + email, 'good'); })
       .catch(function (err) { msg(err.message, 'bad'); });
   };
 })();

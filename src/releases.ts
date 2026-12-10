@@ -5,6 +5,7 @@
 
 import { parseContents, type Contents } from './seasons';
 import { animeQueries, mainContents, plain, sourceQuery, withAnime, type Anime } from './anime';
+import { t } from './i18n';
 
 export interface Ep {
   s: number;
@@ -289,7 +290,7 @@ export function fits(b: Binding, r: Pick<Release, 'title' | 'trackers' | 'page'>
 
 /** "PTHD · nCore · 1080p" */
 export function bindingLabel(b: Binding): string {
-  const who = b.any ? 'будь-який автор' : b.authors.join(', ') || 'автор невідомий';
+  const who = b.any ? t('будь-який автор') : b.authors.join(', ') || t('автор невідомий');
   const where = b.trackers.slice(0, 2).join(', ') + (b.trackers.length > 2 ? ` +${b.trackers.length - 2}` : '');
   // a studio's own tracker: "LostFilm", not "LostFilm · LostFilm"
   return [who, where === who ? '' : where, b.quality].filter(Boolean).join(' · ');

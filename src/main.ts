@@ -19,6 +19,7 @@ import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
 import { autoCheck } from './update';
 import { installSync, syncNow } from './sync';
+import { t } from './i18n';
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
@@ -46,7 +47,7 @@ function goBack() {
     return;
   }
   lastBack = Date.now();
-  toast('Натисни «Назад» ще раз, щоб вийти', 2000);
+  toast(t('Натисни «Назад» ще раз, щоб вийти'), 2000);
 }
 
 document.addEventListener('keydown', (e) => {
@@ -116,7 +117,7 @@ document.addEventListener('mouseover', (e) => {
 });
 
 // ← button on inner screens for mouse (Mac) and touch (phone) users; hidden in remote mode via CSS
-const backBtn = h('button', { class: 'back-btn', title: 'Назад (Esc)', onclick: () => goBack() }, '←');
+const backBtn = h('button', { class: 'back-btn', title: t('Назад (Esc)'), onclick: () => goBack() }, '←');
 document.body.appendChild(backBtn);
 document.addEventListener('lumo:nav', (e) => backBtn.classList.toggle('show', (e as CustomEvent).detail > 1));
 
@@ -150,7 +151,7 @@ async function syncRemote(notify: boolean) {
   try {
     const r = await refreshRemote();
     if (r.changed.includes('fbApiKey') || r.changed.includes('fbProject')) syncNow().catch(() => {});
-    if (notify && r.changed.length) toast('Налаштування оновлено віддалено');
+    if (notify && r.changed.length) toast(t('Налаштування оновлено віддалено'));
     return r;
   } catch {
     return null; // offline or not configured: keep cached values
@@ -167,18 +168,21 @@ if (isLocal()) startLocal().catch(() => {});
   const first = syncRemote(false).then((r) => {
     // arrived after the UI was shown → rebuild Home only if the user is still on it
     if (uiShown && r?.changed.length) {
-      toast('Налаштування оновлено віддалено');
+      toast(t('Налаштування оновлено віддалено'));
       if (depth() === 1 && currentSection() === 'home') openSection('home');
     }
   });
   if (!remoteUpdatedAt()) {
-    const wait = loader('Завантажую налаштування…');
+    const wait = loader(t('Завантажую налаштування…'));
     document.getElementById('app')!.appendChild(wait);
     await Promise.race([first, new Promise((res) => setTimeout(res, 3000))]);
     wait.remove();
   }
   uiShown = true;
-  openSection('home');
+  // after a change of language Lumo starts again where the user was (Settings)
+  const back = sessionStorage.getItem('lumo-open');
+  sessionStorage.removeItem('lumo-open');
+  openSection(back === 'settings' ? 'settings' : 'home');
   // Android closed Lumo while a player was open: finish what was being watched
   recoverPlay(() => {
     if (depth() === 1 && currentSection() === 'home') openSection('home');

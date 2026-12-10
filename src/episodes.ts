@@ -6,6 +6,7 @@
 // Season when the file name has none: folder ("Season 2", "Show.S02.1080p", "2 сезон"),
 //                                    then the torrent title, otherwise 1.
 
+import { t } from './i18n';
 export interface Episode {
   s: number;
   e: number;
@@ -36,7 +37,7 @@ export function epName(label: string): string {
   const m = /^S00E(\d+)$/.exec(label);
   if (!m || +m[1] > 299) return label;
   const n = +m[1] % 100;
-  return +m[1] > 200 ? `ONA ${n}` : +m[1] > 100 ? `OVA ${n}` : `Спешл ${n}`;
+  return +m[1] > 200 ? `ONA ${n}` : +m[1] > 100 ? `OVA ${n}` : t('Спешл {0}', n);
 }
 
 function seasonIn(text: string): number | null {

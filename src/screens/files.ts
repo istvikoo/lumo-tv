@@ -8,6 +8,7 @@ import { back, push, contentReady, type Screen } from '../router';
 import { epCompare, parseEp } from '../releases';
 import { epName } from '../episodes';
 import { focusEl } from '../nav';
+import { t } from '../i18n';
 
 export interface FileItem {
   file: TsFile;
@@ -57,7 +58,7 @@ export function chooseFile(
           { class: 'tmeta' },
           h('span', null, formatSize(x.file.length)),
           path.length ? h('span', { class: 'muted' }, path.join('/')) : null,
-          h('span', { class: 'watched-mark' }, '✓ переглянуто'),
+          h('span', { class: 'watched-mark' }, t('✓ переглянуто')),
         ),
       ),
       // big season / episode badge on the right: "S06" over "E02"
@@ -69,7 +70,7 @@ export function chooseFile(
       'div',
       { class: 'page files' },
       h('h1', null, card.title),
-      h('div', { class: 'muted subtitle' }, 'У роздачі кілька відео. Вибери, що увімкнути: ' + torrentTitle),
+      h('div', { class: 'muted subtitle' }, t('У роздачі кілька відео. Вибери, що увімкнути: ') + torrentTitle),
       h('div', { class: 'tlist' }, rows),
     ),
   };

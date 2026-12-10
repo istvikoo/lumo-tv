@@ -2,6 +2,7 @@
 import { request, normalizeUrl, HttpError } from './http';
 import { settings } from '../store';
 import { canLocalTs, type LocalTsStatus } from '../platform';
+import { t } from '../i18n';
 
 export interface TsFile {
   id: number;
@@ -35,11 +36,11 @@ export async function startLocal(): Promise<LocalTsStatus> {
 async function base(): Promise<string> {
   if (isLocal()) {
     const st = await startLocal();
-    if (!st.running) throw new Error(st.error || 'Вбудований TorrServer не запустився');
+    if (!st.running) throw new Error(st.error || t('Вбудований TorrServer не запустився'));
     return st.url;
   }
   const s = settings();
-  if (!s.tsUrl.trim()) throw new Error('Вкажи адресу TorrServer у налаштуваннях');
+  if (!s.tsUrl.trim()) throw new Error(t('Вкажи адресу TorrServer у налаштуваннях'));
   return normalizeUrl(s.tsUrl);
 }
 
@@ -55,12 +56,12 @@ async function torrents(body: Record<string, unknown>) {
 
 export async function echo(): Promise<string> {
   const v = await request<string>((await base()) + '/echo', { headers: authHeaders() });
-  return (isLocal() ? 'Вбудований TorrServer ' : 'TorrServer ') + String(v).trim();
+  return (isLocal() ? t('Вбудований TorrServer ') : 'TorrServer ') + String(v).trim();
 }
 
 export async function add(link: string, title: string, poster: string): Promise<TsTorrent> {
   const t = await torrents({ action: 'add', link, title, poster, save_to_db: false });
-  if (!t || !t.hash) throw new Error('TorrServer не зміг додати торрент');
+  if (!t || !t.hash) throw new Error(t('TorrServer не зміг додати торрент'));
   return t;
 }
 
@@ -82,18 +83,18 @@ export async function waitFiles(
   const start = Date.now();
   let readded = false;
   while (!isCancelled()) {
-    let t: TsTorrent | null;
+    let tor: TsTorrent | null;
     try {
-      t = await get(hash);
+      tor = await get(hash);
     } catch (e) {
       if (!(e instanceof HttpError && e.status === 404)) throw e;
-      if (!readd || readded) throw new Error('Цієї роздачі вже немає в TorrServer. Вибери її знову через «Інша роздача».');
+      if (!readd || readded) throw new Error(t('Цієї роздачі вже немає в TorrServer. Вибери її знову через «Інша роздача».'));
       readded = true;
       hash = await readd();
       continue;
     }
-    if (t?.file_stats?.length) return { files: t.file_stats, hash };
-    if (Date.now() - start > timeoutMs) throw new Error('Не вдалося отримати список файлів (мало сідів?)');
+    if (tor?.file_stats?.length) return { files: tor.file_stats, hash };
+    if (Date.now() - start > timeoutMs) throw new Error(t('Не вдалося отримати список файлів (мало сідів?)'));
     await new Promise((r) => setTimeout(r, 1500));
   }
   return { files: [], hash };

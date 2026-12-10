@@ -16,6 +16,7 @@ import {
   foundEnough, rollAired, searchText, showState,
   type Binding, type Ep, type Offer, type Release, type ShowState,
 } from './releases';
+import { t } from './i18n';
 
 export interface Follow {
   card: Card;
@@ -140,9 +141,9 @@ export function markReadySeen() {
 
 /** null: can be followed; otherwise why not. */
 export function cannotFollow(card: Pick<Card, 'id' | 'type'>, d: any): string | null {
-  if (!card.id || card.type !== 'tv') return 'Стежити можна лише за серіалами';
-  if (d.status === 'Ended' || d.status === 'Canceled') return 'Серіал завершено';
-  return showInfo(d) ? null : 'За цим серіалом стежити не можна';
+  if (!card.id || card.type !== 'tv') return t('Стежити можна лише за серіалами');
+  if (d.status === 'Ended' || d.status === 'Canceled') return t('Серіал завершено');
+  return showInfo(d) ? null : t('За цим серіалом стежити не можна');
 }
 
 /* ---------- start / stop / change ---------- */
@@ -221,7 +222,7 @@ export async function notePlayed(p: Played, details: () => Promise<any>) {
     const f = await create(p.card, d, before(ep), p.rel ? bindingOf(p.rel) : null, p.labels);
     if (unfollowed().includes(p.card.id) || getFollow(p.card)) return;
     insert(f);
-    toast(f.binding ? `🔔 Стежу за новими серіями: ${bindingLabel(f.binding)}` : '🔔 Стежу за новими серіями', 5000);
+    toast(f.binding ? t('🔔 Стежу за новими серіями: {0}', bindingLabel(f.binding)) : t('🔔 Стежу за новими серіями'), 5000);
     return;
   }
   let moved = '';
@@ -238,7 +239,7 @@ export async function notePlayed(p: Played, details: () => Promise<any>) {
     moved = bindingLabel(fresh);
     return { ...out, ...NOTHING, binding: fresh, prev: f.binding };
   });
-  if (moved) toast(`🔔 Тепер стежу: ${moved}. Повернути можна в «Оновленнях»`, 7000);
+  if (moved) toast(t('🔔 Тепер стежу: {0}. Повернути можна в «Оновленнях»', moved), 7000);
   checkSoon();
 }
 
@@ -399,8 +400,8 @@ async function check(force: boolean) {
   }
 
   const fresh = readyFollows().filter((f) => !had.has(f.card.id + f.target));
-  if (fresh.length === 1) toast(`🔔 Нова серія: ${fresh[0].card.title} · ${fresh[0].target}`, 6000);
-  else if (fresh.length) toast(`🔔 Нові серії: ${fresh.map((f) => f.card.title).slice(0, 3).join(', ')}`, 6000);
+  if (fresh.length === 1) toast(t('🔔 Нова серія: {0} · {1}', fresh[0].card.title, fresh[0].target), 6000);
+  else if (fresh.length) toast(t('🔔 Нові серії: {0}', fresh.map((f) => f.card.title).slice(0, 3).join(', ')), 6000);
 }
 
 let soon = 0;

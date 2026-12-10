@@ -20,19 +20,20 @@ import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, fbSignOut, tvPairing, t
 import { qrSvg } from '../ui/qr';
 import { askText, askChoice } from '../ui/modal';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
+import { t, locale, refreshLang } from '../i18n';
 
 type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers';
 const CATS: { id: Cat; label: string; icon: string }[] = [
-  { id: 'general', label: 'Загальне', icon: '⚙' },
-  { id: 'watch', label: 'Перегляд', icon: '▶' },
-  { id: 'sync', label: 'Синхронізація', icon: '⇅' },
-  { id: 'update', label: 'Оновлення', icon: '⬇' },
-  { id: 'servers', label: 'Сервери і ключі', icon: '☰' },
+  { id: 'general', label: t('Загальне'), icon: '⚙' },
+  { id: 'watch', label: t('Перегляд'), icon: '▶' },
+  { id: 'sync', label: t('Синхронізація'), icon: '⇅' },
+  { id: 'update', label: t('Оновлення'), icon: '⬇' },
+  { id: 'servers', label: t('Сервери і ключі'), icon: '☰' },
 ];
 
-const SOURCE_LABEL = { user: 'змінено', remote: 'з конфігу', default: '' } as const;
-const LANG_NAMES: Record<string, string> = { 'uk-UA': 'Українська', 'ru-RU': 'Русский', 'en-US': 'English' };
-const date = (t: number) => new Date(t).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const SOURCE_LABEL = { user: t('змінено'), remote: t('з конфігу'), default: '' } as const;
+const LANG_NAMES: Record<string, string> = { 'uk-UA': t('Українська'), 'ru-RU': t('Русский'), 'en-US': 'English' };
+const date = (t: number) => new Date(t).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 let lastCat: Cat = 'general'; // the section stays open when the user comes back
 
@@ -46,7 +47,7 @@ export function settingsScreen(): Screen {
   const cats = h('div', { class: 'set-cats', 'data-enter-active': 'all', 'data-nav-column': '' });
   const pane = h('div', { class: 'set-pane', 'data-nav-column': '' });
   const split = h('div', { class: 'set-split' }, cats, pane);
-  const content = h('div', { class: 'page settings' }, h('h1', null, 'Налаштування'), split);
+  const content = h('div', { class: 'page settings' }, h('h1', null, t('Налаштування')), split);
   const el = withMenu('settings', content);
   let cat: Cat = lastCat;
   let opened = false; // phone: a section is open over the list
@@ -92,7 +93,7 @@ export function settingsScreen(): Screen {
   /** Так / Ні: OK switches at once. */
   const toggleRow = (label: string, key: keyof Settings, after?: () => void) => {
     const on = settings()[key] === '1';
-    return row(label, on ? 'Так' : 'Ні', () => {
+    return row(label, on ? t('Так') : t('Ні'), () => {
       saveSettings({ [key]: on ? '0' : '1' } as Partial<Settings>);
       after?.();
       redraw();
@@ -130,7 +131,7 @@ export function settingsScreen(): Screen {
 
   const testRow = (label: string, fn: () => Promise<string>) =>
     actionRow(label, async (set) => {
-      set('Перевіряю…');
+      set(t('Перевіряю…'));
       try {
         const msg = await fn();
         set('✓');
@@ -148,12 +149,12 @@ export function settingsScreen(): Screen {
     if (!isDesktop) {
       out.push(
         choiceRow(
-          'Керування',
+          t('Керування'),
           'inputMode',
           [
-            { id: 'auto', label: 'Авто' },
-            { id: 'remote', label: 'Пульт' },
-            { id: 'touch', label: 'Сенсор' },
+            { id: 'auto', label: t('Авто') },
+            { id: 'remote', label: t('Пульт') },
+            { id: 'touch', label: t('Сенсор') },
           ],
           applyInputMode,
         ),
@@ -162,85 +163,89 @@ export function settingsScreen(): Screen {
     const auto = deviceLang();
     const langCur = sourceOf('lang') === 'default' ? 'auto' : settings().lang;
     out.push(
-      row('Мова каталогу', langCur === 'auto' ? `Авто · ${LANG_NAMES[auto]}` : LANG_NAMES[langCur] || langCur, async () => {
-        const v = await askChoice('Мова каталогу', [{ id: 'auto', label: `Авто · ${LANG_NAMES[auto]}` }, ...LANGS.map((id) => ({ id, label: LANG_NAMES[id] }))], langCur);
+      row(t('Мова'), langCur === 'auto' ? t('Авто · {0}', LANG_NAMES[auto]) : LANG_NAMES[langCur] || langCur, async () => {
+        const v = await askChoice(t('Мова'), [{ id: 'auto', label: t('Авто · {0}', LANG_NAMES[auto]) }, ...LANGS.map((id) => ({ id, label: LANG_NAMES[id] }))], langCur);
         if (v === null || v === langCur) return;
         if (v === 'auto') unsetSetting('lang');
         else saveSettings({ lang: v });
-        redraw();
+        // the interface too (0.29.0): its texts are made when modules load, so Lumo starts again, back here
+        refreshLang();
+        sessionStorage.setItem('lumo-open', 'settings');
+        location.reload();
       }, { key: sourceOf('lang') === 'default' ? undefined : 'lang' }),
     );
-    out.push(toggleRow('Якість на постерах фільмів', 'posterQuality'));
-    out.push(note('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.'));
-    out.push(sub('Меню'));
+    out.push(note(t('Мова інтерфейсу й каталогу. «Авто» — мова пристрою (українська, російська або англійська, інакше англійська). Lumo перезапуститься.')));
+    out.push(toggleRow(t('Якість на постерах фільмів'), 'posterQuality'));
+    out.push(note(t('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.')));
+    out.push(sub(t('Меню')));
     if (menuMoved())
       out.push(
-        actionRow('Повернути стандартний порядок', () => {
+        actionRow(t('Повернути стандартний порядок'), () => {
           resetMenu();
           lastCat = cat;
           openSection('settings');
-          toast('Повернуто стандартний порядок');
+          toast(t('Повернуто стандартний порядок'));
         }),
       );
-    out.push(note('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.'));
+    out.push(note(t('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.')));
     return out;
   }
 
   function watch(): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (isDesktop) {
-      out.push(choiceRow('Плеєр', 'desktopPlayer', MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name }))));
-      out.push(note('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'));
+      out.push(choiceRow(t('Плеєр'), 'desktopPlayer', MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name }))));
+      out.push(note(t('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.')));
     } else if (isAndroid) {
       out.push(playerRow());
     }
-    out.push(sub('Автопідбір роздачі'));
-    out.push(toggleRow('Шукати роздачу одразу', 'autoPick'));
+    out.push(sub(t('Автопідбір роздачі')));
+    out.push(toggleRow(t('Шукати роздачу одразу'), 'autoPick'));
     if (settings().autoPick === '1') {
       out.push(
-        choiceRow('Якість (обов’язково)', 'pickQuality', [
+        choiceRow(t('Якість (обов’язково)'), 'pickQuality', [
           { id: '1080p', label: '1080p' },
           { id: '4K', label: '4K' },
           { id: '720p', label: '720p' },
-          { id: 'any', label: 'Будь-яка' },
+          { id: 'any', label: t('Будь-яка') },
         ]),
       );
       out.push(trackerRow());
       out.push(
-        choiceRow('Бажаний кодек', 'pickCodec', [
+        choiceRow(t('Бажаний кодек'), 'pickCodec', [
           { id: 'hevc', label: 'H.265' },
           { id: 'avc', label: 'H.264' },
-          { id: 'any', label: 'Будь-який' },
+          { id: 'any', label: t('Будь-який') },
         ]),
       );
     }
-    out.push(note('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.'));
+    out.push(note(t('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.')));
     return out;
   }
 
   /** Android: only the players installed here, and the system's own choice. */
   function playerRow(): HTMLElement {
     const cur = settings().playerPkg.trim();
-    const r = row('Плеєр', '…', async () => {
+    const r = row(t('Плеєр'), '…', async () => {
       const list = await installedPlayers(true);
       const now = settings().playerPkg.trim();
       const gone = !!now && !list.some((p) => p.pkg === now);
-      const v = await askChoice('Плеєр', [SYSTEM_CHOICE, ...list].map((p) => ({ id: p.pkg, label: p.name })), gone ? '' : now);
+      const v = await askChoice(t('Плеєр'), [SYSTEM_CHOICE, ...list].map((p) => ({ id: p.pkg, label: p.name })), gone ? '' : now);
       if (v === null || v === now) return;
       saveSettings({ playerPkg: v });
       redraw();
     }, { key: 'playerPkg' });
     const val = r.querySelector('.set-val') as HTMLElement;
-    const n = note('Вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.');
+    const n = note(t('Вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'));
     installedPlayers(true).then((list) => {
       const p = list.find((x) => x.pkg === cur);
       if (!cur) val.textContent = SYSTEM_CHOICE.name;
       else if (p) val.textContent = p.name;
       else {
         val.textContent = SYSTEM_CHOICE.name;
-        n.textContent = 'Вибраного раніше плеєра тут немає, тому Android пропонує вибір. Вибери один зі списку.';
+        n.textContent = t('Вибраного раніше плеєра тут немає, тому Android пропонує вибір. Вибери один зі списку.');
       }
-      if (!list.length) n.textContent = 'Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.';
+      if (!list.length) n.textContent = t('Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.');
     });
     const box = h('div', null, r, n);
     return box;
@@ -252,18 +257,18 @@ export function settingsScreen(): Screen {
       const cur = settings().pickTracker.trim();
       const list = names.slice();
       if (cur && cur !== 'any' && !list.some((x) => x.toLowerCase() === cur.toLowerCase())) list.unshift(cur);
-      return [{ id: 'any', label: 'Будь-який' }, ...list.map((x) => ({ id: x, label: x }))];
+      return [{ id: 'any', label: t('Будь-який') }, ...list.map((x) => ({ id: x, label: x }))];
     };
     const cur = settings().pickTracker.trim() || 'any';
-    const shown = cur === 'any' ? 'Будь-який' : knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
-    const r = row('Бажаний трекер', shown, async () => {
-      val.textContent = 'Оновлюю список…';
+    const shown = cur === 'any' ? t('Будь-який') : knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
+    const r = row(t('Бажаний трекер'), shown, async () => {
+      val.textContent = t('Оновлюю список…');
       let list = items(knownTrackers());
       try {
         const res = await Promise.race([loadTrackers(), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]);
         if (res) {
           list = items(res.list);
-          if (res.failed.length) toast('Не відповіло: ' + res.failed.join(', '), 4000);
+          if (res.failed.length) toast(t('Не відповіло: ') + res.failed.join(', '), 4000);
         }
       } catch {
         /* the known list is enough */
@@ -271,7 +276,7 @@ export function settingsScreen(): Screen {
       val.textContent = shown;
       const now = settings().pickTracker.trim() || 'any';
       const match = list.find((x) => x.id.toLowerCase() === now.toLowerCase())?.id || now;
-      const v = await askChoice('Бажаний трекер', list, match);
+      const v = await askChoice(t('Бажаний трекер'), list, match);
       if (v === null || v === match) return;
       saveSettings({ pickTracker: v });
       redraw();
@@ -297,37 +302,37 @@ export function settingsScreen(): Screen {
     let wipe = false;
     if (otherAccount(a)) {
       const v = await askChoice(
-        'На цьому пристрої вже є закладки й історія іншого акаунта',
+        t('На цьому пристрої вже є закладки й історія іншого акаунта'),
         [
-          { id: 'merge', label: 'Об’єднати з цим акаунтом' },
-          { id: 'wipe', label: 'Прибрати їх з цього пристрою' },
+          { id: 'merge', label: t('Об’єднати з цим акаунтом') },
+          { id: 'wipe', label: t('Прибрати їх з цього пристрою') },
         ],
         'merge',
       );
       if (v === null) {
         fbSignOut();
-        toast('Вхід скасовано');
+        toast(t('Вхід скасовано'));
         return;
       }
       wipe = v === 'wipe';
     }
     await signedIn(a, wipe);
-    toast(wipe ? `✓ Увійшов: ${a.email}. Прибране можна повернути в Синхронізації` : `✓ Увійшов: ${a.email}`, 5000);
+    toast(wipe ? t('✓ Увійшов: {0}. Прибране можна повернути в Синхронізації', a.email) : t('✓ Увійшов: {0}', a.email), 5000);
   };
 
   function sync(): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (!syncConfigured()) {
-      out.push(note('Синхронізацію не налаштовано (немає ключа Firebase у віддаленому конфігу).'));
+      out.push(note(t('Синхронізацію не налаштовано (немає ключа Firebase у віддаленому конфігу).')));
       return out;
     }
     if (pairing) {
       const box = h('div', { class: 'sync-qr' });
       box.innerHTML = qrSvg(pairing.url);
       out.push(box);
-      out.push(note('Відскануй телефоном і увійди або створи акаунт на сторінці, що відкриється. Телевізор увійде сам. Код: ' + pairing.code));
+      out.push(note(t('Відскануй телефоном і увійди або створи акаунт на сторінці, що відкриється. Телевізор увійде сам. Код: ') + pairing.code));
       out.push(
-        actionRow('Скасувати', () => {
+        actionRow(t('Скасувати'), () => {
           stopPairing = true;
           pairing = null;
           redraw();
@@ -336,9 +341,9 @@ export function settingsScreen(): Screen {
       return out;
     }
     if (!syncOn()) {
-      out.push(infoRow('Акаунт', 'не виконано вхід'));
+      out.push(infoRow(t('Акаунт'), t('не виконано вхід')));
       out.push(
-        actionRow('Увійти через телефон (QR)', async () => {
+        actionRow(t('Увійти через телефон (QR)'), async () => {
           const p = tvPairing();
           pairing = { url: p.url, code: p.code };
           stopPairing = false;
@@ -346,17 +351,17 @@ export function settingsScreen(): Screen {
           const a = await p.wait(() => stopPairing);
           pairing = null;
           if (a) await afterSignIn(a);
-          else if (!stopPairing) toast('QR-код застарів, спробуй ще раз', 5000);
+          else if (!stopPairing) toast(t('QR-код застарів, спробуй ще раз'), 5000);
           redraw();
         }),
       );
       out.push(
-        actionRow('Увійти поштою і паролем', async (set) => {
-          const email = await ask('Пошта');
+        actionRow(t('Увійти поштою і паролем'), async (set) => {
+          const email = await ask(t('Пошта'));
           if (!email) return;
-          const pass = await ask('Пароль', true);
+          const pass = await ask(t('Пароль'), true);
           if (!pass) return;
-          set('Входжу…');
+          set(t('Входжу…'));
           try {
             await afterSignIn(await fbSignIn(email, pass));
             redraw();
@@ -367,15 +372,15 @@ export function settingsScreen(): Screen {
         }),
       );
       out.push(
-        actionRow('Створити акаунт', async (set) => {
-          const email = await ask('Пошта (для входу і відновлення пароля)');
+        actionRow(t('Створити акаунт'), async (set) => {
+          const email = await ask(t('Пошта (для входу і відновлення пароля)'));
           if (!email) return;
-          const pass = await ask('Пароль (щонайменше 6 символів)', true);
+          const pass = await ask(t('Пароль (щонайменше 6 символів)'), true);
           if (!pass) return;
-          const again = await ask('Пароль ще раз', true);
+          const again = await ask(t('Пароль ще раз'), true);
           if (again === null) return;
-          if (again !== pass) return void toast('Паролі не збігаються', 5000);
-          set('Створюю…');
+          if (again !== pass) return void toast(t('Паролі не збігаються'), 5000);
+          set(t('Створюю…'));
           try {
             await afterSignIn(await fbSignUp(email, pass));
             redraw();
@@ -386,28 +391,28 @@ export function settingsScreen(): Screen {
         }),
       );
       out.push(
-        actionRow('Забули пароль', async () => {
-          const email = await ask('Пошта акаунта');
+        actionRow(t('Забули пароль'), async () => {
+          const email = await ask(t('Пошта акаунта'));
           if (!email) return;
           try {
             await fbResetPassword(email);
-            toast('Лист для нового пароля надіслано на ' + email, 6000);
+            toast(t('Лист для нового пароля надіслано на ') + email, 6000);
           } catch (e) {
             toast('✗ ' + fbMessage(e), 6000);
           }
         }),
       );
-      out.push(note('Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх пристроях твого акаунта. У кожного свій акаунт.'));
+      out.push(note(t('Закладки, історія, прогрес, галочки і стеження будуть однакові на всіх пристроях твого акаунта. У кожного свій акаунт.')));
       return out;
     }
     const at = lastSync();
-    out.push(infoRow('Акаунт', account()));
+    out.push(infoRow(t('Акаунт'), account()));
     out.push(
-      actionRow('Синхронізувати зараз', async (set) => {
-        set('Синхронізую…');
+      actionRow(t('Синхронізувати зараз'), async (set) => {
+        set(t('Синхронізую…'));
         try {
           const changed = await syncNow();
-          toast(changed.length ? '✓ Отримано зміни з інших пристроїв' : '✓ Усе вже однакове');
+          toast(changed.length ? t('✓ Отримано зміни з інших пристроїв') : t('✓ Усе вже однакове'));
           redraw();
         } catch (e) {
           toast('✗ ' + fbMessage(e), 6000);
@@ -417,24 +422,24 @@ export function settingsScreen(): Screen {
       }, at ? date(at) : ''),
     );
     out.push(
-      actionRow('Вийти з акаунта', () => {
-        if (!window.confirm('Вийти з акаунта на цьому пристрої? Усе, що тут є, залишиться.')) return;
+      actionRow(t('Вийти з акаунта'), () => {
+        if (!window.confirm(t('Вийти з акаунта на цьому пристрої? Усе, що тут є, залишиться.'))) return;
         signOut();
-        toast('Вихід виконано');
+        toast(t('Вихід виконано'));
         redraw();
       }),
     );
     if (backupAt())
       out.push(
-        actionRow('Повернути прибрані при вході дані', async (set) => {
-          if (!window.confirm('Повернути закладки, історію й галочки, прибрані при вході? Вони додадуться до цього акаунта.')) return;
-          set('Повертаю…');
+        actionRow(t('Повернути прибрані при вході дані'), async (set) => {
+          if (!window.confirm(t('Повернути закладки, історію й галочки, прибрані при вході? Вони додадуться до цього акаунта.'))) return;
+          set(t('Повертаю…'));
           await restoreBackup();
-          toast('✓ Повернуто');
+          toast(t('✓ Повернуто'));
           redraw();
         }, date(backupAt())),
       );
-    out.push(note('Інший пристрій: Налаштування → Синхронізація → увійди тим самим акаунтом. На телевізорі — «Увійти через телефон (QR)».'));
+    out.push(note(t('Інший пристрій: Налаштування → Синхронізація → увійди тим самим акаунтом. На телевізорі — «Увійти через телефон (QR)».')));
     return out;
   }
 
@@ -442,19 +447,19 @@ export function settingsScreen(): Screen {
     const out: HTMLElement[] = [];
     const rel = available();
     const checked = lastCheck();
-    out.push(infoRow('Версія', `Lumo ${__APP_VERSION__}` + (canUpdate ? (rel ? ` · доступна ${rel.version}` : checked ? ' · найновіша' : '') : '')));
+    out.push(infoRow(t('Версія'), `Lumo ${__APP_VERSION__}` + (canUpdate ? (rel ? t(' · доступна {0}', rel.version) : checked ? t(' · найновіша') : '') : '')));
     if (!canUpdate) {
-      out.push(note('Тут оновлення встановлюється вручну.'));
+      out.push(note(t('Тут оновлення встановлюється вручну.')));
       return out;
     }
     if (rel) {
-      const label = `Оновити до ${rel.version}`;
+      const label = t('Оновити до {0}', rel.version);
       out.push(
         actionRow(label, async (set) => {
-          set('Завантажую…');
+          set(t('Завантажую…'));
           try {
-            await installUpdate(rel, (pct) => set(`Завантажую… ${pct}%`));
-            set(isDesktop ? 'Перезапускаю…' : '');
+            await installUpdate(rel, (pct) => set(t('Завантажую… {0}%', pct)));
+            set(isDesktop ? t('Перезапускаю…') : '');
           } catch (e: any) {
             toast('✗ ' + (e?.message || e), 8000);
             set('');
@@ -467,11 +472,11 @@ export function settingsScreen(): Screen {
       }
     }
     out.push(
-      actionRow('Перевірити', async (set) => {
-        set('Перевіряю…');
+      actionRow(t('Перевірити'), async (set) => {
+        set(t('Перевіряю…'));
         try {
           const r = await checkUpdate();
-          toast(r ? `Доступна версія ${r.version}` : '✓ Встановлено найновішу версію');
+          toast(r ? t('Доступна версія {0}', r.version) : t('✓ Встановлено найновішу версію'));
           redraw();
         } catch (e: any) {
           toast('✗ ' + (e?.message || e), 6000);
@@ -484,103 +489,103 @@ export function settingsScreen(): Screen {
 
   function servers(): HTMLElement[] {
     const out: HTMLElement[] = [];
-    out.push(note('Зазвичай усе тут приходить з віддаленого конфігу — змінювати не треба.'));
+    out.push(note(t('Зазвичай усе тут приходить з віддаленого конфігу — змінювати не треба.')));
 
-    out.push(sub('Каталог (TMDB)'));
-    out.push(textRow('Ключ TMDB', 'tmdbKey', { secret: true, placeholder: 'не вказано' }));
-    out.push(textRow('API адреса (для проксі)', 'tmdbApi'));
-    out.push(textRow('Адреса картинок', 'tmdbImg'));
-    out.push(testRow('Перевірити TMDB', async () => {
+    out.push(sub(t('Каталог (TMDB)')));
+    out.push(textRow(t('Ключ TMDB'), 'tmdbKey', { secret: true, placeholder: t('не вказано') }));
+    out.push(textRow(t('API адреса (для проксі)'), 'tmdbApi'));
+    out.push(textRow(t('Адреса картинок'), 'tmdbImg'));
+    out.push(testRow(t('Перевірити TMDB'), async () => {
       await tmdb('/configuration');
-      return 'TMDB працює';
+      return t('TMDB працює');
     }));
 
-    out.push(sub('Парсер торрентів'));
+    out.push(sub(t('Парсер торрентів')));
     out.push(
-      choiceRow<ParserType>('Тип', 'parserType', [
+      choiceRow<ParserType>(t('Тип'), 'parserType', [
         { id: 'prowlarr', label: 'Prowlarr' },
         { id: 'jackett', label: 'Jackett' },
       ]),
     );
-    out.push(textRow('Адреса', 'parserUrl', { placeholder: 'напр. 192.168.1.10:9696' }));
-    out.push(textRow('API ключ', 'parserKey', { secret: true, placeholder: 'не вказано' }));
-    out.push(testRow('Перевірити парсер', () => testSource('main')));
+    out.push(textRow(t('Адреса'), 'parserUrl', { placeholder: t('напр. 192.168.1.10:9696') }));
+    out.push(textRow(t('API ключ'), 'parserKey', { secret: true, placeholder: t('не вказано') }));
+    out.push(testRow(t('Перевірити парсер'), () => testSource('main')));
 
-    out.push(sub('Додаткове джерело (Jackett API)'));
-    out.push(toggleRow('Увімкнено', 'src2On'));
-    out.push(textRow('Адреса', 'src2Url', { placeholder: 'напр. https://jac.red' }));
-    out.push(textRow('API ключ (якщо треба)', 'src2Key', { secret: true, placeholder: 'без ключа' }));
-    out.push(testRow('Перевірити джерело', () => testSource('extra')));
+    out.push(sub(t('Додаткове джерело (Jackett API)')));
+    out.push(toggleRow(t('Увімкнено'), 'src2On'));
+    out.push(textRow(t('Адреса'), 'src2Url', { placeholder: t('напр. https://jac.red') }));
+    out.push(textRow(t('API ключ (якщо треба)'), 'src2Key', { secret: true, placeholder: t('без ключа') }));
+    out.push(testRow(t('Перевірити джерело'), () => testSource('extra')));
 
     out.push(sub('TorrServer'));
     if (canLocalTs()) {
       out.push(
         choiceRow(
-          'Режим',
+          t('Режим'),
           'tsMode',
           [
-            { id: 'remote', label: 'Віддалений' },
-            { id: 'local', label: 'Вбудований' },
+            { id: 'remote', label: t('Віддалений') },
+            { id: 'local', label: t('Вбудований') },
           ],
           () => void (settings().tsMode === 'local' ? startLocal() : window.lumo!.tsLocal('stop')),
         ),
       );
     }
     if (isLocal()) {
-      const status = note('Запускаю вбудований TorrServer…');
+      const status = note(t('Запускаю вбудований TorrServer…'));
       const show = (st: LocalTsStatus) => {
-        status.textContent = st.running ? `✓ Працює: ${st.version} · 127.0.0.1:${st.port} · лише на цьому Mac` : '✗ ' + (st.error || 'Не запущено');
+        status.textContent = st.running ? t('✓ Працює: {0} · 127.0.0.1:{1} · лише на цьому Mac', st.version, st.port) : '✗ ' + (st.error || t('Не запущено'));
       };
       startLocal().then(show);
       out.push(status);
       out.push(
         choiceRow(
-          'Кеш',
+          t('Кеш'),
           'tsCacheMB',
           [
-            { id: '128', label: '128 МБ' },
-            { id: '256', label: '256 МБ' },
-            { id: '512', label: '512 МБ' },
-            { id: '1024', label: '1 ГБ' },
+            { id: '128', label: t('128 МБ') },
+            { id: '256', label: t('256 МБ') },
+            { id: '512', label: t('512 МБ') },
+            { id: '1024', label: t('1 ГБ') },
           ],
           () => void startLocal().then(show),
         ),
       );
-      out.push(testRow('Перевірити TorrServer', echo));
+      out.push(testRow(t('Перевірити TorrServer'), echo));
       out.push(
-        actionRow('Перезапустити', async () => {
-          status.textContent = 'Перезапускаю…';
+        actionRow(t('Перезапустити'), async () => {
+          status.textContent = t('Перезапускаю…');
           show(await window.lumo!.tsLocal('restart', { cacheMB: +settings().tsCacheMB || 0 }));
         }),
       );
     } else {
-      out.push(textRow('Адреса', 'tsUrl', { placeholder: 'напр. 192.168.1.10:8090' }));
-      out.push(textRow('Логін (якщо є)', 'tsUser', { placeholder: 'без авторизації' }));
-      out.push(textRow('Пароль', 'tsPass', { secret: true, placeholder: '—' }));
-      out.push(testRow('Перевірити TorrServer', echo));
+      out.push(textRow(t('Адреса'), 'tsUrl', { placeholder: t('напр. 192.168.1.10:8090') }));
+      out.push(textRow(t('Логін (якщо є)'), 'tsUser', { placeholder: t('без авторизації') }));
+      out.push(textRow(t('Пароль'), 'tsPass', { secret: true, placeholder: '—' }));
+      out.push(testRow(t('Перевірити TorrServer'), echo));
     }
 
-    out.push(sub('Віддалений конфіг'));
-    out.push(textRow('Адреса конфігу (JSON)', 'configUrl', { placeholder: 'не вказано' }));
+    out.push(sub(t('Віддалений конфіг')));
+    out.push(textRow(t('Адреса конфігу (JSON)'), 'configUrl', { placeholder: t('не вказано') }));
     const at = remoteUpdatedAt();
     out.push(
-      actionRow('Оновити зараз', async (set) => {
-        set('Завантажую…');
+      actionRow(t('Оновити зараз'), async (set) => {
+        set(t('Завантажую…'));
         try {
           const r = await refreshRemote();
-          toast(r.changed.length ? `✓ Оновлено: ${r.changed.join(', ')}` : '✓ Конфіг актуальний, змін немає', 5000);
+          toast(r.changed.length ? t('✓ Оновлено: {0}', r.changed.join(', ')) : t('✓ Конфіг актуальний, змін немає'), 5000);
           redraw();
         } catch (e: any) {
           toast('✗ ' + (e?.message || e), 6000);
           set('');
         }
-      }, at ? date(at) : 'ще не завантажувався'),
+      }, at ? date(at) : t('ще не завантажувався')),
     );
     out.push(
-      actionRow('Скинути мої зміни', () => {
-        if (!window.confirm('Скинути всі зміни, зроблені на цьому пристрої, і повернути стандартні / віддалені значення?')) return;
+      actionRow(t('Скинути мої зміни'), () => {
+        if (!window.confirm(t('Скинути всі зміни, зроблені на цьому пристрої, і повернути стандартні / віддалені значення?'))) return;
         resetUserSettings();
-        toast('Зміни скинуто');
+        toast(t('Зміни скинуто'));
         redraw();
       }),
     );
@@ -612,7 +617,7 @@ export function settingsScreen(): Screen {
 
   function drawPane() {
     const back = touch()
-      ? h('div', { f: true, class: 'set-back', onclick: () => closePhone() }, '‹ Усі налаштування')
+      ? h('div', { f: true, class: 'set-back', onclick: () => closePhone() }, t('‹ Усі налаштування'))
       : null;
     pane.replaceChildren(...(back ? [back] : []), h('h2', null, CATS.find((c) => c.id === cat)!.label), ...SECTIONS[cat]());
   }

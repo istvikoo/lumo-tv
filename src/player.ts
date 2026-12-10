@@ -3,6 +3,7 @@ import { settings } from './store';
 import { toast } from './ui/dom';
 import { platform } from './platform';
 import type { PlayResult } from './releases';
+import { t } from './i18n';
 
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string }): Promise<PlayResult>;
@@ -27,7 +28,7 @@ const KNOWN: Record<string, string> = {
   'org.xbmc.kodi': 'Kodi',
 };
 
-export const SYSTEM_CHOICE: AndroidPlayer = { name: 'Вибір системи', pkg: '' };
+export const SYSTEM_CHOICE: AndroidPlayer = { name: t('Вибір системи'), pkg: '' };
 let installed: AndroidPlayer[] | null = null;
 
 /**
@@ -56,7 +57,7 @@ export function chosenPlayer(): string {
 
 /** macOS players (ids understood by the Electron main process). */
 export const MAC_PLAYERS: { name: string; id: string }[] = [
-  { name: 'Авто', id: '' },
+  { name: t('Авто'), id: '' },
   { name: 'IINA', id: 'iina' },
   { name: 'VLC', id: 'vlc' },
   { name: 'Infuse', id: 'infuse' },
@@ -71,10 +72,10 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
   if (platform === 'desktop') {
     const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer);
     if (!r.ok) {
-      toast(r.error || 'Не вдалося відкрити плеєр', 6000);
+      toast(r.error || t('Не вдалося відкрити плеєр'), 6000);
       throw new Error(r.error);
     }
-    toast('Відкриваю в ' + (r.used || 'плеєрі') + '…', 2500);
+    toast(t('Відкриваю в ') + (r.used || t('плеєрі')) + '…', 2500);
     return null;
   }
   if (platform === 'android') {
@@ -82,7 +83,7 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
       await installedPlayers();
       return await ExternalPlayer.open({ url, title, package: chosenPlayer() });
     } catch (e: any) {
-      toast(e?.message || 'Не вдалося відкрити плеєр', 5000);
+      toast(e?.message || t('Не вдалося відкрити плеєр'), 5000);
       throw e;
     }
   }
@@ -90,7 +91,7 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
   console.log('[player]', title, url);
   try {
     await navigator.clipboard.writeText(url);
-    toast('Посилання на потік скопійовано (у браузері немає зовнішнього плеєра)', 5000);
+    toast(t('Посилання на потік скопійовано (у браузері немає зовнішнього плеєра)'), 5000);
   } catch {
     toast(url, 8000);
   }

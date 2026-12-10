@@ -3,7 +3,7 @@
 Lampa-like media center: TMDB catalog → torrent search (Prowlarr + jac.red) →
 TorrServer → **external** player. One web codebase, three targets:
 Android TV, Android phone (same APK), macOS (Electron).
-User speaks Ukrainian; UI strings and replies are in Ukrainian.
+User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **with English and Russian** (0.29.0): every UI string goes through `t('<Ukrainian text>')` (src/i18n.ts), dictionaries `src/i18n/en.ts`, `ru.ts`; **a new UI string needs both translations** — `npm run test:i18n` fails otherwise (`node dev/i18n-keys.mjs` lists all keys). Never `t()` strings that recognise release titles (сезон, серия, studios in releases.ts / seasons.ts / anime.ts / copies.ts) or keyboard alphabets.
 
 ## Layout
 
@@ -39,7 +39,7 @@ User speaks Ukrainian; UI strings and replies are in Ukrainian.
 | `src/autopick.ts` | automatic choice of a release, **pure** part: `pickSeason` (episode → release), `pickMovie`, `sameMovie` (whole name + exact year), `codecOf`. Tests: `npm run test:autopick` |
 | `src/picks.ts` | automatic choice, the search: answers cached in memory per source + query (3 h, 10 min after an error), `skipPick` = dead / incomplete releases until restart |
 | `src/ui/episodes.ts` | episode buttons on the series page: episodes of the user's own torrent (`Progress.eps`, refreshed by `prepare()` in open.ts) + seasons loaded when opened (`more`): `siblings.ts` or `picks.ts`, wired in `episodesBlock` (details.ts). Holding OK = tick; own torrents > 30 episodes per season are split |
-| `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local`. `lang` = `deviceLang()` (0.22.0, at the user's request): the device's language if Lumo has it (uk / ru / en), else English; Settings «Мова» has «Авто» (= no edit on the device, `unsetSetting`). Only the catalog (TMDB) and the keyboard follow it, the interface stays Ukrainian. Tests: `npm run test:lang` |
+| `src/defaults.ts` | built-in defaults; private ones (TMDB key, Prowlarr, TorrServer, gist URL) come from `.env.local`. `lang` = `deviceLang()` (0.22.0): the device's language if Lumo has it (uk / ru / en), else English; Settings «Мова» has «Авто» (= no edit on the device, `unsetSetting`). Since 0.29.0 it is the language of the **interface and the catalog** (the user's request); changing it reloads Lumo back into Settings (`sessionStorage lumo-open`), dates follow `locale()`, the TV sign-in page gets it in the QR (`&l=`). Tests: `npm run test:lang`, `npm run test:i18n` |
 | `src/remote.ts` | remote config from the gist |
 | `src/sync.ts`, `src/syncdata.ts`, `src/fb.ts` | sync between the user's devices through **Firebase** (0.27.0, see «Sync»). `syncdata.ts` = pure diff / apply; `sync.ts` = hook in `store.write()`, pending items, `syncNow()`, sign-in / out; `fb.ts` = Auth + Firestore through REST (no SDK), the TV's sign-in through a phone. Tests: `npm run test:sync` (pure + the old server), `npm run test:fb` (the Firebase emulator with the real rules; Java 17) |
 | `firebase/firestore.rules`, `firebase/firebase.json` | the rules (each user only their own items, newest `t` wins, a tie keeps; `pairs/{id}` for the TV, 15 min, never listed) — **published by hand in the Firebase console** (Firestore → Rules); the emulator config for `test:fb` |

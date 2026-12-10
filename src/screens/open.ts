@@ -16,6 +16,7 @@ import { skipPick } from '../picks';
 import { parseEp, trimRelease, type Release } from '../releases';
 import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
 import { chooseFile, type FileItem } from './files';
+import { t } from '../i18n';
 
 export interface OpenOptions {
   /** the search result this torrent came from */
@@ -84,12 +85,12 @@ async function waiting<T>(s: Screen, text: string, work: (w: Wait) => Promise<T 
 export async function openRelease(s: Screen, card: Card, r: Release, opts: OpenOptions = {}): Promise<boolean> {
   if (s.busy) return true;
   let usable = true;
-  const ready = await waiting(s, 'Додаю в TorrServer…', async (w) => {
+  const ready = await waiting(s, t('Додаю в TorrServer…'), async (w) => {
     try {
-      const t = await ts.add(r.link, card.title, img(card.poster, 'w342'));
+      const added = await ts.add(r.link, card.title, img(card.poster, 'w342'));
       if (w.gone()) return null;
-      w.say('Готую відео…');
-      return await prepare(card, { title: r.title, hash: t.hash, link: r.link }, { rel: trimRelease(r), ...opts }, w.gone);
+      w.say(t('Готую відео…'));
+      return await prepare(card, { title: r.title, hash: added.hash, link: r.link }, { rel: trimRelease(r), ...opts }, w.gone);
     } catch (e: any) {
       if (w.gone()) return null;
       usable = false;
@@ -104,7 +105,7 @@ export async function openRelease(s: Screen, card: Card, r: Release, opts: OpenO
 /** Start a torrent that has been played before. */
 export async function openTorrent(s: Screen, card: Card, torrent: Torrent, opts: OpenOptions = {}) {
   if (s.busy) return;
-  const ready = await waiting(s, 'Готую відео…', async (w) => {
+  const ready = await waiting(s, t('Готую відео…'), async (w) => {
     try {
       return await prepare(card, torrent, opts, w.gone);
     } catch (e: any) {
@@ -148,7 +149,7 @@ async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: ()
   if (target) {
     const found = items.find((x) => x.label === target);
     if (found) return done(found);
-    toast(`У цій роздачі ще немає ${epName(target)}`, 5000);
+    toast(t('У цій роздачі ще немає {0}', epName(target)), 5000);
     skipPick(link, target);
     reportMissing(card, target, link);
     return null;

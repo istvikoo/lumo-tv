@@ -16,6 +16,7 @@ import { push, contentReady, current, type Screen } from '../router';
 import { focusFirst, focusEl } from '../nav';
 import { openRelease } from './open';
 import { noteResults } from '../badges';
+import { t, locale } from '../i18n';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
 /** Hungarian trackers: their releases get a flag. */
@@ -74,7 +75,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
   const countEl = h('span', { class: 'muted' });
   const seasonsEl = h('div', { class: 'fbox seasons-filter' });
   const trackersEl = h('div', { class: 'fbox trackers' });
-  const queryField = editField({ label: 'Запит', value: () => query, onSubmit: (v) => run(v) });
+  const queryField = editField({ label: t('Запит'), value: () => query, onSubmit: (v) => run(v) });
 
   const quickEl = h('div', { class: 'chips' });
 
@@ -94,7 +95,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
       { class: 'fgroup' },
       chips<Quality>(
         [
-          { id: 'all', label: 'Усі' },
+          { id: 'all', label: t('Усі') },
           { id: '4K', label: '4K' },
           { id: '1080p', label: '1080p' },
           { id: '720p', label: '720p' },
@@ -107,10 +108,10 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
       ),
       chips<Sort>(
         [
-          { id: 'seeders', label: 'Сіди' },
-          { id: 'size', label: 'Розмір' },
-          { id: 'date', label: 'Дата' },
-          { id: 'tracker', label: 'Трекер' },
+          { id: 'seeders', label: t('Сіди') },
+          { id: 'size', label: t('Розмір') },
+          { id: 'date', label: t('Дата') },
+          { id: 'tracker', label: t('Трекер') },
         ],
         () => sort,
         (x) => {
@@ -129,7 +130,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
   start();
 
   async function start() {
-    listEl.appendChild(loader('Шукаю торренти…'));
+    listEl.appendChild(loader(t('Шукаю торренти…')));
     anime = await animeOf(card); // the title's page has already asked, so usually at once
     if (current() !== s && !s.el.isConnected) return;
     const full = anime ? queryOf(anime.names[0]) : card.original || card.title;
@@ -176,7 +177,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     query = q;
     queryField.refresh();
     listEl.innerHTML = '';
-    const box = loader('Шукаю торренти…');
+    const box = loader(t('Шукаю торренти…'));
     listEl.appendChild(box);
     countEl.textContent = '';
     trackersEl.innerHTML = '';
@@ -188,7 +189,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
       // TMDB (already cached by the details screen) tells how many seasons there are
       const [out, info] = await Promise.all([
         search(way.texts, way.enough, opening ? FRESH : 0, (other) => {
-          if (my === runId) box.lastElementChild!.textContent = `Мало знайдено, шукаю ще: «${other}»…`;
+          if (my === runId) box.lastElementChild!.textContent = t('Мало знайдено, шукаю ще: «{0}»…', other);
         }),
         card.id && card.type === 'tv'
           ? (anime && animeShow(anime)) || details('tv', card.id).then((d) => (anime ? tmdbShow(d) : showInfo(d)), () => null)
@@ -207,7 +208,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
           const c = anime ? x && x.main : parseContents(r.title);
           if (c) contents.set(r, c);
         }
-      if (out.errors.length) toast('Не відповіло: ' + out.errors.join('; '), 6000);
+      if (out.errors.length) toast(t('Не відповіло: ') + out.errors.join('; '), 6000);
       saveQuery(card, q);
     } catch (e) {
       if (my !== runId) return;
@@ -250,14 +251,14 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     if (anime) {
       add('OVA', 'OVA');
       add('ONA', 'ONA');
-      add('SP', 'Спешли');
-      add('film', 'Фільми');
+      add('SP', t('Спешли'));
+      add('film', t('Фільми'));
     }
     if (wantSeason && items.some((i) => i.id === String(wantSeason))) season = String(wantSeason);
     wantSeason = 0;
     if (!items.length) return;
     seasonsEl.appendChild(
-      chips([{ id: '', label: 'Усі сезони' }, ...items], () => season, (id) => {
+      chips([{ id: '', label: t('Усі сезони') }, ...items], () => season, (id) => {
         season = id;
         render();
       }),
@@ -280,7 +281,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     const counts = new Map<string, number>();
     for (const r of results) for (const t of r.trackers) counts.set(t, (counts.get(t) || 0) + 1);
     if (counts.size < 2) return;
-    const items = [{ id: '', label: `Усі трекери · ${results.length}` }].concat(
+    const items = [{ id: '', label: t('Усі трекери · {0}', results.length) }].concat(
       Array.from(counts.entries())
         .sort((a, b) => b[1] - a[1])
         .map(([name, n]) => ({ id: name, label: `${name} · ${n}` })),
@@ -306,10 +307,10 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
             ? (a.trackers[0] || '').localeCompare(b.trackers[0] || '') || b.seeders - a.seeders
             : b.seeders - a.seeders;
     list = list.slice().sort((a, b) => seasonRank(a) - seasonRank(b) || bySort(a, b));
-    countEl.textContent = `Знайдено: ${list.length}`;
+    countEl.textContent = t('Знайдено: {0}', list.length);
     listEl.innerHTML = '';
     if (!list.length) {
-      listEl.appendChild(h('p', { class: 'muted' }, 'Нічого не знайдено. Спробуй змінити запит або фільтр.'));
+      listEl.appendChild(h('p', { class: 'muted' }, t('Нічого не знайдено. Спробуй змінити запит або фільтр.')));
       return;
     }
     for (const r of list.slice(0, 200)) listEl.appendChild(item(r));
@@ -335,8 +336,8 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
           h(
             'span',
             { class: 'twho' }, // never split the flag from its tracker
-            flag.ua ? h('span', { class: 'flag flag-ua', title: 'Українська' }) : null,
-            flag.hu ? h('span', { class: 'flag flag-hu', title: 'Угорський трекер' }) : null,
+            flag.ua ? h('span', { class: 'flag flag-ua', title: t('Українська') }) : null,
+            flag.hu ? h('span', { class: 'flag flag-hu', title: t('Угорський трекер') }) : null,
             h('span', { class: 'tracker', title: r.tracker }, trackerLabel(r, tracker)),
           ),
           label ? h('span', { class: 'tag season' + (label.kind === 'full' ? ' full' : '') }, label.text) : null,
@@ -346,7 +347,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
           'div',
           { class: 'tinfo-mid' },
           h('span', { class: 'tsize' }, formatSize(r.size)),
-          h('span', { class: 'tdate' }, r.date ? new Date(r.date).toLocaleDateString('uk-UA') : ''),
+          h('span', { class: 'tdate' }, r.date ? new Date(r.date).toLocaleDateString(locale()) : ''),
         ),
         h(
           'div',

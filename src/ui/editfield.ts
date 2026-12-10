@@ -4,6 +4,7 @@
 import { h } from './dom';
 import { keyboardEl } from './keyboard';
 import { focusEl } from '../nav';
+import { t } from '../i18n';
 
 export interface EditField {
   el: HTMLElement;
@@ -62,8 +63,8 @@ function remoteField(opts: Options): EditField {
       more: [
         { label: '◀', run: () => step(-1), span: 1 },
         { label: '▶', run: () => step(1), span: 1 },
-        { label: 'Стерти', run: () => edit(0, draft.length, ''), span: 2 },
-        { label: 'Шукати', run: submit, span: 3 },
+        { label: t('Стерти'), run: () => edit(0, draft.length, ''), span: 2 },
+        { label: t('Шукати'), run: submit, span: 3 },
       ],
     });
     el.appendChild(panel);

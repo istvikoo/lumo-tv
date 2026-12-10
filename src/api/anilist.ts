@@ -12,6 +12,7 @@ import {
   type Anime, type Media,
 } from '../anime';
 import { log } from '../log';
+import { t } from '../i18n';
 
 const API = 'https://graphql.anilist.co';
 const TIMEOUT = 8000;
@@ -35,16 +36,16 @@ function left(): number {
 }
 
 async function gql(query: string, variables: object = {}): Promise<any> {
-  if (Date.now() < blockedUntil || left() <= 0) throw new Error('AniList просить зачекати хвилину');
+  if (Date.now() < blockedUntil || left() <= 0) throw new Error(t('AniList просить зачекати хвилину'));
   sent.push(Date.now());
   try {
     const r = await request(API, { method: 'POST', body: { query, variables }, timeout: TIMEOUT });
-    if (!r?.data) throw new Error('AniList: ' + (r?.errors?.[0]?.message || 'дивна відповідь'));
+    if (!r?.data) throw new Error('AniList: ' + (r?.errors?.[0]?.message || t('дивна відповідь')));
     return r.data;
   } catch (e) {
     if (e instanceof HttpError && e.status === 429) {
       blockedUntil = Date.now() + 60000;
-      throw new Error('AniList просить зачекати хвилину');
+      throw new Error(t('AniList просить зачекати хвилину'));
     }
     throw e;
   }
@@ -175,7 +176,7 @@ export async function showOf(id: number): Promise<Show> {
     const known = new Map<number, Media>();
     await learn([id], known);
     const m = known.get(id);
-    if (!m) throw new Error('На AniList немає такого аніме');
+    if (!m) throw new Error(t('На AniList немає такого аніме'));
     const root = rootOf(m, m.format === 'MOVIE' ? [m] : await chainOf(m, known, true));
     const a = buildAnime(root, m.format === 'MOVIE' ? [m] : await chainOf(root, known, false));
     const own = [root.id, ...a.seasons.flatMap((x) => x.ids)];
@@ -187,7 +188,7 @@ export async function showOf(id: number): Promise<Show> {
     return { root: root.id, a };
   };
   const saved = await kept('al:' + id, load, (x) => [x.root!, ...x.a!.seasons.flatMap((y) => y.ids)].map((n) => 'al:' + n));
-  if (!saved?.a || !saved.root) throw new Error('AniList не відповідає, спробуй ще раз');
+  if (!saved?.a || !saved.root) throw new Error(t('AniList не відповідає, спробуй ще раз'));
   return { root: saved.root, a: saved.a };
 }
 
@@ -200,10 +201,10 @@ export function releaseNames(a: Anime): string[] {
 /* ---------- pages ---------- */
 
 const GENRES: Record<string, string> = {
-  Action: 'Екшн', Adventure: 'Пригоди', Comedy: 'Комедія', Drama: 'Драма', Ecchi: 'Етті', Fantasy: 'Фентезі',
-  Horror: 'Жахи', 'Mahou Shoujo': 'Махо-сьоджьо', Mecha: 'Меха', Music: 'Музика', Mystery: 'Містика',
-  Psychological: 'Психологія', Romance: 'Романтика', 'Sci-Fi': 'Наукова фантастика', 'Slice of Life': 'Повсякденність',
-  Sports: 'Спорт', Supernatural: 'Надприродне', Thriller: 'Трилер',
+  Action: t('Екшн'), Adventure: t('Пригоди'), Comedy: t('Комедія'), Drama: t('Драма'), Ecchi: t('Етті'), Fantasy: t('Фентезі'),
+  Horror: t('Жахи'), 'Mahou Shoujo': t('Махо-сьоджьо'), Mecha: t('Меха'), Music: t('Музика'), Mystery: t('Містика'),
+  Psychological: t('Психологія'), Romance: t('Романтика'), 'Sci-Fi': t('Наукова фантастика'), 'Slice of Life': t('Повсякденність'),
+  Sports: t('Спорт'), Supernatural: t('Надприродне'), Thriller: t('Трилер'),
 };
 
 const PAGE = `query($id:Int){Media(id:$id,type:ANIME){${CARD} description(asHtml:false) duration genres countryOfOrigin bannerImage
@@ -348,20 +349,20 @@ export function animeRows(): Row[] {
   const now = new Date();
   const season = ['WINTER', 'SPRING', 'SUMMER', 'FALL'][Math.floor(now.getMonth() / 3)];
   return [
-    row('Зараз дивляться', `${SERIES},sort:TRENDING_DESC`),
-    row('Зараз виходять', 'format_in:[TV,TV_SHORT,ONA],status:RELEASING,sort:POPULARITY_DESC'),
-    row('Новинки сезону', `${SERIES},season:${season},seasonYear:${now.getFullYear()},sort:POPULARITY_DESC`),
-    row('Популярні серіали', `${SERIES},sort:POPULARITY_DESC`),
-    row('Популярні фільми', `${FILMS},sort:POPULARITY_DESC`),
-    row('Нові фільми', `${FILMS},popularity_greater:3000,sort:START_DATE_DESC`),
-    row('Найкращі серіали', `${SERIES},popularity_greater:20000,sort:SCORE_DESC`),
-    row('Найкращі фільми', `${FILMS},popularity_greater:20000,sort:SCORE_DESC`),
-    genre('Екшн', 'Action'),
-    genre('Фентезі', 'Fantasy'),
-    genre('Комедії', 'Comedy'),
-    genre('Романтика', 'Romance'),
-    genre('Містика', 'Mystery'),
-    genre('Наукова фантастика', 'Sci-Fi'),
+    row(t('Зараз дивляться'), `${SERIES},sort:TRENDING_DESC`),
+    row(t('Зараз виходять'), 'format_in:[TV,TV_SHORT,ONA],status:RELEASING,sort:POPULARITY_DESC'),
+    row(t('Новинки сезону'), `${SERIES},season:${season},seasonYear:${now.getFullYear()},sort:POPULARITY_DESC`),
+    row(t('Популярні серіали'), `${SERIES},sort:POPULARITY_DESC`),
+    row(t('Популярні фільми'), `${FILMS},sort:POPULARITY_DESC`),
+    row(t('Нові фільми'), `${FILMS},popularity_greater:3000,sort:START_DATE_DESC`),
+    row(t('Найкращі серіали'), `${SERIES},popularity_greater:20000,sort:SCORE_DESC`),
+    row(t('Найкращі фільми'), `${FILMS},popularity_greater:20000,sort:SCORE_DESC`),
+    genre(t('Екшн'), 'Action'),
+    genre(t('Фентезі'), 'Fantasy'),
+    genre(t('Комедії'), 'Comedy'),
+    genre(t('Романтика'), 'Romance'),
+    genre(t('Містика'), 'Mystery'),
+    genre(t('Наукова фантастика'), 'Sci-Fi'),
   ];
 }
 

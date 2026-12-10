@@ -15,9 +15,10 @@ import { log } from './log';
 import { applyInputMode } from './platform';
 import { depth } from './router';
 import { openSection, currentSection } from './screens/sections';
+import { t } from './i18n';
 
 const SECRET = /key|pass/i;
-const show = (k: string, v: string) => (SECRET.test(k) ? (v ? '•'.repeat(Math.min(v.length, 8)) : '(порожньо)') : v || '(порожньо)');
+const show = (k: string, v: string) => (SECRET.test(k) ? (v ? '•'.repeat(Math.min(v.length, 8)) : t('(порожньо)')) : v || t('(порожньо)'));
 
 function refreshUi() {
   applyInputMode();
@@ -33,7 +34,7 @@ export async function handleLink(url: string) {
   if (action === 'sync') {
     try {
       const r = await refreshRemote();
-      toast(r.changed.length ? 'Налаштування оновлено з віддаленого конфігу' : 'Віддалений конфіг: змін немає');
+      toast(r.changed.length ? t('Налаштування оновлено з віддаленого конфігу') : t('Віддалений конфіг: змін немає'));
       if (r.changed.length) refreshUi();
     } catch (e: any) {
       toast('✗ ' + (e?.message || e), 5000);
@@ -42,15 +43,15 @@ export async function handleLink(url: string) {
   }
 
   if (action === 'reset') {
-    if (!window.confirm('Посилання lumo:// просить скинути всі ручні налаштування на цьому пристрої. Скинути?')) return;
+    if (!window.confirm(t('Посилання lumo:// просить скинути всі ручні налаштування на цьому пристрої. Скинути?'))) return;
     resetUserSettings();
-    toast('Ручні налаштування скинуто');
+    toast(t('Ручні налаштування скинуто'));
     refreshUi();
     return;
   }
 
   if (action !== 'set') {
-    toast('Невідома дія в посиланні: ' + action);
+    toast(t('Невідома дія в посиланні: ') + action);
     return;
   }
 
@@ -63,15 +64,15 @@ export async function handleLink(url: string) {
   });
   const keys = Object.keys(patch) as (keyof Settings)[];
   if (!keys.length) {
-    toast('У посиланні немає налаштувань' + (unknown.length ? ` (невідомі: ${unknown.join(', ')})` : ''), 5000);
+    toast(t('У посиланні немає налаштувань') + (unknown.length ? t(' (невідомі: {0})', unknown.join(', ')) : ''), 5000);
     return;
   }
   const cur = settings();
   const lines = keys.map((k) => `${k}: ${show(k, cur[k])} → ${show(k, (patch as any)[k])}`);
   const ok = window.confirm(
-    'Застосувати налаштування з посилання lumo://?\n\n' +
+    t('Застосувати налаштування з посилання lumo://?\n\n') +
       lines.join('\n') +
-      (unknown.length ? `\n\nПропущено невідомі: ${unknown.join(', ')}` : ''),
+      (unknown.length ? t('\n\nПропущено невідомі: {0}', unknown.join(', ')) : ''),
   );
   if (!ok) {
     log('info', 'link: declined');
@@ -79,7 +80,7 @@ export async function handleLink(url: string) {
   }
   saveSettings(patch);
   log('info', 'link: applied', keys.join(', '));
-  toast('✓ Налаштування застосовано: ' + keys.join(', '), 4000);
+  toast(t('✓ Налаштування застосовано: ') + keys.join(', '), 4000);
   refreshUi();
 }
 

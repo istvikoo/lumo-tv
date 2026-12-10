@@ -3,6 +3,7 @@ import { request, HttpError } from './api/http';
 import { isAndroid, isDesktop } from './platform';
 import { toast } from './ui/dom';
 import { log } from './log';
+import { t } from './i18n';
 
 /**
  * Updates from GitHub releases of the (public) repository. A release `vX.Y.Z` carries
@@ -92,7 +93,7 @@ export async function autoCheck() {
     const rel = await checkUpdate();
     const s = stored()!;
     if (rel && s.told !== rel.version) {
-      toast(`Доступна нова версія ${rel.version} — Налаштування → Оновлення`, 7000);
+      toast(t('Доступна нова версія {0} — Налаштування → Оновлення', rel.version), 7000);
       localStorage.setItem(KEY, JSON.stringify({ ...s, told: rel.version }));
     }
   } catch (e: any) {
@@ -120,5 +121,5 @@ export async function installUpdate(rel: Release, onProgress: (pct: number) => v
     if (r.error) throw new Error(r.error);
     return;
   }
-  throw new Error('Оновлення тут не підтримується');
+  throw new Error(t('Оновлення тут не підтримується'));
 }

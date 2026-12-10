@@ -18,8 +18,9 @@ import { skipPick } from '../picks';
 import { openDetails } from './details';
 import { openRelease, openTorrent } from './open';
 import { openTorrents } from './torrents';
+import { t, locale } from '../i18n';
 
-const offerText = (o: Offer) => [o.authors.join(', ') || 'автор невідомий', o.quality].filter(Boolean).join(' · ');
+const offerText = (o: Offer) => [o.authors.join(', ') || t('автор невідомий'), o.quality].filter(Boolean).join(' · ');
 
 /** Start the found release; it never changes who is followed. */
 export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer) {
@@ -84,14 +85,14 @@ export function updatesScreen(): Screen {
   function fill() {
     const list = sortedFollows();
     content.innerHTML = '';
-    content.appendChild(h('h1', null, 'Оновлення'));
+    content.appendChild(h('h1', null, t('Оновлення')));
     if (!list.length) {
       content.appendChild(
         h(
           'p',
           { class: 'muted upd-empty' },
-          'Тут з’являться нові серії. Увімкни серію серіалу чи аніме, що ще виходить, або натисни «🔔 Стежити» на його сторінці. ' +
-            'Те, що вже завершилося, не відстежується.',
+          t('Тут з’являться нові серії. Увімкни серію серіалу чи аніме, що ще виходить, або натисни «🔔 Стежити» на його сторінці. ') +
+            t('Те, що вже завершилося, не відстежується.'),
         ),
       );
       return;
@@ -110,12 +111,12 @@ export function updatesScreen(): Screen {
             onclick: async () => {
               if (isChecking()) return;
               await checkFollows(true);
-              if (current() === s) toast('Перевірено');
+              if (current() === s) toast(t('Перевірено'));
             },
           },
-          isChecking() ? '⟳ Перевіряю…' : '⟳ Перевірити зараз',
+          isChecking() ? t('⟳ Перевіряю…') : t('⟳ Перевірити зараз'),
         ),
-        at ? h('span', { class: 'muted' }, 'Остання перевірка: ' + new Date(at).toLocaleString('uk-UA', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : null,
+        at ? h('span', { class: 'muted' }, t('Остання перевірка: ') + new Date(at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })) : null,
       ),
     );
     list.forEach(({ f, st }, i) => content.appendChild(item(f, st, i === 0 && st.kind === 'ready')));
@@ -136,9 +137,9 @@ export function updatesScreen(): Screen {
     let extra: HTMLElement | null = null;
     switch (st.kind) {
       case 'ready':
-        text = `Нова серія ${st.ep}`;
+        text = t('Нова серія {0}', st.ep);
         if (f.binding!.quality && st.offer.quality && st.offer.quality !== f.binding!.quality)
-          text += ` — поки лише ${st.offer.quality}`;
+          text += t(' — поки лише {0}', st.offer.quality);
         main = button('main', readyLabel(st), 'primary', () => playOffer(s, f.card, st.ep, st.offer));
         break;
       case 'alt': {
@@ -146,19 +147,19 @@ export function updatesScreen(): Screen {
         const other = known && !st.offer.authors.some((a) => f.binding!.authors.includes(a));
         text = st.offer.sure
           ? other || f.binding!.any
-            ? `${st.ep} поки є лише від іншого автора`
-            : `${st.ep} є, але автор роздачі невідомий`
-          : `${st.ep} може бути в цій роздачі — у назві немає точного номера`;
+            ? t('{0} поки є лише від іншого автора', st.ep)
+            : t('{0} є, але автор роздачі невідомий', st.ep)
+          : t('{0} може бути в цій роздачі — у назві немає точного номера', st.ep);
         main = button('main', `▶ ${st.ep} · ${offerText(st.offer)}`, 'dashed', () => playOffer(s, f.card, st.ep, st.offer));
         if (other)
-          extra = button('author', 'Стежити за цим автором', '', () => {
+          extra = button('author', t('Стежити за цим автором'), '', () => {
             setBinding(f.card, bindingOf(st.offer));
-            toast('🔔 Тепер стежу: ' + bindingLabel(bindingOf(st.offer)), 5000);
+            toast(t('🔔 Тепер стежу: ') + bindingLabel(bindingOf(st.offer)), 5000);
           });
         break;
       }
       case 'own': {
-        text = `${st.ep} є у твоїй роздачі`;
+        text = t('{0} є у твоїй роздачі', st.ep);
         const p = getProgress(f.card)!;
         main = button('main', '▶ ' + st.ep, '', () =>
           openTorrent(s, f.card, { title: p.torrent, hash: p.hash, link: p.link || '' }, { rel: p.rel, target: st.ep, exact: true }),
@@ -166,22 +167,22 @@ export function updatesScreen(): Screen {
         break;
       }
       case 'choose':
-        text = `${st.ep} вийшла. Увімкни серію з потрібної роздачі — запам’ятаю автора`;
-        main = button('main', 'Знайти роздачу', '', () => searchEpisode(f, st.ep));
+        text = t('{0} вийшла. Увімкни серію з потрібної роздачі — запам’ятаю автора', st.ep);
+        main = button('main', t('Знайти роздачу'), '', () => searchEpisode(f, st.ep));
         break;
       case 'wait':
         text = !f.searchAt
-          ? `${st.ep} вийшла, шукаю роздачу…`
+          ? t('{0} вийшла, шукаю роздачу…', st.ep)
           : f.failed
-            ? `${st.ep} вийшла, але джерело не відповіло — спробую ще раз`
-            : `${st.ep} вийшла, роздачі ще немає`;
-        main = button('main', 'Усі торренти', '', () => searchEpisode(f, st.ep));
+            ? t('{0} вийшла, але джерело не відповіло — спробую ще раз', st.ep)
+            : t('{0} вийшла, роздачі ще немає', st.ep);
+        main = button('main', t('Усі торренти'), '', () => searchEpisode(f, st.ep));
         break;
       case 'soon':
-        text = `${st.ep} вийде ${ukDate(st.date)}`;
+        text = t('{0} вийде {1}', st.ep, ukDate(st.date));
         break;
       default:
-        text = 'Чекаю на нові серії';
+        text = t('Чекаю на нові серії');
     }
     return h(
       'div',
@@ -200,7 +201,7 @@ export function updatesScreen(): Screen {
           { class: 'upd-main' },
           h('div', { class: 'upd-title' }, f.card.title),
           h('div', { class: 'upd-text' }, h('span', { class: 'dot' }), text),
-          f.binding ? h('div', { class: 'upd-bind' }, 'Стежу за: ' + bindingLabel(f.binding)) : null,
+          f.binding ? h('div', { class: 'upd-bind' }, t('Стежу за: ') + bindingLabel(f.binding)) : null,
         ),
       ),
       h(
@@ -208,7 +209,7 @@ export function updatesScreen(): Screen {
         { class: 'upd-buttons' },
         main,
         extra,
-        button('set', 'Налаштувати', '', () => openFollowSettings(f.card)),
+        button('set', t('Налаштувати'), '', () => openFollowSettings(f.card)),
       ),
     );
   }
@@ -231,10 +232,10 @@ export function openFollowSettings(card: Card) {
     const b = f.binding;
     el.appendChild(h('h1', null, card.title));
     el.appendChild(
-      h('p', { class: 'muted subtitle' }, b ? 'Стежу за: ' + bindingLabel(b) : 'Автора ще не вибрано: увімкни серію з потрібної роздачі.'),
+      h('p', { class: 'muted subtitle' }, b ? t('Стежу за: ') + bindingLabel(b) : t('Автора ще не вибрано: увімкни серію з потрібної роздачі.')),
     );
     if (b) {
-      el.appendChild(h('h2', null, 'Чиї роздачі показувати'));
+      el.appendChild(h('h2', null, t('Чиї роздачі показувати')));
       // small adjustments of the same binding: "undo" still means the previous author
       const chip = (id: string, label: string, on: boolean, change: Partial<Binding>) =>
         h(
@@ -254,10 +255,10 @@ export function openFollowSettings(card: Card) {
           'div',
           { class: 'chips' },
           many
-            ? chip('all', 'Усі: ' + b.allAuthors.join(', '), !b.any && !one, { any: false, authors: b.allAuthors.slice() })
+            ? chip('all', t('Усі: ') + b.allAuthors.join(', '), !b.any && !one, { any: false, authors: b.allAuthors.slice() })
             : null,
           b.allAuthors.map((a, i) => chip('a' + i, a, one === a, { any: false, authors: [a] })),
-          chip('any', 'Будь-який автор · ' + b.trackers.slice(0, 2).join(', '), b.any, { any: true }),
+          chip('any', t('Будь-який автор · ') + b.trackers.slice(0, 2).join(', '), b.any, { any: true }),
         ),
       );
       if (!b.allAuthors.length)
@@ -266,8 +267,8 @@ export function openFollowSettings(card: Card) {
             'p',
             { class: 'muted' },
             b.any
-              ? 'У назвах цих роздач автора немає.'
-              : 'У назві роздачі немає автора, тому нові серії показую лише жовтим. Вибери «Будь-який автор», щоб запускати їх однією кнопкою.',
+              ? t('У назвах цих роздач автора немає.')
+              : t('У назві роздачі немає автора, тому нові серії показую лише жовтим. Вибери «Будь-який автор», щоб запускати їх однією кнопкою.'),
           ),
         );
     }
@@ -277,7 +278,7 @@ export function openFollowSettings(card: Card) {
         'div',
         { class: 'buttons' },
         f.prev
-          ? h('button', { f: true, class: 'btn', 'data-k': 'undo', onclick: () => undoBinding(card) }, '↺ Повернути: ' + bindingLabel(f.prev))
+          ? h('button', { f: true, class: 'btn', 'data-k': 'undo', onclick: () => undoBinding(card) }, t('↺ Повернути: ') + bindingLabel(f.prev))
           : null,
         h(
           'button',
@@ -287,7 +288,7 @@ export function openFollowSettings(card: Card) {
             'data-k': 'other',
             onclick: () => (st.kind === 'soon' || st.kind === 'sleep' ? openTorrents(card) : searchEpisode(f, st.ep)),
           },
-          'Вибрати іншу роздачу',
+          t('Вибрати іншу роздачу'),
         ),
         h(
           'button',
@@ -297,11 +298,11 @@ export function openFollowSettings(card: Card) {
             'data-k': 'stop',
             onclick: () => {
               stopFollowing(card);
-              toast('Більше не стежу: ' + card.title);
+              toast(t('Більше не стежу: ') + card.title);
               back();
             },
           },
-          '🔕 Не стежити',
+          t('🔕 Не стежити'),
         ),
       ),
     );

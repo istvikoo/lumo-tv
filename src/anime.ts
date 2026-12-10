@@ -6,6 +6,7 @@
 
 import { EXTRA_BASE, episodeOf, type Episode, type Extra } from './episodes';
 import { parseContents, seasonLabel, type Contents, type SeasonLabel, type ShowInfo } from './seasons';
+import { t } from './i18n';
 
 /** Genre "animation" + made in Asia, by TMDB details. */
 export function isAnime(d: any): boolean {
@@ -508,7 +509,7 @@ function arcIn(t: string, a: Anime): number {
 
 /** "S02", "S01 + OVA", "OVA" */
 export function animeLabel(c: AnimeContents, show: ShowInfo): SeasonLabel {
-  const more = c.extras.map((x): string => (x === 'SP' ? 'спешли' : x)).concat(c.film ? ['фільм'] : []);
+  const more = c.extras.map((x): string => (x === 'SP' ? t('спешли') : x)).concat(c.film ? [t('фільм')] : []);
   if (!c.main) return { text: more.join(' + '), kind: 'season' };
   const main = seasonLabel(c.main, show);
   return { text: [main.text].concat(more).join(' + '), kind: main.kind };

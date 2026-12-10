@@ -16,6 +16,7 @@ import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen, settingsAt } from './settings';
 import { isLocal } from '../api/torrserver';
 import { openAll } from './all';
+import { t } from '../i18n';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
 
@@ -50,9 +51,9 @@ function make(id: Section): Screen {
     case 'updates':
       return updatesScreen();
     case 'favorites':
-      return libraryScreen(id, 'Закладки', favorites, 'Тут з’являться фільми, які ти додаси в закладки.');
+      return libraryScreen(id, t('Закладки'), favorites, t('Тут з’являться фільми, які ти додаси в закладки.'));
     case 'history':
-      return libraryScreen(id, 'Історія', historyCards, 'Тут з’являться фільми й серіали, які ти вмикав.', true);
+      return libraryScreen(id, t('Історія'), historyCards, t('Тут з’являться фільми й серіали, які ти вмикав.'), true);
     case 'settings':
       return settingsScreen();
   }
@@ -63,7 +64,7 @@ function updatesRow(): Row | null {
   const list = sortedFollows().filter(({ st }) => st.kind !== 'done');
   if (!list.length) return null;
   return {
-    title: 'Оновлення',
+    title: t('Оновлення'),
     all: () => openSection('updates'),
     load: async (page = 1) =>
       page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st), ...newMark(st) })),
@@ -72,8 +73,8 @@ function updatesRow(): Row | null {
 
 /** «Нова серія» on the poster: green = by the followed author, yellow = only another release has it. */
 function newMark(st: Status): Pick<Card, 'mark'> {
-  if (st.kind === 'ready') return { mark: { text: 'Нова серія', kind: 'ready' } };
-  if (st.kind === 'alt') return { mark: { text: 'Нова серія', kind: 'alt' } };
+  if (st.kind === 'ready') return { mark: { text: t('Нова серія'), kind: 'ready' } };
+  if (st.kind === 'alt') return { mark: { text: t('Нова серія'), kind: 'alt' } };
   return {};
 }
 
@@ -82,16 +83,16 @@ function updateNote(st: Status): string {
     case 'ready':
       return ['▶ ' + st.ep, st.offer.quality].filter(Boolean).join(' · ');
     case 'alt':
-      return st.ep + ' · інша роздача';
+      return st.ep + t(' · інша роздача');
     case 'own':
-      return st.ep + ' · можна дивитися';
+      return st.ep + t(' · можна дивитися');
     case 'choose':
     case 'wait':
-      return st.ep + ' · вийшла';
+      return st.ep + t(' · вийшла');
     case 'soon':
       return `${st.ep} · ${st.date.slice(8, 10)}.${st.date.slice(5, 7)}`;
     default:
-      return 'Чекаю на нові серії';
+      return t('Чекаю на нові серії');
   }
 }
 
@@ -100,7 +101,7 @@ function historyRow(): Row | null {
   const list = historyCards();
   if (!list.length) return null;
   return {
-    title: 'Історія',
+    title: t('Історія'),
     all: () => openSection('history'),
     hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
     load: async (page = 1) => (page > 1 ? [] : list.slice(0, 40)),
@@ -129,7 +130,7 @@ function similarRows(anime: boolean): Row[] {
   }
   const watched = new Set(progressList().map((p) => p.card.type + p.card.id));
   return seeds.slice(0, 2).map((seed) => ({
-    title: `Схожі на: ${seed.title}`,
+    title: t('Схожі на: {0}', seed.title),
     load: async (page = 1) =>
       (await recommendations(seed, page)).filter((c) => !watched.has(c.type + c.id)),
   }));
@@ -139,9 +140,9 @@ export function noKeyBox() {
   return h(
     'div',
     { class: 'empty' },
-    h('h1', null, 'Вітаю!'),
-    h('p', null, 'Щоб бачити каталог фільмів, додай безкоштовний ключ TMDB (themoviedb.org → Settings → API).'),
-    h('button', { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openSection('settings') }, 'Відкрити налаштування'),
+    h('h1', null, t('Вітаю!')),
+    h('p', null, t('Щоб бачити каталог фільмів, додай безкоштовний ключ TMDB (themoviedb.org → Settings → API).')),
+    h('button', { f: true, class: 'btn primary', 'data-autofocus': '', onclick: () => openSection('settings') }, t('Відкрити налаштування')),
   );
 }
 
@@ -150,10 +151,10 @@ function noTsBox() {
     'div',
     { class: 'no-ts' },
     h('div', { class: 'no-ts-text' },
-      h('b', null, 'Щоб дивитися, потрібен TorrServer'),
-      h('span', null, 'Каталог уже працює. Lumo грає торренти через TorrServer — встанови його на комп’ютер, NAS чи сервер і впиши адресу.'),
+      h('b', null, t('Щоб дивитися, потрібен TorrServer')),
+      h('span', null, t('Каталог уже працює. Lumo грає торренти через TorrServer — встанови його на комп’ютер, NAS чи сервер і впиши адресу.')),
     ),
-    h('button', { f: true, class: 'btn small', onclick: () => { settingsAt('servers'); openSection('settings'); } }, 'Вказати TorrServer'),
+    h('button', { f: true, class: 'btn small', onclick: () => { settingsAt('servers'); openSection('settings'); } }, t('Вказати TorrServer')),
   );
 }
 
@@ -224,7 +225,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     pending--;
     place();
     if (!pending && !shown) {
-      spin.replaceWith(errorBox(firstError || 'Нічого не знайдено', () => openSection(active)));
+      spin.replaceWith(errorBox(firstError || t('Нічого не знайдено'), () => openSection(active)));
       contentReady(s);
     }
   });
@@ -234,12 +235,12 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
 /** Holding OK on a history card. `last`: the last card has been removed. */
 async function askRemove(c: Card, el: HTMLElement, last: () => void) {
   const answer = await askChoice(c.title, [
-    { id: 'remove', label: 'Видалити з історії' },
-    { id: 'cancel', label: 'Скасувати' },
+    { id: 'remove', label: t('Видалити з історії') },
+    { id: 'cancel', label: t('Скасувати') },
   ]);
   if (answer !== 'remove') return;
   removeHistory(c);
-  toast('Видалено з історії: ' + c.title);
+  toast(t('Видалено з історії: ') + c.title);
   const screen = el.closest<HTMLElement>('.screen');
   const near = (el.nextElementSibling || el.previousElementSibling) as HTMLElement | null;
   if (near) focusEl(near);
@@ -255,7 +256,7 @@ function libraryScreen(active: Section, title: string, src: () => any[], emptyTe
     content.innerHTML = '';
     const list = src();
     content.appendChild(h('h1', null, title));
-    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, 'Утримуй OK на тайтлі, щоб видалити його з історії.'));
+    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
     content.appendChild(
       list.length
         ? gridEl(list, removable ? (c, el) => askRemove(c, el, render) : undefined)

@@ -4,6 +4,7 @@ import type { Card } from '../store';
 import { openDetails } from '../screens/details';
 import { onHold } from '../input';
 import { showBadge } from '../badges';
+import { t } from '../i18n';
 
 type Hold = (c: Card, el: HTMLElement) => void;
 
@@ -15,7 +16,7 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
       ? h('img', { src: img(c.poster, 'w342'), loading: 'lazy', alt: '' })
       : h('div', { class: 'noposter' }, c.title),
     c.vote ? h('div', { class: 'vote' }, c.vote.toFixed(1)) : null,
-    c.type === 'tv' && !c.mark ? h('div', { class: 'badge-tv' }, 'Серіал') : null,
+    c.type === 'tv' && !c.mark ? h('div', { class: 'badge-tv' }, t('Серіал')) : null,
     c.mark ? h('div', { class: 'badge-new ' + c.mark.kind }, c.mark.text) : null,
   );
   showBadge(c, poster);
@@ -34,8 +35,8 @@ function allTile(open: () => void): HTMLElement {
   return h(
     'div',
     { f: true, class: 'card card-all', onclick: open },
-    h('div', { class: 'poster' }, h('div', { class: 'all-label' }, h('span', null, 'Всі'), h('span', { class: 'all-arrow' }, '›'))),
-    h('div', { class: 'card-title' }, 'Показати всі'),
+    h('div', { class: 'poster' }, h('div', { class: 'all-label' }, h('span', null, t('Всі')), h('span', { class: 'all-arrow' }, '›'))),
+    h('div', { class: 'card-title' }, t('Показати всі')),
   );
 }
 
@@ -105,7 +106,7 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
         'div',
         { class: 'row-head' },
         h('h2', null, title),
-        h('button', { f: true, class: 'row-all', onclick: all }, 'Всі ›'),
+        h('button', { f: true, class: 'row-all', onclick: all }, t('Всі ›')),
       )
     : h('h2', null, title);
   return h('section', { class: 'row' }, head, scroller);

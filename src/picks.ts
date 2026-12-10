@@ -12,6 +12,7 @@ import { animeQueries, sourceQuery } from './anime';
 import { animeOf, isAni, releaseNames } from './api/anilist';
 import { log } from './log';
 import { noteResults } from './badges';
+import { t } from './i18n';
 
 const TTL = 3 * 3600000;
 const RETRY = 10 * 60000; // after an error: no new request on every redraw
@@ -87,7 +88,7 @@ export async function search(
   onMore: (text: string) => void = () => {},
 ): Promise<{ results: TorrentResult[]; failed: string[]; errors: string[] }> {
   const all = sources();
-  if (!all.length) throw new Error('Не налаштовано жодного джерела торрентів (Налаштування → Парсер)');
+  if (!all.length) throw new Error(t('Не налаштовано жодного джерела торрентів (Налаштування → Парсер)'));
   const asked = await Promise.all(
     all.map(async (src) => {
       const [text, other] = texts(src);

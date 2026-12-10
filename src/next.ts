@@ -2,9 +2,10 @@
 // and the order of the side menu.
 
 import { epCompare, epLabel, parseEp } from './releases';
+import { t, locale } from './i18n';
 
 const pad = (n: number) => (n < 10 ? '0' + n : String(n));
-export const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('uk-UA') : '');
+export const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString(locale()) : '');
 
 export interface Next {
   /** null: nothing to play now, `note` says why */
@@ -31,8 +32,8 @@ export function resolveNext(label: string, d: any): Next {
     return {
       label: null,
       note: nx
-        ? `Наступна серія S${pad(nx.season_number)}E${pad(nx.episode_number)} вийде ${ukDate(nx.air_date)}`
-        : 'Ти переглянув усі серії, що вийшли',
+        ? t('Наступна серія S{0}E{1} вийде {2}', pad(nx.season_number), pad(nx.episode_number), ukDate(nx.air_date))
+        : t('Ти переглянув усі серії, що вийшли'),
     };
   }
   return { label: epLabel({ s, e }) };

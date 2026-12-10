@@ -2,6 +2,7 @@ import { h } from './dom';
 import { focusEl } from '../nav';
 import { askText } from './modal';
 import { isAndroid } from '../platform';
+import { t } from '../i18n';
 
 /**
  * Text field for a TV remote. Pressing OK opens the native input dialog
@@ -109,7 +110,7 @@ export function selectField(opts: {
     arrow.textContent = '▲';
     el.appendChild(box);
     opts.onOpen(close);
-    fill(opts.items(), 'Оновлюю список…');
+    fill(opts.items(), t('Оновлюю список…'));
     const first = box.querySelector<HTMLElement>('.chip.active') || box.querySelector<HTMLElement>('.chip');
     if (first) focusEl(first);
     const r = await opts.load();

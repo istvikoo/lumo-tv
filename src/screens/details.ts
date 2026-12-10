@@ -21,6 +21,7 @@ import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../s
 import { mainOffer, offerLabel, type Picked } from '../autopick';
 import { episodeToPlay, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
+import { t } from '../i18n';
 
 export function openDetails(c: Card) {
   const el = h('div', { class: 'details' });
@@ -58,8 +59,8 @@ async function load(s: Screen, c: Card) {
   const genres = (d.genres || []).map((g: any) => g.name).join(', ');
   const meta: string[] = [];
   if (card.year) meta.push(card.year);
-  if (c.type === 'movie' && d.runtime) meta.push(`${Math.floor(d.runtime / 60)} год ${d.runtime % 60} хв`);
-  if (c.type === 'tv' && d.number_of_seasons) meta.push(`Сезонів: ${d.number_of_seasons}, серій: ${d.number_of_episodes || '?'}`);
+  if (c.type === 'movie' && d.runtime) meta.push(t('{0} год {1} хв', Math.floor(d.runtime / 60), d.runtime % 60));
+  if (c.type === 'tv' && d.number_of_seasons) meta.push(t('Сезонів: {0}, серій: {1}', d.number_of_seasons, d.number_of_episodes || '?'));
   if (d.production_countries?.length) meta.push(d.production_countries.map((x: any) => x.iso_3166_1).join(', '));
   const cast = (d.credits?.cast || []).slice(0, 8).map((p: any) => p.name).join(', ');
   const director = (d.credits?.crew || []).find((p: any) => p.job === 'Director')?.name || (d.created_by || [])[0]?.name;
@@ -68,7 +69,7 @@ async function load(s: Screen, c: Card) {
   favBtn.onclick = () => {
     const on = toggleFavorite(card);
     favBtn.textContent = favLabel(card);
-    toast(on ? 'Додано в закладки' : 'Прибрано з закладок');
+    toast(on ? t('Додано в закладки') : t('Прибрано з закладок'));
   };
 
   let starting = false;
@@ -98,8 +99,8 @@ async function load(s: Screen, c: Card) {
                 const f = await startFollowing(card, d);
                 toast(
                   f.binding
-                    ? 'Стежу: ' + bindingLabel(f.binding)
-                    : 'Стежу. Увімкни серію з потрібної роздачі — запам’ятаю її автора',
+                    ? t('Стежу: ') + bindingLabel(f.binding)
+                    : t('Стежу. Увімкни серію з потрібної роздачі — запам’ятаю її автора'),
                   5000,
                 );
               } finally {
@@ -135,7 +136,7 @@ async function load(s: Screen, c: Card) {
   const tick = (label: string | null) => {
     const on = toggleTick(card, label);
     if (on === null) return;
-    toast((on ? '✓ Переглянуто' : 'Позначку знято') + (label ? ': ' + epName(label) : ''));
+    toast((on ? t('✓ Переглянуто') : t('Позначку знято')) + (label ? ': ' + epName(label) : ''));
     shown = sig(); // what has changed is redrawn here, the page stays as it is
     drawButtons();
     eps?.refresh();
@@ -174,24 +175,24 @@ async function load(s: Screen, c: Card) {
       prog
         ? button(
             'prog',
-            !prog.label || go ? '▶ Продовжити' + (go || prog.label ? ' · ' + epName(go || prog.label) : '') : '↺ Ще раз · ' + epName(prog.label),
+            !prog.label || go ? t('▶ Продовжити') + (go || prog.label ? ' · ' + epName(go || prog.label) : '') : t('↺ Ще раз · ') + epName(prog.label),
             () => (go ? playEpisode(s, card, prog, d, go) : replay(s, card, prog)),
             film ? null : go || prog.label || undefined,
           )
         : null,
       // elsewhere the episode buttons below do this
       prog && !eps && go && go !== prog.label
-        ? button('again', '↺ Ще раз · ' + epName(prog.label), () => replay(s, card, prog), prog.label)
+        ? button('again', t('↺ Ще раз · ') + epName(prog.label), () => replay(s, card, prog), prog.label)
         : null,
       movieBtn,
-      button('find', prog ? 'Інша роздача' : '▶ Торренти', () => openTorrents(card), film && main === 'find' ? null : undefined),
+      button('find', prog ? t('Інша роздача') : t('▶ Торренти'), () => openTorrents(card), film && main === 'find' ? null : undefined),
       followBtn,
       favBtn,
     ];
     buttons.innerHTML = '';
     for (const x of list) if (x) buttons.appendChild(x);
     nextNote.textContent = next.note || '';
-    seenMark.textContent = film && isTicked(card, null) ? '✓ Переглянуто' : '';
+    seenMark.textContent = film && isTicked(card, null) ? t('✓ Переглянуто') : '';
     if (focused === null) return;
     const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
     if (same) focusEl(same);
@@ -231,13 +232,13 @@ async function load(s: Screen, c: Card) {
             seenMark,
           ),
           genres ? h('div', { class: 'genres' }, genres) : null,
-          h('p', { class: 'overview' }, d.overview || 'Опису немає.'),
-          d.studio ? h('div', { class: 'credits' }, h('b', null, 'Студія: '), d.studio) : null,
-          director ? h('div', { class: 'credits' }, h('b', null, 'Режисер: '), director) : null,
-          cast ? h('div', { class: 'credits' }, h('b', null, 'У ролях: '), cast) : null,
+          h('p', { class: 'overview' }, d.overview || t('Опису немає.')),
+          d.studio ? h('div', { class: 'credits' }, h('b', null, t('Студія: ')), d.studio) : null,
+          director ? h('div', { class: 'credits' }, h('b', null, t('Режисер: ')), director) : null,
+          cast ? h('div', { class: 'credits' }, h('b', null, t('У ролях: ')), cast) : null,
           buttons,
           pickNote,
-          film ? h('div', { class: 'tick-hint' }, 'Утримуй OK на першій кнопці, щоб поставити або зняти ✓') : null,
+          film ? h('div', { class: 'tick-hint' }, t('Утримуй OK на першій кнопці, щоб поставити або зняти ✓')) : null,
           nextNote,
           eps?.el,
           tv,
@@ -247,8 +248,8 @@ async function load(s: Screen, c: Card) {
         ? h(
             'div',
             { class: 'details-rows' },
-            related.length ? rowEl('Пов’язане', related) : null,
-            recs.length ? rowEl('Рекомендації', recs) : null,
+            related.length ? rowEl(t('Пов’язане'), related) : null,
+            recs.length ? rowEl(t('Рекомендації'), recs) : null,
           )
         : null,
     ),
@@ -313,7 +314,7 @@ async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label:
   // showInfo is null only for anime that AniList couldn't be asked about
   if (showInfo(d)) {
     s.busy = true;
-    const overlay = h('div', { class: 'overlay' }, loader(`Шукаю ${label}…`));
+    const overlay = h('div', { class: 'overlay' }, loader(t('Шукаю {0}…', label)));
     s.el.appendChild(overlay);
     try {
       offer = await findEpisode(card, prog, d, label);
@@ -323,7 +324,7 @@ async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label:
     }
     if (current() !== s) return; // Back was pressed
     if (offer) return start(offer);
-    toast(`${label}: не знайшов підходящої роздачі`, 4000);
+    toast(t('{0}: не знайшов підходящої роздачі', label), 4000);
   }
   if (isAni(card) || isAnime(d)) openTorrents(card, undefined, { episode: label });
   else openTorrents(card, `${card.original || card.title} ${label}`);
@@ -368,30 +369,30 @@ function settled(s: Screen): Promise<void> {
   });
 }
 
-const noAnswer = (failed: string[]) => (failed.length ? ' · не відповіло: ' + failed.join(', ') : '');
+const noAnswer = (failed: string[]) => (failed.length ? t(' · не відповіло: ') + failed.join(', ') : '');
 
 /** Film: one button that is there from the start, so nothing takes the focus away later. */
 function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HTMLElement): HTMLElement {
   let state: 'search' | 'found' | 'none' | 'failed' = 'search';
   let offer: Offer | null = null;
-  const btn = h('button', { f: true, ...attrs }, 'Шукаю роздачу…');
+  const btn = h('button', { f: true, ...attrs }, t('Шукаю роздачу…'));
   const search = async (again: boolean) => {
     state = 'search';
-    btn.textContent = 'Шукаю роздачу…';
+    btn.textContent = t('Шукаю роздачу…');
     note.textContent = '';
     try {
       const r = await findMovie(card, again);
       offer = r.offer;
       state = offer ? 'found' : 'none';
-      btn.textContent = offer ? '▶ Дивитися' : 'Підходящої роздачі немає';
+      btn.textContent = offer ? t('▶ Дивитися') : t('Підходящої роздачі немає');
       note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
     } catch {
       state = 'failed'; // already in the journal
-      btn.textContent = '⟳ Пошук не вдався';
+      btn.textContent = t('⟳ Пошук не вдався');
     }
   };
   btn.onclick = async () => {
-    if (state === 'search') return toast('Ще шукаю роздачу…');
+    if (state === 'search') return toast(t('Ще шукаю роздачу…'));
     if (state === 'none') return openTorrents(card);
     if (state === 'failed') return search(true);
     const o = offer!;
@@ -458,7 +459,7 @@ function episodesBlock(
   };
 
   const siblings = (season: number, mode: LoadMode): Loaded | Promise<Loaded> => {
-    const info = bindingLabel(b!).replace('автор невідомий · ', '');
+    const info = bindingLabel(b!).replace(t('автор невідомий · '), '');
     const enough = (list: Map<string, Sibling>) => !auto || Array.from(list.keys()).some((x) => !own.includes(x));
     const cached = mode === 'again' ? null : cachedSiblings(prog!, b!);
     if (cached) return enough(cached) ? loaded(season, cached, info) : best(season, mode);
@@ -483,7 +484,7 @@ function episodesBlock(
     watched: seen,
     tick,
     last: prog?.label || '',
-    info: prog?.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace('автор невідомий · ', '') : '',
+    info: prog?.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace(t('автор невідомий · '), '') : '',
     play: async (label) => {
       if (prog && own.includes(label)) {
         return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, target: label });
@@ -503,11 +504,11 @@ function episodesBlock(
 }
 
 function followLabel(c: Card) {
-  return getFollow(c) ? '🔔 Стежу' : '🔔 Стежити';
+  return getFollow(c) ? t('🔔 Стежу') : t('🔔 Стежити');
 }
 
 function favLabel(c: Card) {
-  return isFavorite(c) ? '★ У закладках' : '☆ В закладки';
+  return isFavorite(c) ? t('★ У закладках') : t('☆ В закладки');
 }
 
 const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
@@ -518,15 +519,15 @@ function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string)
   const last = d.last_episode_to_air;
   const nx = d.next_episode_to_air;
   const facts: string[] = [];
-  if (last) facts.push(`Остання серія: S${pad2(last.season_number)}E${pad2(last.episode_number)} · ${ukDate(last.air_date)}`);
-  if (nx) facts.push(`Нова: S${pad2(nx.season_number)}E${pad2(nx.episode_number)} · ${ukDate(nx.air_date)}`);
-  else if (d.status === 'Ended' || d.status === 'Canceled') facts.push('Серіал завершено');
+  if (last) facts.push(t('Остання серія: S{0}E{1} · {2}', pad2(last.season_number), pad2(last.episode_number), ukDate(last.air_date)));
+  if (nx) facts.push(t('Нова: S{0}E{1} · {2}', pad2(nx.season_number), pad2(nx.episode_number), ukDate(nx.air_date)));
+  else if (d.status === 'Ended' || d.status === 'Canceled') facts.push(t('Серіал завершено'));
   const current = watchingLabel ? +(/^S(\d+)/.exec(watchingLabel)?.[1] || 0) : 0;
   return h(
     'div',
     { class: 'tv-info' },
     facts.length ? h('div', { class: 'tv-facts' }, facts.join('   ·   ')) : null,
-    h('div', { class: 'field-label' }, 'Сезони — пошук роздачі сезону'),
+    h('div', { class: 'field-label' }, t('Сезони — пошук роздачі сезону')),
     h(
       'div',
       { class: 'chips seasons' },
@@ -539,7 +540,7 @@ function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string)
             title: x.air_date ? ukDate(x.air_date) : '',
             onclick: () => openTorrents(card, anime ? undefined : `${card.original || card.title} S${pad2(x.season_number)}`, { season: x.season_number }),
           },
-          `Сезон ${x.season_number} · ${x.episode_count} сер.`,
+          t('Сезон {0} · {1} сер.', x.season_number, x.episode_count),
         ),
       ),
     ),

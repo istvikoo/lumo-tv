@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.28.1",
+  "version": "0.29.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -25,7 +25,8 @@
     "test:follows": "esbuild dev/follows.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/follows.test.cjs && node node_modules/.cache/follows.test.cjs",
     "test:lang": "esbuild dev/lang.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/lang.test.cjs && node node_modules/.cache/lang.test.cjs",
     "test:sync": "esbuild dev/sync.test.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/sync.test.mjs && node node_modules/.cache/sync.test.mjs",
-    "test:fb": "esbuild dev/fb.test.ts --bundle --format=esm --platform=node --define:import.meta.env={} --log-level=error --outfile=node_modules/.cache/fb.test.mjs && cd firebase && JAVA_HOME=$(/usr/libexec/java_home -v 17) npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-lumo 'node ../node_modules/.cache/fb.test.mjs'"
+    "test:fb": "esbuild dev/fb.test.ts --bundle --format=esm --platform=node --define:import.meta.env={} --log-level=error --outfile=node_modules/.cache/fb.test.mjs && cd firebase && JAVA_HOME=$(/usr/libexec/java_home -v 17) npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-lumo 'node ../node_modules/.cache/fb.test.mjs'",
+    "test:i18n": "esbuild dev/i18n.test.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/i18n.test.mjs && node node_modules/.cache/i18n.test.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",
