@@ -73,6 +73,9 @@ if (fs.existsSync('.env.local')) {
   }
 }
 if (!secrets.length) console.warn('! .env.local не знайдено: нема з чим звірити збірку');
+// the public build's catalog: the TMDB proxy (proxy/tmdb-worker.js, Cloudflare) adds the key itself, so the
+// catalog works at once without a key on the device. Not a secret: it only reads the catalog, rate-limited.
+env.VITE_TMDB_API = 'https://lumo-tmdb.lumo-appapi.workers.dev/3';
 
 console.log(`\n▶ Збираю ${tag} без приватних значень…`);
 const run = (script) => sh(win ? 'npm.cmd' : 'npm', ['run', script], { env });

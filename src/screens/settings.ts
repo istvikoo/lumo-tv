@@ -36,6 +36,11 @@ const date = (t: number) => new Date(t).toLocaleString('uk-UA', { day: '2-digit'
 
 let lastCat: Cat = 'general'; // the section stays open when the user comes back
 
+/** Open Settings at a section next time (Home's «вкажи TorrServer» → «Сервери і ключі»). */
+export function settingsAt(c: Cat) {
+  lastCat = c;
+}
+
 export function settingsScreen(): Screen {
   const touch = () => document.documentElement.classList.contains('m-touch');
   const cats = h('div', { class: 'set-cats', 'data-enter-active': 'all', 'data-nav-column': '' });

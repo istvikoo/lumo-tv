@@ -13,7 +13,8 @@ import { sortedFollows, type Status } from '../follows';
 import { askChoice } from '../ui/modal';
 import { toast } from '../ui/dom';
 import { ensureVisible, focusEl, focusFirst } from '../nav';
-import { settingsScreen } from './settings';
+import { settingsScreen, settingsAt } from './settings';
+import { isLocal } from '../api/torrserver';
 import { openAll } from './all';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
@@ -144,6 +145,18 @@ export function noKeyBox() {
   );
 }
 
+function noTsBox() {
+  return h(
+    'div',
+    { class: 'no-ts' },
+    h('div', { class: 'no-ts-text' },
+      h('b', null, 'Щоб дивитися, потрібен TorrServer'),
+      h('span', null, 'Каталог уже працює. Lumo грає торренти через TorrServer — встанови його на комп’ютер, NAS чи сервер і впиши адресу.'),
+    ),
+    h('button', { f: true, class: 'btn small', onclick: () => { settingsAt('servers'); openSection('settings'); } }, 'Вказати TorrServer'),
+  );
+}
+
 function rowsScreen(active: Section, rows: Row[]): Screen {
   const content = h('div', { class: 'rows' });
   const s: Screen = { el: withMenu(active, content) };
@@ -164,6 +177,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     content.appendChild(noKeyBox());
     return s;
   }
+  // the public build has no TorrServer: say what is needed to watch (the catalog works anyway)
+  if (active === 'home' && !settings().tsUrl.trim() && !isLocal()) content.appendChild(noTsBox());
   const spin = loader();
   const slots = rows.map(() => h('div'));
   append(content, [spin, ...slots]);

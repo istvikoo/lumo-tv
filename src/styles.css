@@ -788,3 +788,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .more-item .menu-badge { top: 1rem; left: 50%; margin-left: 1rem; }
 .sync-qr { width: 26rem; height: 26rem; margin: 0.6rem 0 1rem; border-radius: 1rem; overflow: hidden; }
 .sync-qr svg { width: 100%; height: 100%; display: block; }
+.no-ts { display: flex; align-items: center; gap: 2rem; margin: 0.6rem 3rem 1.6rem; padding: 1.4rem 1.8rem; border-radius: 1rem; background: var(--bg2); border-left: 0.4rem solid var(--accent); }
+.no-ts-text { flex: 1; display: flex; flex-direction: column; gap: 0.4rem; font-size: 1.3rem; }
+.no-ts-text span { color: var(--muted); font-size: 1.15rem; }
+.m-touch .no-ts { margin: 0.6rem 1.6rem 1.4rem; flex-wrap: wrap; }
