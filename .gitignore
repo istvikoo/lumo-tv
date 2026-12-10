@@ -34,3 +34,7 @@ scripts/devices.local.json
 
 # Firebase emulator logs
 firebase/*-debug.log
+
+# Cloudflare Worker local secrets
+proxy/.dev.vars
+proxy/.wrangler/

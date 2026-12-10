@@ -4,16 +4,27 @@ import { settings, type Card } from '../store';
 const cache = new Map<string, { t: number; data: any }>();
 const TTL = 10 * 60 * 1000;
 
+const DIRECT = 'api.themoviedb.org';
+
+/**
+ * Can the catalog work? With an own key, or through a proxy (`tmdbApi` other than TMDB's own: it adds the
+ * key itself — the public build's Cloudflare Worker, proxy/tmdb-worker.js), no key needed here.
+ */
+export function tmdbReady(): boolean {
+  const s = settings();
+  return !!s.tmdbKey.trim() || !s.tmdbApi.includes(DIRECT);
+}
+
 export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}): Promise<T> {
   const s = settings();
   const key = s.tmdbKey.trim();
-  if (!key) throw new Error('Вкажи ключ TMDB у налаштуваннях');
+  if (!tmdbReady()) throw new Error('Вкажи ключ TMDB у налаштуваннях');
   const q: Record<string, string> = { language: s.lang };
   for (const k in params) q[k] = String(params[k]);
   const headers: Record<string, string> = {};
   // v4 "API Read Access Token" is a long JWT, v3 key is 32 hex chars
   if (key.length > 40) headers.Authorization = 'Bearer ' + key;
-  else q.api_key = key;
+  else if (key) q.api_key = key;
   const qs = Object.keys(q)
     .map((k) => k + '=' + encodeURIComponent(q[k]))
     .join('&');

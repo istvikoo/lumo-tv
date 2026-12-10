@@ -3,7 +3,7 @@ import { withMenu } from '../ui/layout';
 import { askText } from '../ui/modal';
 import { keyboardEl } from '../ui/keyboard';
 import { gridEl, rowEl } from '../ui/card';
-import { homeRows, searchRow } from '../api/tmdb';
+import { homeRows, searchRow, tmdbReady } from '../api/tmdb';
 import { aniSearch } from '../api/anilist';
 import { read, settings, write, type Card } from '../store';
 import { openTorrents } from './torrents';
@@ -42,7 +42,7 @@ export function searchScreen(): Screen {
   const remote = document.documentElement.classList.contains('m-remote');
   const content = h('div', { class: 'page search ' + (remote ? 'search-tv' : 'search-wide') });
   const s: Screen = { el: withMenu('search', content) };
-  if (!settings().tmdbKey.trim()) {
+  if (!tmdbReady()) {
     content.appendChild(noKeyBox());
     return s;
   }

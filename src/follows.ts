@@ -5,7 +5,7 @@
 // Only data and background checks here, the UI is in screens/updates.ts.
 
 import { read, write, plain, watchedEpisodes, getProgress, settings, type Card } from './store';
-import { tmdb } from './api/tmdb';
+import { tmdb, tmdbReady } from './api/tmdb';
 import { isAni, releaseNames, showOf } from './api/anilist';
 import { dedupe, searchBound, type TorrentResult } from './api/parser';
 import { showInfo } from './seasons';
@@ -363,7 +363,7 @@ export function checkFollows(force = false): Promise<void> {
 }
 
 async function check(force: boolean) {
-  const noTmdb = !settings().tmdbKey.trim();
+  const noTmdb = !tmdbReady();
   const had = new Set(readyFollows().map((f) => f.card.id + f.target));
   let searched = 0;
   // one show at a time: trackers (nCore is a private one) must not be flooded

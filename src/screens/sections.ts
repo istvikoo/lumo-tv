@@ -1,7 +1,7 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, cartoonRows, type Row } from '../api/tmdb';
+import { homeRows, movieRows, tvRows, cartoonRows, tmdbReady, type Row } from '../api/tmdb';
 import { animeRows, isAni } from '../api/anilist';
 import { recommendations } from '../api/title';
 import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
@@ -160,7 +160,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       if (sig() !== built) setTimeout(() => openSection('home'), 0);
     };
   }
-  if (!settings().tmdbKey.trim() && active !== 'anime') {
+  if (!tmdbReady() && active !== 'anime') {
     content.appendChild(noKeyBox());
     return s;
   }

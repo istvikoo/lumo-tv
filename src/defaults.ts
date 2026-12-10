@@ -24,7 +24,8 @@ export function deviceLang(list: readonly string[] = typeof navigator !== 'undef
 
 export const DEFAULTS: Settings = {
   tmdbKey: env.VITE_TMDB_KEY || '',
-  tmdbApi: 'https://api.themoviedb.org/3',
+  // the public build points at the TMDB proxy (proxy/tmdb-worker.js) and has no key of its own
+  tmdbApi: env.VITE_TMDB_API || 'https://api.themoviedb.org/3',
   tmdbImg: 'https://image.tmdb.org/t/p/',
   lang: deviceLang(),
   parserType: 'prowlarr',

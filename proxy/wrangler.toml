@@ -1,0 +1,6 @@
+# Cloudflare Worker: the TMDB proxy of Lumo's public build (tmdb-worker.js). The key is a secret:
+#   npx wrangler secret put TMDB_KEY
+name = "lumo-tmdb"
+main = "tmdb-worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
