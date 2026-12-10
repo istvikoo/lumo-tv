@@ -38,3 +38,6 @@ firebase/*-debug.log
 # Cloudflare Worker local secrets
 proxy/.dev.vars
 proxy/.wrangler/
+
+# forum posts drafts
+4pda-post.txt
