@@ -6,6 +6,7 @@ import { saveSettings, toggleFavorite, favorites, setKeyWatched, isKeyWatched } 
 import { fbSignUp, fbSignIn, fbPull, fbPush, docId, tvPairing, fbMessage, fbUser } from '../src/fb';
 import { installSync, signedIn, syncNow, otherAccount, backupAt, restoreBackup } from '../src/sync';
 import { HttpError } from '../src/api/http';
+import { refreshLang } from '../src/i18n';
 
 const AUTH = '127.0.0.1:9099', STORE = '127.0.0.1:8080', PROJECT = 'demo-lumo';
 let bad = 0;
@@ -14,7 +15,8 @@ const eq = (name: string, got: unknown, want: unknown) => {
   if (!ok) { bad++; console.log('✗', name, '\n   got ', JSON.stringify(got), '\n   want', JSON.stringify(want)); }
   else console.log('✓', name);
 };
-const cfg = () => saveSettings({ fbApiKey: 'demo-key', fbProject: PROJECT, fbEmulator: `${AUTH},${STORE}` });
+// lang: the messages below are checked in Ukrainian (Node's own language is English)
+const cfg = () => (saveSettings({ fbApiKey: 'demo-key', fbProject: PROJECT, fbEmulator: `${AUTH},${STORE}`, lang: 'uk-UA' }), refreshLang());
 const m = (id: number) => ({ id, type: 'movie' as const, title: 'm' + id, year: '2000' });
 const raw = async (url: string, init: RequestInit = {}) => {
   const r = await fetch(url, init);
