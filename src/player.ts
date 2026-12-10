@@ -55,15 +55,6 @@ export function chosenPlayer(): string {
   return pkg && installed && !installed.some((p) => p.pkg === pkg) ? '' : pkg;
 }
 
-/** macOS players (ids understood by the Electron main process). */
-export const MAC_PLAYERS: { name: string; id: string }[] = [
-  { name: t('Авто'), id: '' },
-  { name: 'IINA', id: 'iina' },
-  { name: 'VLC', id: 'vlc' },
-  { name: 'Infuse', id: 'infuse' },
-  { name: 'mpv', id: 'mpv' },
-];
-
 /**
  * Android: resolves when the player is closed, with its answer.
  * Mac / browser: resolves at once with null (players there don't answer).

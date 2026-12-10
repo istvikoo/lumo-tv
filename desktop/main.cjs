@@ -20,8 +20,10 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#0f1115',
     title: 'Lumo',
-    titleBarStyle: 'hiddenInset',
+    titleBarStyle: 'hiddenInset', // macOS; Windows keeps its own title bar
     trafficLightPosition: { x: 14, y: 8 },
+    autoHideMenuBar: true, // Windows: no File / Edit bar over the app (Alt shows it)
+    icon: process.platform === 'win32' ? path.join(__dirname, '..', 'build', 'icon.png') : undefined,
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
@@ -101,7 +103,7 @@ const findMpv = () => {
   return MPV_BINS.find((p) => fs.existsSync(p));
 };
 
-const PLAYERS = {
+const MAC_PLAYERS = {
   iina: {
     name: 'IINA',
     installed: () => !!findApp('IINA'),
@@ -144,7 +146,67 @@ const PLAYERS = {
       }),
   },
 };
-const AUTO_ORDER = ['iina', 'vlc', 'infuse', 'mpv'];
+const MAC_ORDER = ['iina', 'vlc', 'infuse', 'mpv'];
+
+
+/* Windows (0.30.0): players are .exe files in the usual places; the stream address goes as the first argument. */
+const WIN = process.platform === 'win32';
+const winDirs = () =>
+  [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')]
+    .filter(Boolean);
+const findExe = (...rel) => {
+  for (const d of winDirs()) for (const r of rel) {
+    const p = path.join(d, r);
+    if (fs.existsSync(p)) return p;
+  }
+  return null;
+};
+const runDetached = (bin, args) =>
+  new Promise((resolve, reject) => {
+    const p = spawn(bin, args, { detached: true, stdio: 'ignore', windowsHide: false });
+    p.on('error', reject);
+    p.unref();
+    setTimeout(resolve, 300);
+  });
+const WIN_PLAYERS = {
+  vlc: {
+    name: 'VLC',
+    bin: () => findExe('VideoLAN\\VLC\\vlc.exe'),
+    args: (url, title) => [url, '--meta-title=' + (title || 'Lumo'), '--no-video-title-show'],
+  },
+  potplayer: {
+    name: 'PotPlayer',
+    bin: () => findExe('DAUM\\PotPlayer\\PotPlayerMini64.exe', 'DAUM\\PotPlayer\\PotPlayerMini.exe', 'PotPlayer\\PotPlayerMini64.exe'),
+    args: (url) => [url],
+  },
+  mpchc: {
+    name: 'MPC-HC',
+    bin: () => findExe('MPC-HC\\mpc-hc64.exe', 'MPC-HC\\mpc-hc.exe', 'K-Lite Codec Pack\\MPC-HC64\\mpc-hc64.exe'),
+    args: (url) => [url],
+  },
+  mpcbe: {
+    name: 'MPC-BE',
+    bin: () => findExe('MPC-BE x64\\mpc-be64.exe', 'MPC-BE\\mpc-be.exe'),
+    args: (url) => [url],
+  },
+  mpv: {
+    name: 'mpv',
+    bin: () =>
+      findExe('mpv\\mpv.exe') ||
+      [process.env.USERPROFILE && path.join(process.env.USERPROFILE, 'scoop', 'apps', 'mpv', 'current', 'mpv.exe')].find((p) => p && fs.existsSync(p)) ||
+      null,
+    args: (url, title) => ['--force-window=immediate', '--force-media-title=' + (title || 'Lumo'), url],
+  },
+};
+for (const p of Object.values(WIN_PLAYERS)) {
+  p.installed = () => !!p.bin();
+  p.open = (url, title) => runDetached(p.bin(), p.args(url, title));
+}
+const WIN_ORDER = ['vlc', 'potplayer', 'mpchc', 'mpcbe', 'mpv'];
+
+const PLAYERS = WIN ? WIN_PLAYERS : MAC_PLAYERS;
+const AUTO_ORDER = WIN ? WIN_ORDER : MAC_ORDER;
+const SUGGEST = WIN ? 'VLC (videolan.org) або PotPlayer' : 'IINA (iina.io) або VLC';
 
 ipcMain.handle('lumo:players', () =>
   Object.entries(PLAYERS).map(([id, p]) => ({ id, name: p.name, installed: p.installed() })),
@@ -156,10 +218,10 @@ ipcMain.handle('lumo:openPlayer', async (_e, url, title, wanted) => {
   if (wanted && !id) {
     // chosen player missing → fall back to auto, but say so
     id = AUTO_ORDER.find((k) => PLAYERS[k].installed());
-    if (!id) return { ok: false, error: `${PLAYERS[wanted] ? PLAYERS[wanted].name : wanted} не встановлено. Встанови IINA або VLC.` };
+    if (!id) return { ok: false, error: `${PLAYERS[wanted] ? PLAYERS[wanted].name : wanted} не встановлено. Встанови ${SUGGEST}.` };
   }
   if (!id) id = AUTO_ORDER.find((k) => PLAYERS[k].installed());
-  if (!id) return { ok: false, error: 'Не знайдено плеєра. Встанови IINA (iina.io) або VLC.' };
+  if (!id) return { ok: false, error: 'Не знайдено плеєра. Встанови ' + SUGGEST + '.' };
   try {
     await PLAYERS[id].open(url, title);
     return { ok: true, used: PLAYERS[id].name };
@@ -375,10 +437,53 @@ const run = (cmd, args) =>
   );
 
 let updating = false;
+
+/** Download a URL into a file, telling the page the percent. */
+async function download(e, url, file) {
+  const res = await net.fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const total = Number(res.headers.get('content-length')) || 0;
+  const out = fs.createWriteStream(file);
+  const reader = res.body.getReader();
+  let done = 0;
+  let last = -1;
+  for (;;) {
+    const { value, done: end } = await reader.read();
+    if (end) break;
+    out.write(Buffer.from(value));
+    done += value.length;
+    const pct = total ? Math.floor((done * 100) / total) : 0;
+    if (pct !== last) e.sender.send('lumo:update-progress', (last = pct));
+  }
+  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
+  if (total && done !== total) throw new Error('файл обірвався');
+}
+
+/**
+ * Windows (0.30.0): Lumo-Setup.exe from the release, run silently over the installed one (NSIS one-click,
+ * per user: no admin), `--force-run` starts Lumo again when it is done. The installer closes Lumo itself.
+ */
+async function updateWindows(e, url) {
+  updating = true;
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
+  try {
+    const exe = path.join(tmp, 'Lumo-Setup.exe');
+    await download(e, url, exe);
+    spawn(exe, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
+    return { ok: true };
+  } catch (err) {
+    updating = false;
+    fs.rmSync(tmp, { recursive: true, force: true });
+    return { error: 'Не вдалося оновити: ' + (err && err.message) };
+  }
+}
+
 ipcMain.handle('lumo:update', async (e, url) => {
   if (updating) return { error: 'Оновлення вже завантажується' };
   if (!app.isPackaged) return { error: 'Оновлення працює лише у зібраному Lumo.app' };
   if (!/^https:\/\/github\.com\//.test(url)) return { error: 'Невідоме посилання на оновлення' };
+  if (WIN) return updateWindows(e, url);
   const appPath = path.resolve(process.execPath, '../../..');
   if (!appPath.endsWith('.app')) return { error: 'Не знайдено Lumo.app' };
   try {

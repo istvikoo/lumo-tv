@@ -9,8 +9,8 @@ import { tmdb } from '../api/tmdb';
 import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
-import { MAC_PLAYERS, SYSTEM_CHOICE, installedPlayers } from '../player';
-import { isDesktop, isAndroid, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
+import { SYSTEM_CHOICE, installedPlayers } from '../player';
+import { isDesktop, isAndroid, isWindows, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
@@ -194,8 +194,14 @@ export function settingsScreen(): Screen {
   function watch(): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (isDesktop) {
-      out.push(choiceRow(t('Плеєр'), 'desktopPlayer', MAC_PLAYERS.map((p) => ({ id: p.id, label: p.name }))));
-      out.push(note(t('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.')));
+      out.push(desktopPlayerRow());
+      out.push(
+        note(
+          isWindows
+            ? t('«Авто» бере перший встановлений: VLC → PotPlayer → MPC-HC → MPC-BE → mpv.')
+            : t('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'),
+        ),
+      );
     } else if (isAndroid) {
       out.push(playerRow());
     }
@@ -221,6 +227,26 @@ export function settingsScreen(): Screen {
     }
     out.push(note(t('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.')));
     return out;
+  }
+
+  /** Mac / Windows: the players this computer has (the main process looks for them), and «Авто». */
+  function desktopPlayerRow(): HTMLElement {
+    const cur = settings().desktopPlayer.trim();
+    const r = row(t('Плеєр'), cur ? '…' : t('Авто'), async () => {
+      const list = (await window.lumo!.players()).filter((p) => p.installed);
+      const now = settings().desktopPlayer.trim();
+      const v = await askChoice(t('Плеєр'), [{ id: '', label: t('Авто') }, ...list.map((p) => ({ id: p.id, label: p.name }))], now);
+      if (v === null || v === now) return;
+      saveSettings({ desktopPlayer: v });
+      redraw();
+    }, { key: 'desktopPlayer' });
+    const val = r.querySelector('.set-val') as HTMLElement;
+    if (cur)
+      window.lumo!.players().then((all) => {
+        const p = all.find((x) => x.id === cur);
+        val.textContent = p ? (p.installed ? p.name : t('{0} — не встановлено', p.name)) : t('Авто');
+      });
+    return r;
   }
 
   /** Android: only the players installed here, and the system's own choice. */

@@ -3,6 +3,8 @@ import { settings } from './store';
 
 /** Bridge exposed by the macOS (Electron) preload script. */
 export interface DesktopBridge {
+  /** darwin / win32 (0.30.0) */
+  os?: string;
   fetch(
     url: string,
     init: { method: string; headers: Record<string, string>; body?: string; timeout: number },
@@ -49,6 +51,8 @@ export const platform: Platform = window.lumo
     : 'web';
 
 export const isDesktop = platform === 'desktop';
+/** The Windows build of the desktop app (0.30.0). */
+export const isWindows = isDesktop && window.lumo?.os === 'win32';
 export const isAndroid = platform === 'android';
 
 document.documentElement.classList.add('p-' + platform);

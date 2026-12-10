@@ -1,6 +1,6 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { request, HttpError } from './api/http';
-import { isAndroid, isDesktop } from './platform';
+import { isAndroid, isDesktop, isWindows } from './platform';
 import { toast } from './ui/dom';
 import { log } from './log';
 import { t } from './i18n';
@@ -34,7 +34,7 @@ interface UpdaterPlugin {
 const Updater = isAndroid ? registerPlugin<UpdaterPlugin>('Updater') : null;
 
 export const canUpdate = isAndroid || (isDesktop && !!window.lumo?.update);
-const ASSET = isAndroid ? 'Lumo.apk' : 'Lumo-mac.zip';
+const ASSET = isAndroid ? 'Lumo.apk' : isWindows ? 'Lumo-Setup.exe' : 'Lumo-mac.zip';
 
 /** -1 / 0 / 1 for "0.19.2" vs "0.20.0" */
 export function compareVersions(a: string, b: string): number {

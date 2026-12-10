@@ -1,8 +1,8 @@
 # Lumo — notes for Claude
 
 Lampa-like media center: TMDB catalog → torrent search (Prowlarr + jac.red) →
-TorrServer → **external** player. One web codebase, three targets:
-Android TV, Android phone (same APK), macOS (Electron).
+TorrServer → **external** player. One web codebase, four targets:
+Android TV, Android phone (same APK), macOS and **Windows** (Electron, 0.30.0).
 User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **with English and Russian** (0.29.0): every UI string goes through `t('<Ukrainian text>')` (src/i18n.ts), dictionaries `src/i18n/en.ts`, `ru.ts`; **a new UI string needs both translations** — `npm run test:i18n` fails otherwise (`node dev/i18n-keys.mjs` lists all keys). Never `t()` strings that recognise release titles (сезон, серия, studios in releases.ts / seasons.ts / anime.ts / copies.ts) or keyboard alphabets.
 
 ## Layout
@@ -54,7 +54,7 @@ User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **wi
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
 | `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
 | `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
-| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players IINA → VLC → Infuse → mpv, ad-hoc sign hook, **built-in TorrServer** (`lumo:tsLocal` start/stop/restart/status) |
+| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players (Mac: IINA → VLC → Infuse → mpv; **Windows**: VLC → PotPlayer → MPC-HC → MPC-BE → mpv, found as .exe in Program Files / LocalAppData\\Programs / scoop), ad-hoc sign hook (Mac), **built-in TorrServer** (`lumo:tsLocal`), self-update (Mac: swap Lumo.app; Windows: run the new `Lumo-Setup.exe /S --force-run`). Windows build: `npm run win` (on this Mac too, no Wine needed) → NSIS one-click per-user installer `release/Lumo-Setup-<ver>.exe`, unsigned (SmartScreen «Windows protected your PC» → More info → Run anyway). Releases carry `Lumo-Setup.exe`; its keys are checked in `win-unpacked/resources/app.asar`. Settings → Плеєр lists only the installed players of this computer (`window.lumo.players()`), `isWindows` in platform.ts. **Not yet run on a Windows PC** |
 | `build/icon.svg`, `build/icons/*.svg`, `scripts/make-icons.cjs` | the icon «B · монограма L» (0.24.1, the user's choice of 6): amber `#ffb400` L + ▶ on `#12151c`. `npm run icons` renders through Electron (ImageMagick here has no rsvg, its own renderer is poor at text): Mac `build/icon.png`, Android mipmaps (adaptive foreground, legacy, round; background color in `values/ic_launcher_background.xml`) and the TV banner `drawable-xhdpi/banner.png` («L▶ Lumo»). Edit the SVGs, never the PNGs, the splash screens (`drawable*/splash.png`, from `splash-mark.svg`, same 11 sizes as Capacitor's) and, on Android 12+, `windowSplashScreenBackground` in `values/styles.xml` |
 | `scripts/fetch-torrserver.sh` | downloads the official TorrServer build into `vendor/torrserver/<target>/` (gitignored); pinned to **MatriX.151** — the newer *Silo* line has no CLI flags (YAML only) |
 | `android/.../ExternalPlayerPlugin.java` | `listPlayers()` = installed apps that open a video link (`<queries>` in the manifest); Settings show **only these** + «Вибір системи» (0.21.5, at the user's request; a player chosen earlier and since removed → the system's choice, with a note). `open()`: Intent ACTION_VIEW `video/*`, optional package, VLC component; `startActivityForResult` **without NEW_TASK** (it cancels the result), resolves when the player closes |

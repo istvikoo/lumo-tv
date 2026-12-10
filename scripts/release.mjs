@@ -137,6 +137,15 @@ if (!androidOnly) {
   check(zip);
   console.log('✓ Lumo-mac.zip без приватних значень');
   files.push(zip);
+
+  // Windows installer (0.30.0), built here too. The .exe is compressed, so its contents are checked through the
+  // unpacked app it was made from (resources/app.asar holds the page and the main process, stored plainly).
+  sh('npx', ['electron-builder', '--win', '--x64'], { env });
+  check(path.join('release', 'win-unpacked', 'resources', 'app.asar'));
+  const exe = path.join(assets, 'Lumo-Setup.exe');
+  fs.copyFileSync(path.join('release', `Lumo-Setup-${version}.exe`), exe);
+  console.log('✓ Lumo-Setup.exe без приватних значень');
+  files.push(exe);
 }
 
 if (dry) {

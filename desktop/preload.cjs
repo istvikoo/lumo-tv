@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('lumo', {
+  os: process.platform, // darwin / win32
   fetch: (url, init) => ipcRenderer.invoke('lumo:fetch', url, init),
   openPlayer: (url, title, player) => ipcRenderer.invoke('lumo:openPlayer', url, title, player),
   players: () => ipcRenderer.invoke('lumo:players'),

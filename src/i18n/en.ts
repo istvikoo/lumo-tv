@@ -402,4 +402,6 @@ export const EN: Record<string, string> = {
   '🔔 Тепер стежу: ': '🔔 Now following: ',
   '🔔 Тепер стежу: {0}. Повернути можна в «Оновленнях»': '🔔 Now following: {0}. Undo in “Updates”',
   '🔕 Не стежити': '🔕 Unfollow',
+  '«Авто» бере перший встановлений: VLC → PotPlayer → MPC-HC → MPC-BE → mpv.': '“Auto” takes the first one installed: VLC → PotPlayer → MPC-HC → MPC-BE → mpv.',
+  '{0} — не встановлено': '{0} — not installed',
 };
