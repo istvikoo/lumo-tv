@@ -18,17 +18,19 @@ import { deviceLang, LANGS } from '../defaults';
 import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut, backupAt, restoreBackup } from '../sync';
 import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, fbSignOut, tvPairing, type FbAuth } from '../fb';
 import { qrSvg } from '../ui/qr';
+import { links, refreshLinks, walletUri, copyText } from '../links';
 import { askText, askChoice } from '../ui/modal';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 import { t, locale, refreshLang } from '../i18n';
 
-type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers';
+type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
 const CATS: { id: Cat; label: string; icon: string }[] = [
   { id: 'general', label: t('Загальне'), icon: '⚙' },
   { id: 'watch', label: t('Перегляд'), icon: '▶' },
   { id: 'sync', label: t('Синхронізація'), icon: '⇅' },
   { id: 'update', label: t('Оновлення'), icon: '⬇' },
   { id: 'servers', label: t('Сервери і ключі'), icon: '☰' },
+  { id: 'about', label: t('Про Lumo'), icon: '♥' },
 ];
 
 const SOURCE_LABEL = { user: t('змінено'), remote: t('з конфігу'), default: '' } as const;
@@ -74,7 +76,8 @@ export function settingsScreen(): Screen {
   const infoRow = (label: string, value: string) =>
     h('div', { class: 'set-row info' }, h('span', { class: 'set-label' }, label), h('span', { class: 'set-val' }, value));
 
-  const sub = (text: string) => h('div', { class: 'set-sub' }, text);
+  /** `line`: a thin line above, to part the blocks (Про Lumo) */
+  const sub = (text: string, line = false) => h('div', { class: 'set-sub' + (line ? ' line' : '') }, text);
   const note = (...text: (string | HTMLElement)[]) => h('p', { class: 'set-note' }, ...text);
 
   /** A list: the current value marked, OK picks. */
@@ -618,7 +621,86 @@ export function settingsScreen(): Screen {
     return out;
   }
 
-  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, watch, sync, update, servers };
+  /* --- about (0.31.0): version, support by crypto (QR + address, copy), project links, TMDB / AniList --- */
+  let linksAsked = false;
+  let coinOpen = '';
+  function about(): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    if (!linksAsked) {
+      linksAsked = true;
+      refreshLinks().then(() => cat === 'about' && redraw());
+    }
+    const L = links();
+    const remote = document.documentElement.classList.contains('m-remote');
+    out.push(note(t('Я роблю Lumo у вільний час — безкоштовно і без реклами. Якщо він став тобі корисним, підтримка допоможе розвивати його далі. Дякую!')));
+    if (L.support.length) {
+      out.push(sub(t('Підтримати розробника'), true));
+      const icon: Record<string, string> = { btc: '₿', eth: 'Ξ' };
+      // phone: two coin buttons side by side, a tap shows that coin's QR (0.31.0, the user's choice)
+      const touch = document.documentElement.classList.contains('m-touch');
+      if (touch)
+        out.push(
+          h(
+            'div',
+            { class: 'coin-pick' },
+            L.support.map((w) =>
+              h(
+                'button',
+                {
+                  f: true,
+                  class: 'coin-btn' + (w.id === coinOpen ? ' on' : ''),
+                  onclick: () => {
+                    coinOpen = coinOpen === w.id ? '' : w.id;
+                    redraw();
+                  },
+                },
+                h('span', { class: 'coin-icon' }, icon[w.id] || '●'),
+                h('span', null, w.name),
+              ),
+            ),
+          ),
+        );
+      out.push(
+        h(
+          'div',
+          { class: 'support-grid' },
+          L.support.filter((w) => !touch || w.id === coinOpen).map((w) =>
+            h(
+              'div',
+              { class: 'support-card' },
+              h('b', null, (icon[w.id] ? icon[w.id] + ' ' : '') + w.name),
+              h('div', { class: 'sync-qr support-qr', html: qrSvg(walletUri(w)) }),
+              h('code', { class: 'support-addr' }, w.address),
+              w.id === 'eth' ? h('span', { class: 'muted' }, t('Ця адреса однакова в Ethereum та інших EVM-мережах.')) : null,
+              remote
+                ? null
+                : h(
+                    'button',
+                    {
+                      f: true,
+                      class: 'btn small',
+                      onclick: async () =>
+                        toast((await copyText(w.address)) ? t('✓ Адресу скопійовано') : t('Не вдалося скопіювати — перепиши з екрана'), 4000),
+                    },
+                    t('Копіювати'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      out.push(note((remote ? t('Відскануй гаманцем на телефоні.') : t('Відскануй гаманцем або скопіюй адресу.')) + ' ' + t('Перевір перші й останні символи адреси перед надсиланням.')));
+    }
+    out.push(sub(t('Проєкт'), true));
+    out.push(infoRow(t('Версія'), `Lumo ${__APP_VERSION__}`));
+    const link = (label: string, url: string) =>
+      isDesktop ? actionRow(label, () => void window.open(url, '_blank'), url.replace(/^https?:\/\//, '')) : infoRow(label, url.replace(/^https?:\/\//, ''));
+    if (L.github) out.push(link(t('Код і всі версії (GitHub)'), L.github));
+    if (L.forum) out.push(link(t('Тема на 4PDA'), L.forum));
+    out.push(note(t('Дані каталогу — TMDB і AniList.') + ' This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+    return out;
+  }
+
+  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, watch, sync, update, servers, about };
 
   /* ---------------- drawing ---------------- */
 

@@ -1,0 +1,8 @@
+{
+  "support": [
+    { "id": "btc", "name": "Bitcoin", "address": "bc1pkywney5av6fwwg6yeswypk3xkuuaa37ky775ktyy36cmlt0safeqw9n6zr", "uri": "bitcoin:" },
+    { "id": "eth", "name": "Ethereum (EVM)", "address": "0x01a5538e7da3e1377eb9177a8a4fcab77021686e", "uri": "ethereum:" }
+  ],
+  "github": "https://github.com/istvikoo/lumo-tv",
+  "forum": ""
+}
