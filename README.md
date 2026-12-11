@@ -1,44 +1,47 @@
-# Lumo (Android TV + macOS)
+# Lumo
 
-Медіацентр для Android TV і Mac: каталог TMDB → пошук торрентів через Jackett/Prowlarr →
-TorrServer → відтворення у зовнішньому плеєрі (VLC, MX Player, Vimu, Kodi…).
+A media center for **Android TV, Android phones, macOS and Windows**: browse the TMDB / AniList catalog →
+search torrents (Prowlarr / Jackett) → stream through TorrServer → play in an external player
+(VLC, MX Player, Vimu, Just Player, IINA, PotPlayer…).
 
-## Встановлення на ТВ
+The interface is available in **English, Ukrainian and Russian**.
 
-```bash
-adb connect <IP-телевізора>:5555
-adb install -r LumoTV-debug.apk
-```
+- Remote-friendly UI for TV (D-pad navigation), touch UI for phones, mouse and keyboard on desktop
+- Catalog: trending, now playing, series, cartoons, anime (AniList), search
+- Automatic release choice by quality, tracker and codec — press play and it starts
+- Follows airing shows and finds new episodes from the same tracker and author
+- Continue watching, history, bookmarks, watched marks
+- Optional sync between your devices (your own account, e-mail + password; TV signs in with a QR code)
+- Self-updates from GitHub releases
 
-## macOS
+## Download
 
-Збірка: `npm run mac` → `release/Lumo-<версія>-arm64.dmg` (Apple Silicon).
-Відкрий .dmg і перетягни Lumo у «Програми».
+Get the latest version from **[Releases](https://github.com/istvikoo/lumo-tv/releases/latest)**:
 
-- Плеєр: **Авто** (IINA → VLC → Infuse → mpv) або конкретний, у Налаштуваннях.
-- Керування: миша/трекпад або клавіатура (стрілки, Enter, Esc = назад, ⌘[ = назад, ⌘F = пошук).
-- Налаштування, віддалений конфіг і закладки ті самі, що й на ТВ (зберігаються окремо на кожному пристрої).
-- Застосунок підписаний ad-hoc, без сертифіката Apple. Якщо скопіюєш .dmg на інший Mac і він скаже
-  «пошкоджено», виконай: `xattr -cr /Applications/Lumo.app`.
+| Platform | File | Notes |
+|---|---|---|
+| Android TV / phone | `Lumo.apk` | Android 5.1+. Allow installing apps from unknown sources |
+| macOS (Apple Silicon) | `Lumo-mac.zip` | Unzip and move Lumo to Applications. Ad-hoc signed: if macOS says it is damaged, run `xattr -cr /Applications/Lumo.app` |
+| Windows 10 / 11 | `Lumo-Setup.exe` | One-click installer, no admin rights. Unsigned: SmartScreen → *More info* → *Run anyway* |
 
-## Перший запуск: Налаштування
+Installed copies check for updates themselves (Settings → Updates).
 
-| Поле | Приклад |
-|---|---|
-| Ключ TMDB | themoviedb.org → Settings → API (v3 key або v4 token) |
-| API адреса TMDB | `https://api.themoviedb.org/3`, або свій проксі, якщо TMDB заблокований |
-| Парсер | Jackett `192.168.1.10:9117` + API key (або Prowlarr `:9696`) |
-| TorrServer | `192.168.1.10:8090` (логін і пароль, якщо ввімкнена авторизація) |
-| Автопідбір роздачі | якість (обов’язково), бажані трекер і кодек; типово 1080p · nCore · H.265 |
-| Плеєр | Вибір системи / VLC / MX Player / … |
+## What you need
 
-## Налаштування за замовчуванням і віддалений конфіг
+Lumo does not host or download any content itself. You need:
 
-Стандартні значення вшиті в [src/defaults.ts](src/defaults.ts). Пріоритет:
-**зміни на ТВ > віддалений конфіг > вшиті значення**.
+- **TorrServer** — on the same device (default `http://127.0.0.1:8090`) or on your server / NAS
+- **A torrent source** — Prowlarr or Jackett (optional second source)
+- **An external player** installed on the device
 
-Віддалений конфіг: JSON-файл (наприклад секретний gist), його raw-адреса задається в `VITE_CONFIG_URL`.
-Застосунок завантажує його при кожному запуску і коли повертається на екран.
+The public build comes with catalog access built in; everything else is set in **Settings → Servers and keys**.
+
+## Settings and remote config
+
+Priority: **edits on the device > remote config > built-in defaults** ([src/defaults.ts](src/defaults.ts)).
+
+The remote config is a JSON file (for example a secret gist). Point Lumo to it in Settings or with a link
+`lumo://set?configUrl=<raw URL>`. It is loaded on every start and when the app comes back to the screen.
 
 ```json
 {
@@ -47,66 +50,68 @@ adb install -r LumoTV-debug.apk
 }
 ```
 
-- Можна вказати будь-які ключі: `tmdbKey`, `tmdbApi`, `tmdbImg`, `lang`, `parserType`
-  (`prowlarr`/`jackett`), `parserUrl`, `parserKey`, `src2On` (`"1"`/`"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`,
-  `posterQuality` (`"1"`/`"0"`), `autoPick` (`"1"`/`"0"`), `pickQuality` (`1080p`/`4K`/`720p`/`any`), `pickTracker` (напр. `nCore` або `any`),
-  `pickCodec` (`hevc`/`avc`/`any`).
-- `"force": true` перезаписує навіть те, що змінили вручну на ТВ.
-- `configUrl` переносить конфіг на іншу адресу.
-- GitHub кешує raw-файл до ~5 хв, тож зміни доходять не миттєво.
+- Keys: `tmdbKey`, `tmdbApi`, `tmdbImg`, `lang`, `parserType` (`prowlarr` / `jackett`), `parserUrl`, `parserKey`,
+  `src2On` (`"1"` / `"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`,
+  `posterQuality`, `autoPick`, `pickQuality` (`1080p` / `4K` / `720p` / `any`), `pickTracker`, `pickCodec` (`hevc` / `avc` / `any`).
+- Values are strings (`"1"`, not `1`).
+- `"force": true` also overwrites values changed by hand on the device.
+- GitHub caches raw files for up to ~5 minutes.
 
-## Приватні дані
-
-Ключі, адреси серверів і паролі не зберігаються в коді. Скопіюй `.env.example` у `.env.local`, заповни —
-і вони вшиються в збірку (`npm run apk` / `npm run mac`). `.env.local` у git не потрапляє.
-
-## Керування пристроями з Mac: `lumo`
-
-Утиліта `scripts/lumo.mjs` змінює налаштування, показує стан і журнал Lumo на пристроях через `adb`
-(Android, debug-збірка) або порт налагодження (Mac). Пристрої описуються в `scripts/devices.local.json`
-(шаблон — `scripts/devices.example.json`).
-
-```bash
-alias lumo="$PWD/scripts/lumo.mjs"     # один раз, у ~/.zshrc
-lumo devices                           # хто онлайн і яка версія
-lumo tv info                           # налаштування і звідки кожне (вручну / gist / типове)
-lumo tv set tsUrl=https://ts.example.com tsPass=secret
-lumo all set parserKey=abc             # на всіх пристроях
-lumo tv unset tsUrl                    # прибрати ручну зміну
-lumo tv sync | reset | reload | logs -f | open settings
-lumo tv install                        # поставити ./LumoTV-debug.apk
-lumo mac start                         # Mac: перезапуск з портом налагодження
-```
-
-### Посилання `lumo://`
+### `lumo://` links
 
 ```bash
 adb shell am start -a android.intent.action.VIEW -d "'lumo://set?tsUrl=https://ts.example.com&tsUser=me'" app.lumo.tv
-open "lumo://set?tsUrl=https://ts.example.com"     # на Mac
-lumo tv link "lumo://set?tsUrl=https://ts.example.com"
+open "lumo://set?tsUrl=https://ts.example.com"     # macOS
 ```
-`lumo://set?ключ=значення&…`, `lumo://sync`, `lumo://reset`. Кожну зміну потрібно підтвердити на екрані.
 
-## Розробка
+`lumo://set?key=value&…`, `lumo://sync`, `lumo://reset`. Every change has to be confirmed on screen.
+
+## Development
 
 ```bash
 npm install
-npm run dev     # http://localhost:5173, стрілки = пульт, Esc = Назад
-npm run apk     # збірка APK → android/app/build/outputs/apk/debug/
-npm run mac:dev # запуск Mac-версії без пакування
-npm run mac     # .dmg / .zip для macOS → release/
+npm run dev       # http://localhost:5173 — arrows = remote, Esc = Back
+npm run apk       # Android APK → android/app/build/outputs/apk/debug/
+npm run mac:dev   # run the desktop app without packaging
+npm run mac       # macOS build → release/
+npm run win       # Windows installer → release/ (works on a Mac too)
+npx tsc --noEmit  # type check
 ```
 
-Тестові дані для браузера (без справжніх серверів):
-TMDB API = `http://localhost:5173/mock/tmdb`, ключ `demo`;
-парсер = `http://localhost:5173/mock/jackett`; TorrServer = `http://localhost:5173/mock/ts`.
+Private values (keys, server addresses, passwords) never go into the code: copy `.env.example` to `.env.local`
+and fill it in. `.env.local` is git-ignored.
 
-## Структура
+Mock data for the browser, no real servers needed: TMDB API = `http://localhost:5173/mock/tmdb` (key `demo`),
+parser = `http://localhost:5173/mock/jackett`, TorrServer = `http://localhost:5173/mock/ts`.
 
-- `src/nav.ts`: просторова навігація пультом
-- `src/router.ts`: стек екранів, кнопка «Назад»
-- `src/api/`: TMDB, парсер (Jackett/Prowlarr), TorrServer
-- `src/screens/`: головна, картка, торренти, файли, пошук, закладки, налаштування
-- `android/.../ExternalPlayerPlugin.java`: запуск зовнішнього плеєра (Intent ACTION_VIEW)
-- `desktop/main.cjs`: оболонка для Mac (Electron): HTTP без CORS, запуск IINA/VLC/Infuse/mpv
-- `src/platform.ts`: визначення платформи (TV / Mac / браузер)
+Tests: `npm run test:episodes`, `test:seasons`, `test:anime`, `test:follows`, `test:autopick`, `test:i18n` and others
+(see `package.json`).
+
+### Project layout
+
+- `src/main.ts` — start-up, keys, Back button
+- `src/nav.ts` — spatial navigation for the remote
+- `src/router.ts` — screen stack
+- `src/api/` — TMDB, AniList, Prowlarr / Jackett, TorrServer
+- `src/screens/` — home, sections, title page, torrents, search, settings
+- `src/i18n/` — English and Russian texts (Ukrainian is the source language)
+- `android/` — Capacitor app, external player and updater plugins
+- `desktop/main.cjs` — Electron shell for macOS and Windows (CORS-free HTTP, players, self-update)
+
+## Support the developer
+
+I make Lumo in my free time — free of charge and without ads. If it has been useful to you,
+your support helps keep it growing. Thank you!
+
+| Bitcoin | Ethereum (and other EVM networks) |
+|:---:|:---:|
+| <img src="docs/support/btc.svg" width="200" alt="Bitcoin QR"> | <img src="docs/support/eth.svg" width="200" alt="Ethereum QR"> |
+| `bc1pkywney5av6fwwg6yeswypk3xkuuaa37ky775ktyy36cmlt0safeqw9n6zr` | `0x01a5538e7da3e1377eb9177a8a4fcab77021686e` |
+
+Always check the first and last characters of the address before sending.
+The same addresses are shown in the app: **Settings → ♥ About Lumo**.
+
+## Credits
+
+Catalog data comes from [TMDB](https://www.themoviedb.org) and [AniList](https://anilist.co).
+This product uses the TMDB API but is not endorsed or certified by TMDB.
