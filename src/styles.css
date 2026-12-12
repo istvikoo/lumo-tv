@@ -247,8 +247,10 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .watched-mark { display: none; color: var(--good); }
 .file.watched .watched-mark { display: inline; }
 .file.watched .ttitle { color: var(--muted); }
+/* "please wait": fixed, not absolute — in a scrolled list of torrents it was drawn above the screen, and with the
+   buttons blocked meanwhile (up to 90 s) a press looked like nothing had happened (reported on 4PDA, 0.31.1) */
 .overlay {
-  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
   background: rgba(10,11,14,0.8);
   display: flex; align-items: center; justify-content: center;
   z-index: 10;

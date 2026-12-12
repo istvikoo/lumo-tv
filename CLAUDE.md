@@ -292,6 +292,8 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 - Details page: the buttons are one row on remote / Mac (long texts go to `.pick-note`), so "down" goes to the seasons;
   `data-enter-active` on a group = up / down enters it at the active chip. The poster must not stretch with the text
   (`align-items: flex-start`), and the episode grid never gets lower: otherwise pictures flicker when seasons change.
+- `.overlay` («Готую відео…») must stay `position: fixed`: as `absolute` it was drawn above the screen when the list of torrents was
+  scrolled, so for up to 90 s a press seemed to do nothing (4PDA report, fixed in 0.31.1).
 - `Screen.onBack()` = Back closes something inside the screen first.
 - A screen that redraws itself must restore focus: `redraw()` in updates.ts does it by `data-k` (also after Back, via `Screen.lastFocus`).
 - `let` used by a function called earlier in the same scope = TDZ crash (tsc does not catch it). Declare state before the first `run()` call.
