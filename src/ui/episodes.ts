@@ -6,6 +6,7 @@ import { focusEl } from '../nav';
 import { onHold } from '../input';
 import { epName } from '../episodes';
 import { epCompare, epLabel, parseEp, type Ep } from '../releases';
+import { t } from '../i18n';
 
 const GROUP = 30; // longer seasons are split, so the remote has less to scroll
 
@@ -69,11 +70,11 @@ export function episodesEl(opts: {
     for (let i = 0; i < all.length; i += GROUP) {
       const part = all.slice(i, i + GROUP);
       const range = all.length > GROUP ? ` · ${part[0].e}–${part[part.length - 1].e}` : '';
-      groups.push({ id: `${s}:${i}`, label: (s ? `Сезон ${s}` : 'OVA / спешли') + range, s, eps: part, other: [], info: opts.info, state: 'ready' });
+      groups.push({ id: `${s}:${i}`, label: (s ? t('Сезон {0}', s) : t('OVA / спешли')) + range, s, eps: part, other: [], info: opts.info, state: 'ready' });
     }
   }
   for (const s of more?.seasons || [])
-    groups.push({ id: `${s}:0`, label: `Сезон ${s}`, s, eps: [], other: [], info: '', state: 'idle', lazy: true });
+    groups.push({ id: `${s}:0`, label: t('Сезон {0}', s), s, eps: [], other: [], info: '', state: 'idle', lazy: true });
   groups.sort((a, b) => (a.s || 999) - (b.s || 999)); // extras last; // stable: parts of one season keep their order
 
   const open = now || (more && groups.some((g) => g.lazy && g.s === more.start) ? null : last);
@@ -92,7 +93,7 @@ export function episodesEl(opts: {
         'div',
         { class: 'eps-note muted' },
         text,
-        retry ? h('span', { f: true, class: 'chip ghost', onclick: () => load(group, 'again') }, '⟳ Ще раз') : null,
+        retry ? h('span', { f: true, class: 'chip ghost', onclick: () => load(group, 'again') }, t('⟳ Ще раз')) : null,
       ),
     );
   };
@@ -106,9 +107,9 @@ export function episodesEl(opts: {
     grid.innerHTML = '';
     info.textContent = group.info;
     const current = now || (group.lazy && group.s === more?.start ? next(group.eps) : undefined);
-    if (group.state === 'loading' || group.state === 'idle') note('Шукаю серії…', false);
-    else if (group.state === 'failed') note('Не вдалося знайти серії', true);
-    else if (!group.eps.length) note('Підходящої роздачі не знайдено', true);
+    if (group.state === 'loading' || group.state === 'idle') note(t('Шукаю серії…'), false);
+    else if (group.state === 'failed') note(t('Не вдалося знайти серії'), true);
+    else if (!group.eps.length) note(t('Підходящої роздачі не знайдено'), true);
     for (const x of group.eps) {
       const ep = epLabel(x);
       const btn = h(
@@ -170,7 +171,7 @@ export function episodesEl(opts: {
   const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, 'Серії'), info, h('span', { class: 'eps-hint' }, 'Утримуй OK — ✓')),
+    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, h('span', { class: 'eps-hint' }, t('Утримуй OK — ✓'))),
     seasons,
     grid,
   );

@@ -3,7 +3,7 @@ import { settings } from './store';
 import { toast } from './ui/dom';
 import { platform } from './platform';
 import type { PlayResult } from './releases';
-import { t } from './i18n';
+import { t, tNative } from './i18n';
 
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string }): Promise<PlayResult>;
@@ -63,7 +63,7 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
   if (platform === 'desktop') {
     const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer);
     if (!r.ok) {
-      toast(r.error || t('Не вдалося відкрити плеєр'), 6000);
+      toast(tNative(r.error || '') || t('Не вдалося відкрити плеєр'), 6000);
       throw new Error(r.error);
     }
     toast(t('Відкриваю в ') + (r.used || t('плеєрі')) + '…', 2500);
@@ -74,7 +74,7 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
       await installedPlayers();
       return await ExternalPlayer.open({ url, title, package: chosenPlayer() });
     } catch (e: any) {
-      toast(e?.message || t('Не вдалося відкрити плеєр'), 5000);
+      toast(tNative(e?.message || '') || t('Не вдалося відкрити плеєр'), 5000);
       throw e;
     }
   }

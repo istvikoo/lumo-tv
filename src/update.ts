@@ -3,7 +3,7 @@ import { request, HttpError } from './api/http';
 import { isAndroid, isDesktop, isWindows } from './platform';
 import { toast } from './ui/dom';
 import { log } from './log';
-import { t } from './i18n';
+import { t, tNative } from './i18n';
 
 /**
  * Updates from GitHub releases of the (public) repository. A release `vX.Y.Z` carries
@@ -110,6 +110,9 @@ export async function installUpdate(rel: Release, onProgress: (pct: number) => v
     const sub = await Updater.addListener('progress', (p) => onProgress(p.pct));
     try {
       await Updater.install({ url: rel.url });
+    } catch (e: any) {
+      if (e?.message) e.message = tNative(e.message); // the plugin speaks Ukrainian; `code` stays
+      throw e;
     } finally {
       sub.remove();
     }
@@ -118,7 +121,7 @@ export async function installUpdate(rel: Release, onProgress: (pct: number) => v
   if (window.lumo?.update) {
     window.lumo.onUpdateProgress?.(onProgress);
     const r = await window.lumo.update(rel.url);
-    if (r.error) throw new Error(r.error);
+    if (r.error) throw new Error(tNative(r.error));
     return;
   }
   throw new Error(t('Оновлення тут не підтримується'));

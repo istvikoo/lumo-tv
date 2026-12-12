@@ -5,9 +5,9 @@ const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e
 export function keys() {
   const out = new Set();
   for (const f of walk('src')) {
-    if (f.includes(`${path.sep}i18n`)) continue;
+    if (f.includes(`${path.sep}i18n${path.sep}`)) continue;
     const s = fs.readFileSync(f, 'utf8');
-    for (const m of s.matchAll(/\bt\(\s*'((?:[^'\\]|\\.)*)'/g)) out.add(m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
+    for (const m of s.matchAll(/\b(?:t|native)\(\s*'((?:[^'\\]|\\.)*)'/g)) out.add(m[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
   }
   return [...out].sort();
 }

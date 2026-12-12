@@ -48,21 +48,29 @@ function createWindow() {
   win.on('closed', () => (win = null));
 }
 
+const MENU = {
+  uk: ['Вигляд', 'Перезавантажити', 'Інструменти розробника', 'Звичайний розмір', 'Збільшити', 'Зменшити', 'На весь екран'],
+  ru: ['Вид', 'Перезагрузить', 'Инструменты разработчика', 'Обычный размер', 'Увеличить', 'Уменьшить', 'На весь экран'],
+  en: ['View', 'Reload', 'Developer Tools', 'Actual Size', 'Zoom In', 'Zoom Out', 'Full Screen'],
+};
+
 function buildMenu() {
+  // the system's language: the setting in Lumo is not known here
+  const m = MENU[app.getLocale().slice(0, 2)] || MENU.en;
   const template = [
     { role: 'appMenu' },
     { role: 'editMenu' },
     {
-      label: 'Вигляд',
+      label: m[0],
       submenu: [
-        { role: 'reload', label: 'Перезавантажити' },
-        { role: 'toggleDevTools', label: 'Інструменти розробника' },
+        { role: 'reload', label: m[1] },
+        { role: 'toggleDevTools', label: m[2] },
         { type: 'separator' },
-        { role: 'resetZoom', label: 'Звичайний розмір' },
-        { role: 'zoomIn', label: 'Збільшити' },
-        { role: 'zoomOut', label: 'Зменшити' },
+        { role: 'resetZoom', label: m[3] },
+        { role: 'zoomIn', label: m[4] },
+        { role: 'zoomOut', label: m[5] },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: 'На весь екран' },
+        { role: 'togglefullscreen', label: m[6] },
       ],
     },
     { role: 'windowMenu' },

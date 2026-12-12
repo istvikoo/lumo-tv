@@ -3,7 +3,7 @@
 Lampa-like media center: TMDB catalog → torrent search (Prowlarr + jac.red) →
 TorrServer → **external** player. One web codebase, four targets:
 Android TV, Android phone (same APK), macOS and **Windows** (Electron, 0.30.0).
-User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **with English and Russian** (0.29.0): every UI string goes through `t('<Ukrainian text>')` (src/i18n.ts), dictionaries `src/i18n/en.ts`, `ru.ts`; **a new UI string needs both translations** — `npm run test:i18n` fails otherwise (`node dev/i18n-keys.mjs` lists all keys). Never `t()` strings that recognise release titles (сезон, серия, studios in releases.ts / seasons.ts / anime.ts / copies.ts) or keyboard alphabets.
+User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **with English and Russian** (0.29.0): every UI string goes through `t('<Ukrainian text>')` (src/i18n.ts), dictionaries `src/i18n/en.ts`, `ru.ts`; **a new UI string needs both translations** — `npm run test:i18n` fails otherwise (`node dev/i18n-keys.mjs` lists all keys). Since 0.31.2 the test also finds Cyrillic strings **outside** `t()` (the «Серії» block had been missed); messages of the Android plugins and `desktop/main.cjs` stay Ukrainian there and go through `tNative()` — add each new one to `NATIVE` in i18n.ts. Never `t()` strings that recognise release titles (сезон, серия, studios in releases.ts / seasons.ts / anime.ts / copies.ts) or keyboard alphabets.
 
 ## Layout
 
