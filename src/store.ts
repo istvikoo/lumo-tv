@@ -237,16 +237,49 @@ export function watchKey(c: Pick<Card, 'id' | 'type'>, episode: string | null): 
   return c.type === 'movie' ? `movie:${c.id}` : null;
 }
 
+interface Watched {
+  raw: string | null;
+  /** read only: changes go through read() + write() */
+  all: Record<string, number>;
+  /** "tv:1399" → ["S02E06", …] */
+  episodes: Map<string, string[]>;
+}
+let parsed: Watched | null = null;
+
+/**
+ * The ticks, parsed once per change: following asks for them several times per show on every event.
+ * Compared by the stored text, so changes made past write() (sync, sign-out) are seen too.
+ */
+function watchedNow(): Watched {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem('watched');
+  } catch {
+    /* storage unavailable */
+  }
+  if (parsed && parsed.raw === raw) return parsed;
+  const all = read<Record<string, number>>('watched', {});
+  const episodes = new Map<string, string[]>();
+  for (const k of Object.keys(all)) {
+    const m = /^ep:([^:]+:[^:]+):(.*)$/.exec(k); // "ep:movie:5" has no episode
+    if (!m) continue;
+    const list = episodes.get(m[1]);
+    if (list) list.push(m[2]);
+    else episodes.set(m[1], [m[2]]);
+  }
+  return (parsed = { raw, all, episodes });
+}
+
 /**
  * A film or an episode is watched by its key alone, so a tick removed on the title's page is
  * gone everywhere; files without a key (parts, extras) are remembered one by one.
  */
 export function isWatched(hash: string, index: number, wkey?: string | null) {
-  return wkey ? isKeyWatched(wkey) : !!read<Record<string, number>>('watched', {})[hash + ':' + index];
+  return wkey ? isKeyWatched(wkey) : !!watchedNow().all[hash + ':' + index];
 }
 
 export function isKeyWatched(wkey: string) {
-  return !!read<Record<string, number>>('watched', {})['ep:' + wkey];
+  return !!watchedNow().all['ep:' + wkey];
 }
 
 export function setKeyWatched(wkey: string, on: boolean) {
@@ -265,10 +298,7 @@ export function markWatched(hash: string, index: number, wkey?: string | null) {
 
 /** Labels ("S02E06") of a show's watched episodes, whatever torrent they were in. */
 export function watchedEpisodes(c: Pick<Card, 'id' | 'type'>): string[] {
-  const prefix = `ep:${key(c)}:`;
-  return Object.keys(read<Record<string, number>>('watched', {}))
-    .filter((k) => k.startsWith(prefix))
-    .map((k) => k.slice(prefix.length));
+  return (watchedNow().episodes.get(key(c)) || []).slice();
 }
 
 /* ---------- last torrent query per title ---------- */

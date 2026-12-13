@@ -137,8 +137,9 @@ const hasGenre = (x: any, ...ids: number[]) => (x.genre_ids || []).some((g: numb
 const watchedNow = {
   films: trending('movie', 2, (x) => !hasGenre(x, 16)),
   series: trending('tv', 2, (x) => !hasGenre(x, ...NOT_SERIES) && !ASIAN_SERIES.includes(x.original_language)),
-  cartoons: trending('movie', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
-  cartoonSeries: trending('tv', 10, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
+  // about 3 cartoons per TMDB page: 5 pages fill the row's first screen, the next ones come with the focus
+  cartoons: trending('movie', 5, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
+  cartoonSeries: trending('tv', 5, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
 };
 
 // Home order: (Оновлення) → these → (Схожі на: …)

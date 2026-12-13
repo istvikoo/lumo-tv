@@ -6,6 +6,9 @@ import { onHold } from '../input';
 import { showBadge } from '../badges';
 import { t } from '../i18n';
 
+/** After a failed page: not again at once (scrolling fires many events). */
+const RETRY = 3000;
+
 type Hold = (c: Card, el: HTMLElement) => void;
 
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
@@ -52,6 +55,7 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   let page = 1;
   let loading = false;
   let done = false;
+  let failedAt = 0;
   const seen = new Set<string>();
 
   const add = (list: Card[]) => {
@@ -72,13 +76,15 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   const scroller = h('div', { class: 'row-scroll' }, track);
 
   const loadMore = async () => {
-    if (!row || loading || done) return;
+    if (!row || loading || done || Date.now() - failedAt < RETRY) return;
     loading = true;
     try {
       const more = await row.load(++page);
       if (!add(more) || page >= maxPage) done = true;
     } catch {
-      done = true;
+      // one lost request must not end the row: the next move or scroll near its end asks again
+      page--;
+      failedAt = Date.now();
     }
     loading = false;
   };

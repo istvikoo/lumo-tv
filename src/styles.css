@@ -693,6 +693,10 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .card-all.focused .all-label { color: var(--text); }
 .all-page .grid { margin-top: 1rem; }
 .all-more { min-height: 4rem; }
+.rows > .all-more { min-height: 0; }
+.rows > .all-more .loader { padding: 1.5rem 0; }
+.row-failed .btn { margin: 0.4rem 0 1.6rem 3rem; }
+.m-touch .row-failed .btn { margin-left: 1.6rem; }
 .m-touch .all-page, .p-desktop .all-page { overflow-y: auto; }
 
 /* ---------- «Синхронізація» (settings) ---------- */

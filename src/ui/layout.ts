@@ -95,11 +95,14 @@ function icon(s: Section | 'more') {
 }
 
 /** Number of new episodes that can be started, on the «Оновлення» icon. */
-function paintBadge(el: HTMLElement) {
-  const n = unseenReady(); // what has not been seen in «Оновлення» yet
+function paintBadge(el: HTMLElement, n = unseenReady()) {
+  // n = what has not been seen in «Оновлення» yet
   el.textContent = n > 9 ? '9+' : n ? String(n) : '';
 }
-const repaint = () => document.querySelectorAll<HTMLElement>('.menu-badge').forEach(paintBadge);
+const repaint = () => {
+  const n = unseenReady(); // once for all of them
+  document.querySelectorAll<HTMLElement>('.menu-badge').forEach((el) => paintBadge(el, n));
+};
 document.addEventListener('lumo:follows', repaint);
 document.addEventListener('lumo:badge', repaint);
 

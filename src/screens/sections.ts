@@ -5,7 +5,7 @@ import { homeRows, movieRows, tvRows, cartoonRows, tmdbReady, type Row } from '.
 import { animeRows, isAni } from '../api/anilist';
 import { recommendations } from '../api/title';
 import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
-import { reset, contentReady, type Screen } from '../router';
+import { reset, contentReady, current, type Screen } from '../router';
 import { epName } from '../episodes';
 import { searchScreen } from './search';
 import { updatesScreen } from './updates';
@@ -16,6 +16,7 @@ import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen, settingsAt } from './settings';
 import { isLocal, echo } from '../api/torrserver';
 import { openAll } from './all';
+import { keepRow, keptRow, sameCards } from '../homerows';
 import { t } from '../i18n';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
@@ -191,55 +192,174 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     });
   }
   const spin = loader();
-  const slots = rows.map(() => h('div'));
-  append(content, [spin, ...slots]);
-  let pending = rows.length;
+  const tail = h('div', { class: 'all-more' }); // the rows below are still loading
+  const slots: HTMLElement[] = rows.map(() => h('div')); // what stands in each row's place
+  append(content, [spin, ...slots, tail]);
+
+  // AniList answers up to 6 rows in one request and allows few requests: take whole batches there
+  const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 2, 2, 2];
+  const catalog = active === 'home' ? homeRows.map((r) => r.title) : [];
+  let started = 0;
+  let pending = 0;
   let shown = 0;
-  let firstError: unknown = null;
 
   // Rows load at the same time but appear from top to bottom: the focus goes to the first one
   // that is there, and it must not be «Містика» at the very end. undefined = still loading.
   const lists: (Card[] | undefined)[] = rows.map(() => undefined);
+  const errors: unknown[] = rows.map(() => undefined);
   const placed = rows.map(() => false);
+  let settled = false;
   let wait = true; // …but one slow row doesn't hold back the others for long
+  let timer = 0;
+
+  const draw = (i: number, list: Card[]) => {
+    const r = rows[i];
+    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)));
+    slots[i].replaceWith(el);
+    slots[i] = el;
+  };
   const place = () => {
     const ready = lists.indexOf(undefined) < 0 ? rows.length : lists.indexOf(undefined);
-    let added = false;
-    rows.forEach((r, i) => {
+    const may = (i: number) => !wait || i <= ready;
+    // nothing at all came: one message for the whole section (below), not one per row
+    const any = shown > 0 || lists.some((l, i) => !!l && l.length > 0 && may(i));
+    let added = -1; // the topmost row that came now
+    rows.forEach((_, i) => {
       const list = lists[i];
-      if (placed[i] || !list || !list.length || (wait && i > ready)) return;
+      if (placed[i] || !list || !may(i)) return;
+      if (list.length) {
+        draw(i, list);
+        shown++;
+      } else if (errors[i] && any) {
+        const el = failedRow(rows[i].title, () => retry(i));
+        slots[i].replaceWith(el);
+        slots[i] = el;
+      } else return;
       placed[i] = true;
-      slots[i].replaceWith(rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list))));
-      shown++;
-      added = true;
-      spin.remove();
+      if (added < 0) added = i;
     });
-    if (!added && pending) return;
+    if (shown) spin.remove();
+    tail.replaceChildren(...(shown && pending ? [loader()] : []));
+    if (added < 0 && pending) return;
+    // a row came in above the focus; one below must not move the page (touch: it is scrolled away from the focus)
     const focused = document.activeElement as HTMLElement | null;
-    if (added && focused && content.contains(focused)) ensureVisible(focused); // a row came in above
+    if (added >= 0 && focused && added < slots.findIndex((el) => el.contains(focused))) ensureVisible(focused);
     const first = placed.indexOf(true);
-    if (first >= 0 && first < ready) contentReady(s); // nothing more will appear above it
+    if (!settled && first >= 0 && first < ready) {
+      contentReady(s); // nothing more will appear above it
+      settled = current() === s; // once: rows loaded later must not take the focus back to the top
+    }
   };
-  setTimeout(() => {
-    wait = false;
-    if (pending) place();
-  }, SLOW_ROW);
 
-  rows.forEach(async (r, i) => {
+  const start = async (i: number) => {
+    const r = rows[i];
+    const kept = catalog.includes(r.title) ? keptRow(r.title) : null;
+    if (kept) lists[i] = kept; // last time's list until the fresh one comes
+    pending++;
     try {
-      lists[i] = await r.load(1);
+      const list = await r.load(1);
+      if (catalog.includes(r.title)) keepRow(r.title, list, catalog);
+      if (!kept) lists[i] = list;
+      else if (list.length && !sameCards(kept, list)) refresh(i, list);
     } catch (e) {
-      lists[i] = [];
-      firstError = firstError || e;
+      if (!kept) {
+        lists[i] = [];
+        errors[i] = e;
+      }
     }
     pending--;
     place();
     if (!pending && !shown) {
-      spin.replaceWith(errorBox(firstError || t('Нічого не знайдено'), () => openSection(active)));
+      const error = errors.find((e) => e !== undefined);
+      if (error === undefined && started < rows.length) return more(FIRST); // empty rows: go on
+      spin.replaceWith(errorBox(error || t('Нічого не знайдено'), () => openSection(active)));
       contentReady(s);
+      return;
     }
-  });
+    near();
+  };
+
+  /** Load the next rows. The ones far below wait until the user gets near them. */
+  function more(n: number) {
+    const to = Math.min(rows.length, started + n);
+    if (started >= to) return;
+    wait = true;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      wait = false;
+      if (pending) place();
+    }, SLOW_ROW);
+    while (started < to) start(started++);
+    place(); // what is kept from last time
+  }
+
+  function near() {
+    if (started >= rows.length || pending > BUSY) return; // BUSY: a slow row or two don't hold it up
+    const left = content.scrollHeight - content.scrollTop - content.clientHeight;
+    const at = slots.findIndex((el) => el.contains(document.activeElement));
+    if (left < content.clientHeight * 0.75 || (at >= 0 && at + AHEAD >= started)) more(STEP);
+  }
+
+  /** The fresh list came after last time's one is on the screen. Never under the user's hands. */
+  function refresh(i: number, list: Card[]) {
+    if (!placed[i]) {
+      lists[i] = list;
+      return;
+    }
+    const old = slots[i];
+    const focused = document.activeElement;
+    const has = old.contains(focused);
+    const scroller = old.querySelector<HTMLElement>('.row-scroll');
+    if (current() !== s || (has && s.touched) || (scroller && scroller.scrollLeft > 0)) return; // next time
+    lists[i] = list;
+    draw(i, list);
+    const first = has && slots[i].querySelector<HTMLElement>('.row-track > .f');
+    if (first) focusEl(first);
+  }
+
+  /** «Спробувати ще» in a row that did not load: the others that failed are asked again too. */
+  let retrying = false;
+  async function retry(pressed: number) {
+    if (retrying) return;
+    retrying = true;
+    const failed = errors.map((e, i) => (e === undefined ? -1 : i)).filter((i) => i >= 0);
+    await Promise.all(
+      failed.map(async (i) => {
+        try {
+          const list = await rows[i].load(1);
+          errors[i] = undefined;
+          lists[i] = list;
+          const had = slots[i].contains(document.activeElement);
+          if (list.length) draw(i, list);
+          else slots[i].remove();
+          if (had && current() === s) {
+            const first = slots[i].querySelector<HTMLElement>('.row-track > .f');
+            if (first && list.length) focusEl(first);
+            else focusFirst(s.el);
+          }
+        } catch (e) {
+          errors[i] = e;
+          if (i === pressed) toast(e instanceof Error ? e.message : String(e), 4000);
+        }
+      }),
+    );
+    retrying = false;
+  }
+
+  content.addEventListener('scroll', near, { passive: true });
+  content.addEventListener('focusin', near);
+  more(FIRST);
   return s;
+}
+
+/** A row whose first page did not load: its title stays, with a button to ask again. */
+function failedRow(title: string, again: () => void): HTMLElement {
+  return h(
+    'section',
+    { class: 'row row-failed' },
+    h('h2', null, title),
+    h('button', { f: true, class: 'btn small', onclick: again }, t('Спробувати ще')),
+  );
 }
 
 /** Holding OK on a history card. `last`: the last card has been removed. */
