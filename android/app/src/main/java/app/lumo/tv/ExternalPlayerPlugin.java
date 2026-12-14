@@ -3,6 +3,7 @@ package app.lumo.tv;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import com.getcapacitor.JSArray;
@@ -25,6 +26,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  * Opens a stream URL in an external video player (VLC, MX Player, Vimu, ...) and resolves
  * when the player is closed, with whatever it tells about where the user stopped:
  *   { code, player, position?, duration? (ms), endBy? }
+ * "position" (ms, optional) in the call = where to start; 0 = from the beginning, whatever the player remembers.
  * Not every player answers; src/releases.ts playedEnough() decides what it means.
  *  - MX Player / Just Player: "position", "duration", "end_by" (need "return_result")
  *  - Vimu: the same extras; code 1 = played to the end, 0 = stopped, 4 = error
@@ -34,6 +36,44 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 public class ExternalPlayerPlugin extends Plugin {
 
     private static final String VLC = "org.videolan.vlc";
+    private static final String VIMU = "net.gtvbox.videoplayer";
+
+    /**
+     * The window to name for a player. MX Player answers for http links only when it is started by
+     * its class (its API page), VLC on Android 13+ as well; none = by the package alone.
+     */
+    private static String playerClass(String pkg) {
+        switch (pkg) {
+            case VLC: return "org.videolan.vlc.gui.video.VideoPlayerActivity";
+            case "com.mxtech.videoplayer.ad": return "com.mxtech.videoplayer.ad.ActivityScreen";
+            case "com.mxtech.videoplayer.pro": return "com.mxtech.videoplayer.ActivityScreen";
+            default: return null;
+        }
+    }
+
+    private ComponentName playerWindow(String pkg) {
+        String cls = playerClass(pkg);
+        if (cls == null) return null;
+        ComponentName name = new ComponentName(pkg, cls);
+        try {
+            ActivityInfo info = getContext().getPackageManager().getActivityInfo(name, 0);
+            return info.exported ? name : null;
+        } catch (PackageManager.NameNotFoundException e) {
+            return null; // another version: let the package decide
+        }
+    }
+
+    private static void putStart(Intent intent, String player, int ms) {
+        if (VIMU.equals(player)) {
+            intent.putExtra("startfrom", ms);
+            intent.putExtra("forceresume", false); // or Vimu asks about its own place
+            return;
+        }
+        intent.putExtra("from_start", ms == 0); // VLC
+        if (VLC.equals(player)) intent.putExtra("position", (long) ms);
+        else intent.putExtra("position", ms); // MX Player, Just Player
+        intent.putExtra("startfrom", ms); // Vimu picked in the "open with" window
+    }
 
     @PluginMethod
     public void open(PluginCall call) {
@@ -55,13 +95,14 @@ public class ExternalPlayerPlugin extends Plugin {
         intent.putExtra("return_result", true);   // MX Player, Just Player: send the position back
 
         // who will really open it (decides how to read the answer)
-        call.getData().put("player", chosen ? pkg : defaultPlayer(intent));
+        String player = chosen ? pkg : defaultPlayer(intent);
+        call.getData().put("player", player);
+        Integer from = call.getInt("position");
+        if (from != null) putStart(intent, player, from);
 
         if (chosen) {
             intent.setPackage(pkg);
-            if (VLC.equals(pkg)) {
-                intent.setComponent(new ComponentName(pkg, "org.videolan.vlc.gui.video.VideoPlayerActivity"));
-            }
+            intent.setComponent(playerWindow(pkg));
         }
 
         try {

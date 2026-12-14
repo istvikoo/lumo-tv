@@ -6,7 +6,7 @@ import type { PlayResult } from './releases';
 import { t, tNative } from './i18n';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string }): Promise<PlayResult>;
+  open(opts: { url: string; title: string; package: string; position?: number }): Promise<PlayResult>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
 
@@ -56,10 +56,10 @@ export function chosenPlayer(): string {
 }
 
 /**
- * Android: resolves when the player is closed, with its answer.
+ * Android: resolves when the player is closed, with its answer. `from` = where to start (ms).
  * Mac / browser: resolves at once with null (players there don't answer).
  */
-export async function playExternal(url: string, title: string): Promise<PlayResult | null> {
+export async function playExternal(url: string, title: string, from?: number): Promise<PlayResult | null> {
   if (platform === 'desktop') {
     const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer);
     if (!r.ok) {
@@ -72,14 +72,16 @@ export async function playExternal(url: string, title: string): Promise<PlayResu
   if (platform === 'android') {
     try {
       await installedPlayers();
-      return await ExternalPlayer.open({ url, title, package: chosenPlayer() });
+      return await ExternalPlayer.open({ url, title, package: chosenPlayer(), ...(from === undefined ? {} : { position: from }) });
     } catch (e: any) {
       toast(tNative(e?.message || '') || t('Не вдалося відкрити плеєр'), 5000);
       throw e;
     }
   }
+  // dev only: `window.mockPlayer = (url, title, from) => PlayResult` stands in for an Android player
+  if (import.meta.env.DEV && (window as any).mockPlayer) return (window as any).mockPlayer(url, title, from);
   // Browser (dev): there is no external player, show the link instead
-  console.log('[player]', title, url);
+  console.log('[player]', title, url, from);
   try {
     await navigator.clipboard.writeText(url);
     toast(t('Посилання на потік скопійовано (у браузері немає зовнішнього плеєра)'), 5000);

@@ -8,7 +8,7 @@ import { epName } from '../episodes';
 import { focusEl, focusFirst } from '../nav';
 import { img, cards } from '../api/tmdb';
 import { details } from '../api/title';
-import { isFavorite, toggleFavorite, getProgress, moveTitle, watchedEpisodes, type Card, type Progress } from '../store';
+import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openRelease, openTorrent, type Torrent } from './open';
@@ -21,6 +21,8 @@ import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../s
 import { mainOffer, offerLabel, type Picked } from '../autopick';
 import { episodeToPlay, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
+import { clock } from '../resume';
+import { canResume } from '../platform';
 import { t } from '../i18n';
 
 export function openDetails(c: Card) {
@@ -118,11 +120,13 @@ async function load(s: Screen, c: Card) {
   s.destroy?.(); // the page is being redrawn: drop the old one
   document.addEventListener('lumo:follows', relabel);
   s.destroy = () => document.removeEventListener('lumo:follows', relabel);
+  /** Where an episode (null = the film) was stopped. Positions are kept by the labels of today's numbering. */
+  const placeOf = (label: string | null) => (canResume ? getPosition(watchKey(card, label)) : null);
   // back from watching → redraw so "Продовжити" shows the latest episode
   const sig = () => {
     const f = getFollow(card);
     const x = f ? statusOf(f) : null;
-    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), x && [x.kind, x.ep], isTicked(card, null), skipCount()]);
+    return JSON.stringify([getProgress(card) || null, watchedEpisodes(card), placeOf(prog?.label || null), x && [x.kind, x.ep], isTicked(card, null), skipCount()]);
   };
   let shown = sig();
   s.onShow = () => {
@@ -162,6 +166,8 @@ async function load(s: Screen, c: Card) {
     const ready = st?.kind === 'ready' && st.ep !== go ? st : null;
     const main = ready ? 'ready' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
     /** `hold`: what holding OK ticks (null = the film, undefined = nothing) */
+    const place = prog && (film || go) ? placeOf(film ? null : go) : null;
+    const start = (fresh: boolean) => (go ? playEpisode(s, card, prog!, d, go, fresh) : replay(s, card, prog!, fresh));
     const button = (id: string, label: string, onclick: () => void, hold?: string | null) => {
       const el = h(
         'button',
@@ -175,11 +181,12 @@ async function load(s: Screen, c: Card) {
       prog
         ? button(
             'prog',
-            !prog.label || go ? t('▶ Продовжити') + (go || prog.label ? ' · ' + epName(go || prog.label) : '') : t('↺ Ще раз · ') + epName(prog.label),
-            () => (go ? playEpisode(s, card, prog, d, go) : replay(s, card, prog)),
+            !prog.label || go ? t('▶ Продовжити') + (go || prog.label ? ' · ' + epName(go || prog.label) : '') + (place ? ' · ' + clock(place.p) : '') : t('↺ Ще раз · ') + epName(prog.label),
+            () => start(false),
             film ? null : go || prog.label || undefined,
           )
         : null,
+      place ? button('fresh', t('Спочатку'), () => start(true)) : null,
       // elsewhere the episode buttons below do this
       prog && !eps && go && go !== prog.label
         ? button('again', t('↺ Ще раз · ') + epName(prog.label), () => replay(s, card, prog), prog.label)
@@ -287,23 +294,23 @@ async function toAniList(c: Card, d: any): Promise<Card | null> {
 const torrentOf = (p: Progress): Torrent => ({ title: p.torrent, hash: p.hash, link: p.link || '' });
 
 /** What was played last, once more. */
-function replay(s: Screen, card: Card, prog: Progress) {
+function replay(s: Screen, card: Card, prog: Progress, fresh = false) {
   const what = prog.label ? { target: prog.label, exact: true } : card.type === 'movie' ? { file: prog.file } : {};
-  return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, ...what });
+  return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, fresh, ...what });
 }
 
 /**
  * Start an episode with one press: from the user's own torrent, else what following has found,
  * else by the same author, else the release that suits best; else the list of torrents.
  */
-async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label: string) {
+async function playEpisode(s: Screen, card: Card, prog: Progress, d: any, label: string, fresh = false) {
   if (s.busy) return;
   const own = prog.eps || [];
-  if (label === prog.label) return replay(s, card, prog);
-  if (own.includes(label)) return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, target: label });
+  if (label === prog.label) return replay(s, card, prog, fresh);
+  if (own.includes(label)) return openTorrent(s, card, torrentOf(prog), { rel: prog.rel, target: label, fresh });
 
   const start = async (offer: Offer) => {
-    await playOffer(s, card, label, offer);
+    await playOffer(s, card, label, offer, fresh);
     if (current() === s) s.onShow?.(); // a dead release was skipped: choose again
   };
   const follow = getFollow(card);
@@ -482,6 +489,10 @@ function episodesBlock(
   return episodesEl({
     labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
     watched: seen,
+    part: (label) => {
+      const x = canResume ? getPosition(watchKey(card, label)) : null;
+      return x && x.d ? Math.min(1, x.p / x.d) : 0;
+    },
     tick,
     last: prog?.label || '',
     info: prog?.rel ? bindingLabel({ ...bindingOf(prog.rel), any: false }).replace(t('автор невідомий · '), '') : '',

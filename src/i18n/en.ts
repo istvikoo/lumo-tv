@@ -280,6 +280,7 @@ export const EN: Record<string, string> = {
   'Спешл {0}': 'Special {0}',
   'Спешли': 'Specials',
   'Спорт': 'Sports',
+  'Спочатку': 'From the start',
   'Спробувати ще': 'Try again',
   'Створити акаунт': 'Create an account',
   'Створюю…': 'Creating…',

@@ -3,10 +3,11 @@
 // (2 GB TVs), so what is being played is kept in localStorage until the answer comes.
 
 import { App } from '@capacitor/app';
-import { read, write, addHistory, isWatched, markWatched, setProgress, type Card } from './store';
+import { read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
 import { playExternal } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
+import { afterPlay } from './resume';
 import { details } from './api/title';
 import { log } from './log';
 import { toast } from './ui/dom';
@@ -27,6 +28,8 @@ export interface Play {
   labels: string[];
   rel?: Release;
   rebind?: boolean;
+  /** where it was started, ms: 0 = from the beginning on purpose, none = the player was not told */
+  from?: number;
   at: number;
 }
 
@@ -35,7 +38,7 @@ export async function play(p: Play, url: string, title: string) {
   write('playing', p);
   let result: PlayResult | null;
   try {
-    result = await playExternal(url, title);
+    result = await playExternal(url, title, p.from);
   } catch (e) {
     write('playing', null);
     throw e;
@@ -47,6 +50,8 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
   write('playing', null);
   if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
+  const place = afterPlay(result, watched, p.card.type === 'movie', p.from, Date.now());
+  if (place !== undefined) setPosition(p.wkey, place);
   if (watched) markWatched(p.hash, p.file, p.wkey);
   else if (result?.duration)
     toast(t('Зупинено на {0} % — поки не позначаю як переглянуте', Math.round(((result.position || 0) / result.duration) * 100)), 4000);

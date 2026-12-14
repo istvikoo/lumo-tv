@@ -41,6 +41,8 @@ const toEps = (labels: string[]) =>
 export function episodesEl(opts: {
   labels: string[];
   watched: () => string[];
+  /** how much of an episode was played before it was stopped, 0…1 */
+  part: (label: string) => number;
   /** holding OK: set or remove the tick, then call refresh() */
   tick: (label: string) => void;
   /** last played episode */
@@ -112,6 +114,7 @@ export function episodesEl(opts: {
     else if (!group.eps.length) note(t('Підходящої роздачі не знайдено'), true);
     for (const x of group.eps) {
       const ep = epLabel(x);
+      const part = opts.part(ep);
       const btn = h(
         'div',
         {
@@ -123,6 +126,7 @@ export function episodesEl(opts: {
         },
         x.s ? String(x.e) : epName(ep),
         seen(x) ? h('span', { class: 'ep-tick' }, '✓') : null,
+        part ? h('span', { class: 'ep-part' }, h('i', { style: `width:${Math.round(part * 100)}%` })) : null,
       );
       grid.appendChild(onHold(btn, () => opts.tick(ep)));
     }

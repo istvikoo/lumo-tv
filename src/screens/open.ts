@@ -6,11 +6,13 @@ import { h, loader, toast } from '../ui/dom';
 import * as ts from '../api/torrserver';
 import { img } from '../api/tmdb';
 import { current, type Screen } from '../router';
-import { getProgress, isWatched, updateProgress, watchedEpisodes, watchKey, type Card } from '../store';
+import { getPosition, getProgress, isWatched, updateProgress, watchedEpisodes, watchKey, type Card } from '../store';
 import { episodeLabel, episodeOf, epName } from '../episodes';
 import { animeEpisode, fixLabel } from '../anime';
 import { animeOf } from '../api/anilist';
 import { play, type Play } from '../playback';
+import { startAt } from '../resume';
+import { canResume } from '../platform';
 import { reportMissing } from '../follows';
 import { skipPick } from '../picks';
 import { parseEp, trimRelease, type Release } from '../releases';
@@ -29,6 +31,8 @@ export interface OpenOptions {
   exact?: boolean;
   /** start this file again (a film from a torrent with several) */
   file?: number;
+  /** from the beginning, even if it was stopped in the middle */
+  fresh?: boolean;
 }
 
 export interface Torrent {
@@ -178,6 +182,9 @@ function keyOf({ card, items }: Ready, x: FileItem): string | null {
 
 async function playItem(s: Screen, r: Ready, x: FileItem) {
   const { card, torrent, items, opts } = r;
+  const wkey = keyOf(r, x);
+  const place = getPosition(wkey);
+  const from = !canResume ? undefined : opts.fresh ? 0 : place ? startAt(place) : undefined;
   const p: Play = {
     card,
     hash: torrent.hash,
@@ -185,11 +192,12 @@ async function playItem(s: Screen, r: Ready, x: FileItem) {
     torrent: torrent.title,
     label: x.label,
     file: x.file.id,
-    wkey: keyOf(r, x),
+    wkey,
     videos: items.map((i): [number, string | null] => [i.file.id, keyOf(r, i)]),
     labels: items.map((i) => i.label).filter(Boolean),
     ...(opts.rel ? { rel: opts.rel } : {}),
     ...(opts.rebind ? { rebind: true } : {}),
+    ...(from === undefined ? {} : { from }),
     at: Date.now(),
   };
   try {

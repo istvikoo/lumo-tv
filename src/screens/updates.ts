@@ -23,8 +23,8 @@ import { t, locale } from '../i18n';
 const offerText = (o: Offer) => [o.authors.join(', ') || t('автор невідомий'), o.quality].filter(Boolean).join(' · ');
 
 /** Start the found release; it never changes who is followed. */
-export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer) {
-  if (await openRelease(s, card, offer, { target: ep, exact: offer.sure })) return;
+export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer, fresh = false) {
+  if (await openRelease(s, card, offer, { target: ep, exact: offer.sure, fresh })) return;
   reportBroken(card, offer.link);
   forgetSiblings(card);
   skipPick(offer.link);

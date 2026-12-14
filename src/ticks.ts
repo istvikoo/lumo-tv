@@ -1,6 +1,6 @@
 // The "watched" tick set by hand on a title's page (holding OK).
 
-import { getProgress, isKeyWatched, setKeyWatched, updateProgress, watchedEpisodes, watchKey, type Card } from './store';
+import { getProgress, isKeyWatched, setKeyWatched, setPosition, updateProgress, watchedEpisodes, watchKey, type Card } from './store';
 import { watchedChanged } from './follows';
 
 /** A film (label null) or an episode. */
@@ -15,6 +15,7 @@ export function toggleTick(card: Card, label: string | null): boolean | null {
   if (!key) return null;
   const on = !isKeyWatched(key);
   setKeyWatched(key, on);
+  if (on) setPosition(key, null); // done with it
   const p = getProgress(card);
   if (p) {
     const seen = watchedEpisodes(card);

@@ -73,3 +73,5 @@ export function applyInputMode() {
 
 
 applyInputMode();
+/** The player can be told where to start, and says where it was stopped (not yet on Mac / Windows). */
+export const canResume = !isDesktop;

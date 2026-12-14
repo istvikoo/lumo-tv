@@ -25,6 +25,7 @@ export const SYNCED: Record<string, { c: string } & Kind> = {
   progress: { c: 'prog', kind: 'list', id: (p) => card(p?.card), max: 50 },
   follows: { c: 'follow', kind: 'list', id: (f) => card(f?.card) },
   watched: { c: 'watched', kind: 'record' },
+  positions: { c: 'pos', kind: 'record' },
   queries: { c: 'query', kind: 'record' },
   unfollowed: { c: 'unfollow', kind: 'set' },
   'follows-seen': { c: 'seen', kind: 'set' },

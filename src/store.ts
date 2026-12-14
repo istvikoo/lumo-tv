@@ -1,3 +1,4 @@
+import type { Position } from './resume';
 import { DEFAULTS } from './defaults';
 import type { Release } from './releases';
 
@@ -301,6 +302,30 @@ export function watchedEpisodes(c: Pick<Card, 'id' | 'type'>): string[] {
   return (watchedNow().episodes.get(key(c)) || []).slice();
 }
 
+/* ---------- where it was stopped ---------- */
+
+const MAX_POSITIONS = 300;
+
+/** By watchKey, like the ticks: "tv:1399:S02E06", "movie:27205". */
+export function getPosition(wkey: string | null): Position | null {
+  if (!wkey) return null;
+  const x = read<Record<string, Position>>('positions', {})[wkey];
+  // an episode that is ticked starts from the beginning; a film is ticked before its end
+  return x && x.p > 0 && (wkey.startsWith('movie:') || !isKeyWatched(wkey)) ? x : null;
+}
+
+export function setPosition(wkey: string | null, x: Position | null) {
+  if (!wkey) return;
+  const all = read<Record<string, Position>>('positions', {});
+  if (!x && !all[wkey]) return;
+  if (x) all[wkey] = x;
+  else delete all[wkey];
+  const keys = Object.keys(all);
+  if (keys.length > MAX_POSITIONS)
+    for (const k of keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - MAX_POSITIONS)) delete all[k];
+  write('positions', all);
+}
+
 /* ---------- last torrent query per title ---------- */
 
 export function lastQuery(c: Card): string | null {
@@ -382,6 +407,16 @@ export function moveTitle(from: Card, to: Card, fix: (label: string) => string) 
       if (next) w[next] = Math.max(w[next] || 0, w[k]);
     }
     write('watched', w);
+    const pos = read<Record<string, Position>>('positions', {});
+    let any = false;
+    for (const k of Object.keys(pos)) {
+      const next = k === a ? b : k.startsWith(a + ':') ? `${b}:${fix(k.slice(a.length + 1))}` : '';
+      if (!next) continue;
+      any = true;
+      if (!pos[next] || pos[next].t < pos[k].t) pos[next] = pos[k];
+      delete pos[k];
+    }
+    if (any) write('positions', pos);
   }
   if (p || !moved[a]) write('moved', { ...moved, [a]: { to: b, ...(p ? { progress: p } : moved[a]?.progress ? { progress: moved[a].progress } : {}) } });
 }

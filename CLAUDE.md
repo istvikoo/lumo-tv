@@ -15,6 +15,7 @@ User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **wi
 | `src/platform.ts` | `p-desktop` / `p-android` / `p-web` + `m-touch` / `m-remote` classes on `<html>`; `applyInputMode()`; `isAndroid` = TV **and** phone |
 | `src/store.ts` | localStorage: settings layers, favorites, history, watched (per torrent file **and** per `watchKey` = title+episode / film), progress, last queries |
 | `src/homerows.ts` | Home's catalog rows from last time (localStorage `home-rows`, per language): shown at once on a cold start or without a network, replaced when the fresh list comes (0.32.0). Tests (with the ticks): `npm run test:store` |
+| `src/resume.ts` | pure: going on from where it was stopped (see «Resume»). Tests: `npm run test:resume` |
 | `src/episodes.ts` | season/episode parser (SxxExx, 2x06, E06, Серія 5, `- 05`, `05.mkv`, season from folder / torrent title); bare numbers only when `series`; years 1900–2099 rejected. Tests: `npm run test:episodes` (`dev/episodes.test.ts`) |
 | `src/seasons.ts` | what a series torrent contains, from its **title** (`parseContents`) + TMDB check (`showInfo`, `seasonLabel`: FULL / S01–S03 / S03 / S03 · 1–7/13 / S03E05, `…` = airing or incomplete). FULL only if all aired seasons are covered (or bare COMPLETE). Unknown → no label. Anime labels come from `anime.ts` (`contentsOf` / `isShow` in releases.ts choose the right parser). `showInfo` is null only for anime with TMDB data (AniList didn't answer), so following and the automatic choice skip it. Tests with real titles: `npm run test:seasons` |
 | `src/anime.ts` | anime, **pure** part: AniList entries → seasons (`pickRoot`, `sequels`, `buildAnime`), `withAnime` (TMDB details with AniList's seasons), titles (`parseAnime`) and files (`animeEpisode`). See «Anime». Tests: `npm run test:anime`, `npm run test:animeshow` (seasons without TMDB, automatic choice, following, `moveTitle`) |
@@ -165,6 +166,21 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
   answers code 0 with nothing else, however long it played** (XGIMI, 2026-12-03), so a named player counts as started; a silent
   player is «watched» only after 20 min (before 0.19.2: always, which ticked episodes watched for a minute).
 - **Not tested on an Android device yet:** answers of VLC (extra names are from memory), recovery after a kill. MX ignores `return_result` here.
+
+## Resume from where it was stopped (v0.33.0, Android)
+
+- localStorage `positions` = { watchKey → { p, d (seconds), t } }, by **title + episode, not by torrent**, so another release goes on from the
+  same place; 300 newest; synced (collection `pos`), so a device still on < 0.33 skips them. `afterPlay()` decides after the player's answer:
+  remembered from 1 minute on; an episode forgets it at 85 % (ticked), a film only at 95 %; no answer / closed at once = left as it was;
+  a ticked episode starts over (`getPosition`). Never guessed from the time that has passed.
+- «▶ Продовжити · S02E07 · 34:10» starts 5 s earlier, «Спочатку» beside it sends position 0 (so the player doesn't use its own memory);
+  episode buttons have a strip. Nothing remembered → the player is told nothing.
+- `ExternalPlayerPlugin.putStart`: VLC `position` **long** + `from_start`, MX / Just Player `position` int, Vimu `startfrom` int + `forceresume`
+  false. MX answers for http links only when started by its class (its API page) — probably why it was silent on the XGIMI; since 0.33.0
+  the class is named (`playerWindow`, only if it exists and is exported).
+- Checked 2026-12-14 on the Motorola with VLC 3.7.2 and a test video: start at 5:00, at 0, and through the "open with" window. **Not checked:**
+  Vimu's start, MX, Just Player. Mac / Windows: `canResume` = false (they don't say where it was stopped); planned next: VLC and mpv.
+- Dev browser: `window.mockPlayer = (url, title, from) => PlayResult` stands in for a player.
 
 ## Anime (v0.19.0)
 

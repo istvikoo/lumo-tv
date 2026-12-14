@@ -63,3 +63,4 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 })();
+export {};
