@@ -53,6 +53,10 @@ function goBack() {
   toast(t('Натисни «Назад» ще раз, щоб вийти'), 2000);
 }
 
+// Android TV may omit KeyboardEvent.repeat. Keyup always permits the next
+// deliberate press, and a timeout handles a lost keyup after switching apps.
+let lastLeft = -Infinity;
+window.addEventListener('blur', () => { lastLeft = -Infinity; });
 document.addEventListener('keydown', (e) => {
   const screen = current();
   if (!screen) return;
@@ -67,6 +71,9 @@ document.addEventListener('keydown', (e) => {
     return openSection('search');
   }
   const dir = DIRS[e.key] || KEYCODE_DIRS[e.keyCode];
+  const now = performance.now();
+  const heldLeft = dir === 'left' && (e.repeat || now - lastLeft < 800);
+  lastLeft = dir === 'left' ? now : -Infinity;
   const isEnter = e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
   const repeat = isEnter && okRepeats(e);
   if (dir) cancelHold();
@@ -81,7 +88,7 @@ document.addEventListener('keydown', (e) => {
   if (dir) {
     e.preventDefault();
     screen.touched = true;
-    move(screen.el, dir);
+    move(screen.el, dir, heldLeft);
     return;
   }
   if (isEnter) {
@@ -101,6 +108,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('keyup', (e) => {
+  if ((DIRS[e.key] || KEYCODE_DIRS[e.keyCode]) === 'left') lastLeft = -Infinity;
   if (e.key !== 'Enter' && e.keyCode !== 13 && e.keyCode !== 23) return;
   okUp();
 });

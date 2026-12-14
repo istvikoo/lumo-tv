@@ -66,8 +66,7 @@ export function contentReady(s: Screen) {
   if (current() !== s) return;
   const a = document.activeElement;
   const nothing = !a || a === document.body || !s.el.contains(a);
-  // initial focus parks on the menu while content loads; move it into the
-  // content unless the user went to the menu on purpose
+  // Preserve a deliberate move to the menu while content was loading.
   if (nothing || (a!.classList.contains('menu-item') && !s.touched)) focusFirst(s.el);
 }
 

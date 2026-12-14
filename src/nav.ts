@@ -12,14 +12,16 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 
-export function focusFirst(root: HTMLElement) {
+export function focusFirst(root: HTMLElement, allowLoadingMenu = false) {
   const list = focusables(root);
   // Prefer the content area over the side menu
   const pick =
     root.querySelector<HTMLElement>('[data-autofocus].f') ||
     list.find((e) => !e.classList.contains('menu-item') && !e.classList.contains('row-all')) || // a card, not «Усі ›»
-    list.find((e) => e.classList.contains('active')) || // still loading: the section that was chosen
+    list.find((e) => e.classList.contains('active')) ||
     list[0];
+  // Wait for contentReady rather than opening the drawer while a section loads.
+  if (!allowLoadingMenu && pick?.matches('.menu-item') && root.querySelector('.catalog-skeleton, .loader')) return;
   if (pick) focusEl(pick);
 }
 
@@ -47,10 +49,10 @@ export function focusEl(el: HTMLElement, smooth = false) {
   mark(el);
 }
 
-export function move(root: HTMLElement, dir: Dir): boolean {
+export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   const cur = document.activeElement as HTMLElement | null;
   if (!cur || !root.contains(cur) || !cur.classList.contains('f')) {
-    focusFirst(root);
+    focusFirst(root, dir === 'left' && !repeat);
     return true;
   }
   if (dir === 'up' && looked?.el === cur && looked.p.scrollTop > looked.top) {
@@ -82,6 +84,14 @@ export function move(root: HTMLElement, dir: Dir): boolean {
         focusEl(target, true);
         return true;
       }
+    }
+  }
+  // At the start of a carousel only a new press can enter the menu.
+  if (dir === 'left' && cur.matches('.row-track > .card:first-child')) {
+    const menu = root.querySelector<HTMLElement>('.menu-item.active');
+    if (menu && menu.offsetParent !== null) {
+      if (!repeat) focusEl(menu, true);
+      return true;
     }
   }
   const horizontal = dir === 'left' || dir === 'right';
@@ -126,7 +136,9 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     if (column && !column.contains(el)) continue;
     // up/down never cross between the side menu and the content: at the last
     // row "down" must stop, not jump into the menu (the menu is entered with "left")
-    if (!horizontal && el.classList.contains('menu-item') !== inMenu) continue;
+    const candidateMenu = el.classList.contains('menu-item');
+    if (!horizontal && candidateMenu !== inMenu) continue;
+    if (!inMenu && candidateMenu && (dir !== 'left' || repeat)) continue;
     const b = el.getBoundingClientRect();
     // «Всі ›» beside a row's title: only its own row gets there (see rowAll)
     if (!horizontal && el.classList.contains('row-all')) continue;

@@ -46,7 +46,37 @@ app.whenReady().then(async () => {
         Element.prototype.getBoundingClientRect = geom;
       }
     })()`);
-    console.log(mode, result);
+    const menuChecks = await page.executeJavaScript(`(() => {
+      const root = document.createElement('div');
+      root.className = 'screen with-menu';
+      root.innerHTML = '<div class="menu"><button class="menu-item f active">Home</button></div>' +
+        '<div class="rows content"><div class="catalog-skeleton"></div></div>';
+      document.body.replaceChildren(root);
+      const menu = root.querySelector('.menu');
+      const opened = () => menu.classList.contains('open');
+      nav.focusFirst(root);
+      const loading = opened();
+      nav.move(root, 'down');
+      const loadingDown = opened();
+      nav.move(root, 'left');
+      const loadingLeft = opened();
+      root.querySelector('.rows').innerHTML = '<section class="row"><div class="row-scroll"><div class="row-track">' +
+        '<div tabindex="0" class="card f"><div class="poster"></div></div>'.repeat(15) + '</div></div></section>';
+      const cards = root.querySelectorAll('.card');
+      nav.focusEl(cards[3]);
+      for (let i = 0; i < 6; i++) nav.move(root, 'left', i > 0);
+      const held = opened(), atStart = document.activeElement === cards[0];
+      nav.move(root, 'left');
+      const fresh = opened();
+      nav.move(root, 'right');
+      const returned = !opened() && document.activeElement === cards[0];
+      nav.focusEl(cards[14]);
+      nav.move(root, 'right');
+      return { loading, loadingDown, loadingLeft, held, atStart, fresh, returned, rightEdge: opened() };
+    })()`);
+    console.log(mode, result, menuChecks);
+    assert.deepEqual(menuChecks, { loading:false, loadingDown:false, loadingLeft:true, held:false,
+      atStart:true, fresh:true, returned:true, rightEdge:false });
     assert.equal(result.index, 2);
     assert.ok(result.onAll && result.back && result.right);
     assert.ok(result.prepared && result.released);
