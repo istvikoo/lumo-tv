@@ -21,6 +21,13 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 
 (async () => {
   const { watchedEpisodes, isKeyWatched, isWatched, setKeyWatched, markWatched } = await import('../src/store');
+  const { layout, lowPower, catalogIds, homeIds } = await import('../src/homeconfig');
+  const custom = layout('popular,history,popular,missing|cinema');
+  eq('stable custom order', custom.ids.slice(0, 2), ['popular', 'history']);
+  eq('complete unique rows', custom.ids.length, homeIds.length);
+  eq('hidden row', custom.off.has('cinema'), true);
+  eq('one catalog row always visible', layout('|' + catalogIds.join(',')).off.size, catalogIds.length - 1);
+  eq('device profile', [lowPower('auto', 2, 8), lowPower('quality', 1, 2), lowPower('eco', 8, 8), lowPower('auto')], [true,false,true,false]);
   const { keepRow, keptRow } = await import('../src/homerows');
   const show = { type: 'tv' as const, id: 1 };
 

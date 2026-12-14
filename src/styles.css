@@ -827,3 +827,25 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .coin-btn { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; padding: 1.4rem 0.6rem; border-radius: 0.8rem; background: var(--bg2); color: var(--text); border: 0.15rem solid transparent; font: inherit; font-size: 1.3rem; }
 .coin-icon { font-size: 2.6rem; line-height: 1; color: #ffb400; }
 .coin-btn.on { border-color: #ffb400; }
+
+/* Reserve poster geometry while the catalog and its images arrive. */
+.catalog-skeleton { overflow: hidden; pointer-events: none; }
+.catalog-skeleton .row-track { padding: 1rem 3rem 2rem; }
+.skeleton-title { margin: 1.5rem 3rem 0; width: 14rem; height: 1.6rem; border-radius: .4rem; background: var(--bg3); }
+.poster.pending::before {
+  content: ''; position: absolute; inset: 0; top: 0; bottom: 0; left: 0; right: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,.09), transparent 80%);
+  animation: poster-light 1.65s ease-in-out infinite;
+}
+@keyframes poster-light { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+.poster img { transition: opacity .24s ease-out; }
+.poster.pending img { opacity: 0; }
+@keyframes enter-page { from { opacity: .35; } to { opacity: 1; } }
+.screen { animation: enter-page .17s ease-out; }
+.m-remote .card.focused { transform: scale(1.045); }
+.economy .tint, .economy .poster.pending::before { display: none; }
+.economy .card.focused { transform: none; box-shadow: none; }
+.economy .card, .economy .poster img, .economy .screen { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .screen, .poster.pending::before, .card, .poster img { animation: none; transition: none; }
+}

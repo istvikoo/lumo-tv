@@ -23,9 +23,14 @@ import { askText, askChoice } from '../ui/modal';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 import { t, locale, refreshLang } from '../i18n';
 
-type Cat = 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
+import { layout, catalogIds } from '../homeconfig';
+import { homeRows } from '../api/tmdb';
+import { applyPerformance, economy } from '../performance';
+
+type Cat = 'home' | 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
 const CATS: { id: Cat; label: string; icon: string }[] = [
   { id: 'general', label: t('Загальне'), icon: '⚙' },
+  { id: 'home', label: t('Головна сторінка'), icon: '⌂' },
   { id: 'watch', label: t('Перегляд'), icon: '▶' },
   { id: 'sync', label: t('Синхронізація'), icon: '⇅' },
   { id: 'update', label: t('Оновлення'), icon: '⬇' },
@@ -147,6 +152,36 @@ export function settingsScreen(): Screen {
 
   /* ---------------- sections ---------------- */
 
+  function home(): HTMLElement[] {
+    const { ids, off } = layout(settings().homeLayout);
+    const labels: Record<string, string> = { updates: t('Оновлення'), history: t('Історія'), similar: t('Рекомендації') };
+    catalogIds.forEach((key, i) => labels[key] = homeRows[i].title);
+    return [
+      choiceRow(t('Постерів у ряді'), 'homeLimit', [
+        { id: '0', label: t('Авто') }, ...['5', '10', '15', '20'].map(id => ({ id, label: id })),
+      ]),
+      note(t('Вибери ряд, щоб перемістити або приховати його. Залиш видимим хоча б один ряд каталогу.')),
+      ...ids.map((key, i) => row(labels[key], off.has(key) ? t('Приховано') : String(i + 1), async () => {
+        const choices = [];
+        if (off.has(key) || !catalogIds.includes(key) || catalogIds.some(x => x !== key && !off.has(x)))
+          choices.push({ id: 'toggle', label: off.has(key) ? t('Показати') : t('Приховати') });
+        if (i) choices.push({ id: 'up', label: t('↑ Вище') });
+        if (i < ids.length - 1) choices.push({ id: 'down', label: t('↓ Нижче') });
+        const action = await askChoice(labels[key], choices);
+        if (!action) return;
+        if (action === 'toggle') off.has(key) ? off.delete(key) : off.add(key);
+        else ids.splice(i + (action === 'up' ? -1 : 1), 0, ...ids.splice(i, 1));
+        saveSettings({ homeLayout: ids.join(',') + '|' + [...off].join(',') });
+        redraw();
+        keepFocus(1 + ids.indexOf(key));
+      })),
+      row(t('Відновити стандартні ряди'), '', () => {
+        saveSettings({ homeLayout: '', homeLimit: '0' });
+        redraw();
+      }, { action: true }),
+    ];
+  }
+
   function general(): HTMLElement[] {
     const out: HTMLElement[] = [];
     if (!isDesktop) {
@@ -178,9 +213,15 @@ export function settingsScreen(): Screen {
       }, { key: sourceOf('lang') === 'default' ? undefined : 'lang' }),
     );
     out.push(note(t('Мова інтерфейсу й каталогу. «Авто» — мова пристрою (українська, російська або англійська, інакше англійська). Lumo перезапуститься.')));
+    out.push(choiceRow(t('Продуктивність'), 'performanceMode', [
+      { id: 'auto', label: t('Авто') }, { id: 'quality', label: t('Максимальна якість') },
+      { id: 'eco', label: t('Економний режим') },
+    ], applyPerformance));
+    out.push(note(economy() ? t('Менші постери, без анімацій, кольорового фону й попереднього завантаження.') :
+      t('Повна якість постерів. «Авто» зменшує навантаження на слабких пристроях.')));
     out.push(toggleRow(t('Якість на постерах фільмів'), 'posterQuality'));
     out.push(note(t('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.')));
-    if (!document.documentElement.classList.contains('m-touch')) {
+    if (!economy() && !document.documentElement.classList.contains('m-touch')) {
       out.push(toggleRow(t('Фон у колір постера'), 'posterTint'));
       out.push(note(t('Зупинись на постері — за секунду фон набуде його кольору.')));
     }
@@ -609,6 +650,7 @@ export function settingsScreen(): Screen {
       actionRow(t('Скинути мої зміни'), () => {
         if (!window.confirm(t('Скинути всі зміни, зроблені на цьому пристрої, і повернути стандартні / віддалені значення?'))) return;
         resetUserSettings();
+        applyPerformance();
         toast(t('Зміни скинуто'));
         redraw();
       }),
@@ -704,7 +746,7 @@ export function settingsScreen(): Screen {
     return out;
   }
 
-  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, watch, sync, update, servers, about };
+  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, home, watch, sync, update, servers, about };
 
   /* ---------------- drawing ---------------- */
 

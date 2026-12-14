@@ -1,11 +1,12 @@
 // The background takes the color of the poster the user stops on (as in Lampa). Not on touch
 // phones: nothing is focused there. The pure part is `pickColor`. Tests: npm run test:tint
 
+import { economy } from './performance';
 import { settings } from './store';
 
 /** Nothing happens while the user goes through a row: loading and painting wait for a stop. */
 const DELAY = 1000;
-const FADE = 500;
+const FADE = 650;
 
 /**
  * The most striking color of a picture (RGBA pixels), dark enough for white text: [hue, saturation %, lightness %].
@@ -96,7 +97,7 @@ function paint(color: string, smooth: boolean) {
 /** The poster in focus ('' = something else). */
 let src = '';
 let timer = 0;
-const on = () => settings().posterTint === '1' && !document.documentElement.classList.contains('m-touch');
+const on = () => !economy() && settings().posterTint === '1' && !document.documentElement.classList.contains('m-touch');
 
 /** Called by nav.ts for every move: `focusin` events don't come while the window itself is unfocused. */
 export function tintFocus(el: HTMLElement | null) {

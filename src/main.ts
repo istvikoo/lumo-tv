@@ -107,6 +107,8 @@ document.addEventListener('keyup', (e) => {
 
 // Focus highlight via a class (works even when the window itself is not focused)
 document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
+import { applyPerformance } from './performance';
+applyPerformance();
 installTint();
 
 // mouse / touch also works (handy for testing in a browser)
@@ -154,6 +156,7 @@ if (Capacitor.isNativePlatform()) {
 async function syncRemote(notify: boolean) {
   try {
     const r = await refreshRemote();
+    if (r.changed.includes('performanceMode')) applyPerformance();
     if (r.changed.includes('fbApiKey') || r.changed.includes('fbProject')) syncNow().catch(() => {});
     if (notify && r.changed.length) toast(t('Налаштування оновлено віддалено'));
     return r;
@@ -197,7 +200,7 @@ if (isLocal()) startLocal().catch(() => {});
   document.addEventListener('lumo:synced', (e) => {
     const keys = (e as CustomEvent<string[]>).detail;
     const sec = currentSection();
-    const shows = (sec === 'home' && keys.some((k) => ['history', 'progress', 'follows', 'follows-seen'].includes(k))) || (sec === 'favorites' && keys.includes('favorites')) || (sec === 'history' && keys.includes('history'));
+    const shows = (sec === 'home' && keys.some((k) => ['history', 'progress', 'follows', 'follows-seen', 'user-settings'].includes(k))) || (sec === 'favorites' && keys.includes('favorites')) || (sec === 'history' && keys.includes('history'));
     if (shows && depth() === 1 && !current()?.touched) openSection(sec);
   });
   installDeepLinks();

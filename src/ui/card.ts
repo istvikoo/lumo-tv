@@ -1,11 +1,18 @@
-import { h, append } from './dom';
+import { h, append, toast } from './dom';
 import { img, type Row } from '../api/tmdb';
-import { filmPart, type Card } from '../store';
+import { filmPart, isFavorite, toggleFavorite, getProgress, history, removeHistory, type Card } from '../store';
 import { openDetails } from '../screens/details';
 import { current } from '../router';
 import { onHold } from '../input';
 import { showBadge } from '../badges';
 import { t } from '../i18n';
+
+import { askChoice } from './modal';
+import { focusFirst } from '../nav';
+import { isTicked, toggleTick } from '../ticks';
+import { openTorrents } from '../screens/torrents';
+import { details } from '../api/title';
+import { economy } from '../performance';
 
 /** After a failed page: not again at once (scrolling fires many events). */
 const RETRY = 3000;
@@ -33,17 +40,72 @@ document.addEventListener('lumo:synced', (e) => {
 });
 document.addEventListener('lumo:played', refreshStrips); // Mac: Lumo is on the screen while the player is open
 
+async function quickMenu(c: Card, el: HTMLElement, remove?: Hold) {
+  const fav = isFavorite(c);
+  const items = [];
+  if (getProgress(c)) items.push({ id: 'resume', label: t('▶ Продовжити') });
+  items.push({ id: 'fav', label: fav ? t('Прибрати із закладок') : t('☆ В закладки') });
+  if (c.type === 'movie') items.push({ id: 'tick', label: isTicked(c, null) ? t('Зняти позначку перегляду') : t('Позначити переглянутим') });
+  items.push({ id: 'find', label: t('Знайти торренти') });
+  if (remove || history().some(x => x.id === c.id && x.type === c.type))
+    items.push({ id: 'remove', label: t('Видалити з історії') });
+  items.push({ id: 'cancel', label: t('Скасувати') });
+  const action = await askChoice(c.title, items);
+  if (!el.isConnected) return;
+  switch (action) {
+    case 'resume': return openDetails(c, true);
+    case 'fav': {
+      const added = toggleFavorite(c);
+      toast(added ? t('Додано в закладки') : t('Прибрано з закладок'));
+      const screen = current();
+      if (!added && screen && el.closest('.favorites-grid')) {
+        screen.onShow?.();
+        focusFirst(screen.el);
+      }
+      break;
+    }
+    case 'tick':
+      toast(toggleTick(c, null) ? t('✓ Переглянуто') : t('Позначку знято'));
+      refreshStrips();
+      break;
+    case 'find': return openTorrents(c);
+    case 'remove':
+      if (remove) return remove(c, el);
+      removeHistory(c);
+      toast(t('Видалено з історії: ') + c.title);
+      current()?.onShow?.();
+  }
+}
+
+let preview = 0;
+function prefetch(c: Card, el: HTMLElement) {
+  clearTimeout(preview);
+  if (economy() || document.documentElement.classList.contains('m-touch')) return;
+  preview = window.setTimeout(() => {
+    if (el.isConnected && document.activeElement === el && !document.hidden && !economy())
+      details(c.type, c.id).catch(() => {});
+  }, 600);
+}
+
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
+  const picture = c.poster ? h('img', { loading: 'lazy', alt: '' }) : null;
   const poster = h(
     'div',
     { class: 'poster' },
-    c.poster
-      ? h('img', { src: img(c.poster, 'w342'), loading: 'lazy', alt: '' })
-      : h('div', { class: 'noposter' }, c.title),
+    picture || h('div', { class: 'noposter' }, c.title),
     c.vote ? h('div', { class: 'vote' }, c.vote.toFixed(1)) : null,
     c.type === 'tv' && !c.mark ? h('div', { class: 'badge-tv' }, t('Серіал')) : null,
     c.mark ? h('div', { class: 'badge-new ' + c.mark.kind }, c.mark.text) : null,
   );
+  if (picture) {
+    poster.classList.add('pending');
+    picture.onload = () => poster.classList.remove('pending');
+    picture.onerror = () => {
+      poster.classList.remove('pending');
+      picture.replaceWith(h('div', { class: 'noposter' }, c.title));
+    };
+    picture.src = img(c.poster, economy() ? 'w185' : 'w342');
+  }
   showBadge(c, poster);
   if (c.type === 'movie' && c.id) {
     poster.dataset.strip = String(c.id);
@@ -57,7 +119,8 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
     c.note ? h('div', { class: 'card-note' }, c.note) : h('div', { class: 'card-year' }, c.year),
   );
   if (c.poster) el.dataset.tint = img(c.poster, 'w92'); // see tint.ts
-  return hold ? onHold(el, () => hold(c, el)) : el;
+  el.addEventListener('focus', () => prefetch(c, el));
+  return onHold(el, () => void quickMenu(c, el, hold));
 }
 
 /** «Всі» at the end of a row: a poster-sized tile that opens the whole list. */
@@ -75,7 +138,7 @@ function allTile(open: () => void): HTMLElement {
  * `all`: the row gets «Всі» (beside the title and a tile at its end) and shows
  * only a few pages itself — the rest is on the screen it opens.
  */
-export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void): HTMLElement {
+export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void, limit = 0): HTMLElement {
   const track = h('div', { class: 'row-track' });
   const tile = all ? allTile(all) : null;
   const maxPage = all ? 3 : 10;
@@ -88,7 +151,7 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   const add = (list: Card[]) => {
     const fresh = list.filter((c) => {
       const k = c.type + c.id;
-      if (seen.has(k)) return false;
+      if ((limit > 0 && seen.size >= limit) || seen.has(k)) return false;
       seen.add(k);
       return true;
     });
@@ -103,7 +166,7 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   const scroller = h('div', { class: 'row-scroll' }, track);
 
   const loadMore = async () => {
-    if (!row || loading || done || Date.now() - failedAt < RETRY) return;
+    if ((limit > 0 && seen.size >= limit) || !row || loading || done || Date.now() - failedAt < RETRY) return;
     loading = true;
     try {
       const more = await row.load(++page);

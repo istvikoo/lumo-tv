@@ -281,6 +281,7 @@ let lastFrame = 0;
 const goal = (p: HTMLElement, axis: Axis) => glides[axis].get(p)?.to ?? p[axis];
 
 const still = () =>
+  document.documentElement.classList.contains('economy') ||
   document.documentElement.classList.contains('m-touch') ||
   (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 

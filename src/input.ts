@@ -73,7 +73,45 @@ function letGo() {
 }
 window.addEventListener('blur', letGo);
 document.addEventListener('visibilitychange', letGo);
+// Android WebViews may omit contextmenu on a non-link. One timer for the entire grid.
+let touchTimer = 0, touchX = 0, touchY = 0;
+let touchCard: HTMLElement | null = null;
+let touchHeld = false;
+function cancelTouch() {
+  clearTimeout(touchTimer);
+  touchCard = null;
+}
+document.addEventListener('touchstart', e => {
+  cancelTouch();
+  touchHeld = false;
+  const card = (e.target as HTMLElement).closest<HTMLElement>('.card');
+  if (!card || !holds.has(card) || e.touches.length !== 1 || grab) return;
+  touchCard = card;
+  touchX = e.touches[0].clientX;
+  touchY = e.touches[0].clientY;
+  touchTimer = window.setTimeout(() => {
+    if (grab || !card.isConnected) return;
+    touchHeld = true;
+    fire(card);
+  }, HOLD_MS);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!touchCard) return;
+  const pt = e.touches[0];
+  if (!pt || Math.hypot(pt.clientX - touchX, pt.clientY - touchY) > 10) cancelTouch();
+}, { passive: true });
+document.addEventListener('touchcancel', cancelTouch);
+document.addEventListener('touchend', e => {
+  cancelTouch();
+  if (touchHeld && e.cancelable) e.preventDefault();
+  touchHeld = false;
+}, { passive: false });
+window.addEventListener('blur', cancelTouch);
 document.addEventListener('contextmenu', (e) => {
+  if (touchCard) {
+    touchHeld = true;
+    cancelTouch();
+  }
   let el = e.target as HTMLElement | null;
   while (el && !holds.has(el)) el = el.parentElement;
   if (!el) return;

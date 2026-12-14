@@ -25,22 +25,22 @@ import { clock } from '../resume';
 import { canResume } from '../platform';
 import { t } from '../i18n';
 
-export function openDetails(c: Card) {
+export function openDetails(c: Card, resume = false) {
   const el = h('div', { class: 'details' });
   const s: Screen = { el };
   el.appendChild(loader());
   push(s);
-  load(s, c);
+  load(s, c, resume);
 }
 
-async function load(s: Screen, c: Card) {
+async function load(s: Screen, c: Card, resume = false) {
   let d: any;
   let anime: Anime | null = null;
   try {
     d = await details(c.type, c.id);
     const ani = isAnime(d) ? await toAniList(c, d) : null;
     if (ani) {
-      if (s.el.isConnected) load(s, ani);
+      if (s.el.isConnected) load(s, ani, resume);
       return;
     }
     // English name and seasons; a slow answer must not hold the page
@@ -153,6 +153,7 @@ async function load(s: Screen, c: Card) {
     ? onHold(movieButton(s, card, { class: 'btn primary', 'data-autofocus': '', 'data-b': 'auto' }, pickNote), () => tick(null))
     : null;
 
+  let continuePlay: (() => void) | undefined;
   const drawButtons = () => {
     const active = document.activeElement;
     const focused = active && buttons.contains(active) ? active.getAttribute('data-b') : null;
@@ -167,6 +168,7 @@ async function load(s: Screen, c: Card) {
     /** `hold`: what holding OK ticks (null = the film, undefined = nothing) */
     const place = prog && (film || go) ? placeOf(film ? null : go) : null;
     const start = (fresh: boolean) => (go ? playEpisode(s, card, prog!, d, go, fresh) : replay(s, card, prog!, fresh));
+    if (prog) continuePlay = () => start(false);
     const button = (id: string, label: string, onclick: () => void, hold?: string | null) => {
       const el = h(
         'button',
@@ -202,6 +204,7 @@ async function load(s: Screen, c: Card) {
     if (focused === null) return;
     const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
     if (same) focusEl(same);
+  if (resume && current() === s && !s.touched) continuePlay?.();
   };
   drawButtons();
 
@@ -264,6 +267,7 @@ async function load(s: Screen, c: Card) {
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
   if (same) focusEl(same);
+  if (resume && current() === s && !s.touched) continuePlay?.();
 }
 
 /** An anime from TMDB (an old bookmark…) → its AniList card, with everything stored for it. */

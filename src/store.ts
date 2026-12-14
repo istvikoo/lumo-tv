@@ -32,6 +32,9 @@ export interface Settings {
   posterQuality: string;
   /** the background takes the color of the poster in focus; per device, not synced: a weak TV may want it off */
   posterTint: string;
+  homeLayout: string;
+  homeLimit: string;
+  performanceMode: string;
   /** Find a release by itself when a title is opened: '1' / '0' */
   autoPick: string;
   /** required: 4K | 1080p | 720p | any */

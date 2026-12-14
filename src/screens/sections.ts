@@ -10,7 +10,7 @@ import { epName } from '../episodes';
 import { searchScreen } from './search';
 import { updatesScreen } from './updates';
 import { sortedFollows, type Status } from '../follows';
-import { askChoice } from '../ui/modal';
+import { layout, catalogIds } from '../homeconfig';
 import { toast } from '../ui/dom';
 import { ensureVisible, focusEl, focusFirst } from '../nav';
 import { settingsScreen, settingsAt } from './settings';
@@ -37,8 +37,19 @@ export function openSection(id: Section) {
 
 function make(id: Section): Screen {
   switch (id) {
-    case 'home':
-      return rowsScreen(id, [updatesRow(), historyRow(), ...homeRows, ...similarRows(false)].filter((r): r is Row => !!r));
+    case 'home': {
+      const { ids, off } = layout(settings().homeLayout);
+      const rows: Row[] = [];
+      for (const key of ids) {
+        if (off.has(key)) continue;
+        if (key === 'similar') rows.push(...similarRows(false));
+        else {
+          const row = key === 'updates' ? updatesRow() : key === 'history' ? historyRow() : homeRows[catalogIds.indexOf(key)];
+          if (row) rows.push(row);
+        }
+      }
+      return rowsScreen(id, rows);
+    }
     case 'movies':
       return rowsScreen(id, movieRows);
     case 'tv':
@@ -166,6 +177,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     // rebuild personal rows when coming back after watching something
     const sig = () =>
       JSON.stringify([
+        settings().homeLayout, settings().homeLimit,
         progressList().map((p) => [p.card.id, p.label, p.watched]).slice(0, 10),
         history().slice(0, 40).map((c) => c.id),
         sortedFollows().map(({ f, st }) => [f.card.id, st.kind, st.ep]),
@@ -191,7 +203,10 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       if (!ok && slot.isConnected) slot.replaceWith(noTsBox());
     });
   }
-  const spin = loader();
+  const spin = h('div', { class: 'catalog-skeleton', role: 'status', 'aria-label': t('Завантаження…') },
+    ...[0, 1].map(() => h('div', { class: 'row' }, h('div', { class: 'skeleton-title' }),
+      h('div', { class: 'row-track' }, ...Array.from({ length: 9 }, () =>
+        h('div', { class: 'card' }, h('div', { class: 'poster pending' })))))));
   const tail = h('div', { class: 'all-more' }); // the rows below are still loading
   const slots: HTMLElement[] = rows.map(() => h('div')); // what stands in each row's place
   append(content, [spin, ...slots, tail]);
@@ -214,7 +229,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
 
   const draw = (i: number, list: Card[]) => {
     const r = rows[i];
-    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)));
+    const limit = active === 'home' ? Number(settings().homeLimit) : 0;
+    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit);
     slots[i].replaceWith(el);
     slots[i] = el;
   };
@@ -363,12 +379,7 @@ function failedRow(title: string, again: () => void): HTMLElement {
 }
 
 /** Holding OK on a history card. `last`: the last card has been removed. */
-async function askRemove(c: Card, el: HTMLElement, last: () => void) {
-  const answer = await askChoice(c.title, [
-    { id: 'remove', label: t('Видалити з історії') },
-    { id: 'cancel', label: t('Скасувати') },
-  ]);
-  if (answer !== 'remove') return;
+function askRemove(c: Card, el: HTMLElement, last: () => void) {
   removeHistory(c);
   toast(t('Видалено з історії: ') + c.title);
   const screen = el.closest<HTMLElement>('.screen');
@@ -381,6 +392,7 @@ async function askRemove(c: Card, el: HTMLElement, last: () => void) {
 
 function libraryScreen(active: Section, title: string, src: () => any[], emptyText: string, removable = false): Screen {
   const content = h('div', { class: 'page' });
+  if (active === 'favorites') content.classList.add('favorites-grid');
   const s: Screen = { el: withMenu(active, content) };
   const render = () => {
     content.innerHTML = '';
