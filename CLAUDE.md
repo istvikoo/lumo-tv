@@ -316,7 +316,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 
 - TorrServer torrents are added with `save_to_db:false` → after a TS restart hash → 404; `Progress.link` is used to re-add.
 - `Card.note` (episode label) is display-only — `store.plain()` strips it before saving.
-- The topmost focusable scrolls its page as far up as it can (`ensureVisible`); "up" on it scrolls further (`scrollUp`).
+- The topmost focusable scrolls its page as far up as it can (`ensureVisible`); "up" on it scrolls further (`scrollUp`). "Down" on the last one scrolls to the text below (`scrollDown`, e.g. «Про Lumo» on a TV), the next "up" goes back.
 - Details page: the buttons are one row on remote / Mac (long texts go to `.pick-note`), so "down" goes to the seasons;
   `data-enter-active` on a group = up / down enters it at the active chip. The poster must not stretch with the text
   (`align-items: flex-start`), and the episode grid never gets lower: otherwise pictures flicker when seasons change.

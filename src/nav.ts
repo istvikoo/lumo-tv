@@ -49,6 +49,11 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     if (list[0]) focusFirst(root);
     return true;
   }
+  if (dir === 'up' && looked?.el === cur && looked.p.scrollTop > looked.top) {
+    scrollTo(looked.p, 'scrollTop', looked.top, true); // back to where "down" scrolled from
+    looked = null;
+    return true;
+  }
   const a = cur.getBoundingClientRect();
   const horizontal = dir === 'left' || dir === 'right';
 
@@ -119,7 +124,9 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     cands.push({ el, main, cross, overlap });
   }
   if (!cands.length) {
-    if (dir === 'up') scrollUp(cur); // nothing to focus above, but there may be something to see
+    // nothing to focus there, but there may be something to see
+    if (dir === 'up') scrollUp(cur);
+    if (dir === 'down') scrollDown(cur);
     return false;
   }
 
@@ -229,6 +236,21 @@ function scrollUp(el: HTMLElement) {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     if (p.scrollTop > 0 && /(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) {
       scrollTo(p, 'scrollTop', goal(p, 'scrollTop') - p.clientHeight * 0.6, true);
+      return;
+    }
+  }
+}
+
+let looked: { el: HTMLElement; p: HTMLElement; top: number } | null = null;
+
+/** "Down" on the last element: the text below it (Settings → Про Lumo has nothing to focus at all). */
+function scrollDown(el: HTMLElement) {
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const top = goal(p, 'scrollTop');
+    // a few pixels are only the margin of an enlarged card
+    if (p.scrollHeight - p.clientHeight - top > 24 && /(auto|scroll|hidden)/.test(getComputedStyle(p).overflowY)) {
+      if (looked?.el !== el || looked.p !== p) looked = { el, p, top };
+      scrollTo(p, 'scrollTop', top + p.clientHeight * 0.6, true);
       return;
     }
   }
