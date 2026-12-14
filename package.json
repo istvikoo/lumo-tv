@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.38.0",
+  "version": "0.38.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -31,6 +31,7 @@
     "test:sync": "esbuild dev/sync.test.ts --bundle --format=esm --platform=node --log-level=error --outfile=node_modules/.cache/sync.test.mjs && node node_modules/.cache/sync.test.mjs",
     "test:fb": "esbuild dev/fb.test.ts --bundle --format=esm --platform=node --define:import.meta.env={} --log-level=error --outfile=node_modules/.cache/fb.test.mjs && cd firebase && JAVA_HOME=$(/usr/libexec/java_home -v 17) npx -y firebase-tools@13 emulators:exec --only auth,firestore --project demo-lumo 'node ../node_modules/.cache/fb.test.mjs'",
     "test:i18n": "esbuild dev/i18n.test.ts --bundle --format=esm --platform=node --external:typescript --log-level=error --outfile=node_modules/.cache/i18n.test.mjs && node node_modules/.cache/i18n.test.mjs",
+    "test:poster": "electron dev/poster.test.cjs",
     "test:proxy": "node dev/proxy.test.cjs"
   },
   "dependencies": {

@@ -205,7 +205,6 @@ async function load(s: Screen, c: Card, resume = false) {
     if (focused === null) return;
     const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
     if (same) focusEl(same);
-  if (resume && current() === s && !s.touched) continuePlay?.();
   };
   drawButtons();
 

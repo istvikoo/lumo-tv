@@ -13,6 +13,7 @@ import { focusFirst } from '../nav';
 import { isTicked, toggleTick } from '../ticks';
 import { openTorrents } from '../screens/torrents';
 import { details } from '../api/title';
+import { isAni } from '../api/anilist';
 import { economy } from '../performance';
 
 /** After a failed page: not again at once (scrolling fires many events). */
@@ -81,7 +82,8 @@ async function quickMenu(c: Card, el: HTMLElement, remove?: Hold) {
 let preview = 0;
 function prefetch(c: Card, el: HTMLElement) {
   clearTimeout(preview);
-  if (economy() || document.documentElement.classList.contains('m-touch')) return;
+  // Reserve AniList's limited request budget for explicit opens and catalog rows.
+  if (isAni(c) || economy() || document.documentElement.classList.contains('m-touch')) return;
   preview = window.setTimeout(() => {
     if (el.isConnected && document.activeElement === el && !document.hidden && !economy())
       details(c.type, c.id).catch(() => {});
