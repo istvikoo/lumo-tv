@@ -199,12 +199,13 @@ if (isLocal()) startLocal().catch(() => {});
   const back = sessionStorage.getItem('lumo-open');
   sessionStorage.removeItem('lumo-open');
   openSection(back === 'settings' ? 'settings' : 'home');
-  // Android closed Lumo while a player was open: finish what was being watched
+  // Desktop recovery writes progress synchronously. Capture it before the first pull.
+  installSync();
   recoverPlay(() => {
     if (depth() === 1 && currentSection() === 'home') openSection('home');
   });
   installFollows();
-  installSync();
+  syncNow().catch(() => {});
   // another device changed something: rebuild the section on screen if the user hasn't started moving there
   document.addEventListener('lumo:synced', (e) => {
     const keys = (e as CustomEvent<string[]>).detail;

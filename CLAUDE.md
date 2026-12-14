@@ -97,10 +97,14 @@ builds too — the user wants strangers to have sync with their own accounts; `r
   (`sync-uid`) — two buttons, «Об’єднати» first and focused, asked only if favorites / history / progress / ticks / follows are here
   (`localHasData`). «Прибрати» keeps a copy (`sync-backup`) and Settings show «Повернути прибрані при вході дані». On 2026-12-10 the
   user created two accounts in a row and a `confirm()` («OK» = wipe) emptied the Mac; it was restored from the old server's `db.json`.
-  Signing out keeps the data.
+  Signing out keeps the data and pending edits for the same UID. A different account starts with a fresh queue.
+  Only fields in `SYNC_SETTINGS` participate in clearing and restoring settings. Restore does a full pull, imports missing
+  entries below the current list, respects deletions and discards the backup only after a successful sync.
 - **Data**: `users/{uid}/items/{base64url(c NUL id)}` = { c, id, v (JSON text), del, t, s = server time }. A sync = pull `s >= sync-since`,
-  drop pending items the server has newer / equal, apply the rest, push (batches of 400; a batch refused by the rules → one by one, refused
-  ones dropped). The first sync in an account uploads everything with `t = 1` (the account's data wins, nothing is removed).
+  drop pending items the server has newer / equal, apply the rest, push in batches of 400. A rejected batch is checked with
+  `batchGet`. Verified conflicts use the server value. Unconfirmed edits stay queued for retry. The first sync in an account
+  uploads existing local data with `t = 1` so the account's data wins. Install the write hook before recovering playback
+  and start the first sync afterwards. Run `npm run test:persistence` for desktop recovery, player callbacks, search and QR cancellation.
 - **TV sign-in**: the TV makes a 32-char random id, shows the QR, polls `pairs/{id}` every 3 s (15 min); the page creates it with
   { uid, token: refresh token, exp ≤ 15 min }; the TV takes it, deletes it, exchanges the token.
 - Checked on 2026-12-10 against the emulator with the real rules (`test:fb`, 22 checks) and in the browser (QR, page). Not yet with the

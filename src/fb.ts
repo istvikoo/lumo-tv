@@ -5,7 +5,7 @@
 // Emulator for tests: settings `fbEmulator` = "127.0.0.1:9099,127.0.0.1:8080" (auth, firestore).
 import { request, HttpError } from './api/http';
 import { read, write, settings } from './store';
-import type { Op } from './syncdata';
+import { opKey, type Op } from './syncdata';
 import { t, uiLang } from './i18n';
 
 const AUTH = 'fb-auth';
@@ -74,46 +74,50 @@ export function fbMessage(e: unknown): string {
   return known[c] || (e instanceof Error ? e.message : String(e));
 }
 
-function keep(r: { localId?: string; user_id?: string; email?: string; refreshToken?: string; refresh_token?: string; idToken?: string; id_token?: string; expiresIn?: string; expires_in?: string }, email?: string): FbAuth {
-  const a: FbAuth = {
+function credentials(r: { localId?: string; user_id?: string; email?: string; refreshToken?: string; refresh_token?: string; idToken?: string; id_token?: string; expiresIn?: string; expires_in?: string }, email?: string): FbAuth {
+  return {
     uid: String(r.localId || r.user_id),
-    email: String(r.email || email || fbUser()?.email || ''),
+    email: String(r.email || email || ''),
     refresh: String(r.refreshToken || r.refresh_token),
     id: String(r.idToken || r.id_token),
     exp: Date.now() + (Number(r.expiresIn || r.expires_in) || 3600) * 1000 - 60000,
   };
-  write(AUTH, a);
+}
+
+function keep(a: FbAuth): FbAuth {
+  if (!write(AUTH, a)) throw new Error(t('Не вдалося зберегти зміни. Перевір вільне місце на пристрої.'));
   return a;
 }
 
 export async function fbSignUp(email: string, password: string): Promise<FbAuth> {
   const r = await request<any>(`${hosts().auth}/accounts:signUp?key=${key()}`, { method: 'POST', body: { email, password, returnSecureToken: true } });
-  return keep(r, email);
+  return keep(credentials(r, email));
 }
 
 export async function fbSignIn(email: string, password: string): Promise<FbAuth> {
   const r = await request<any>(`${hosts().auth}/accounts:signInWithPassword?key=${key()}`, { method: 'POST', body: { email, password, returnSecureToken: true } });
-  return keep(r, email);
+  return keep(credentials(r, email));
 }
 
 /** A refresh token from another device (the TV signed in through the phone). */
-export async function fbUseRefresh(refresh: string): Promise<FbAuth> {
+export async function fbUseRefresh(refresh: string, stop = () => false, email?: string): Promise<FbAuth> {
   const r = await request<any>(`${hosts().token}/token?key=${key()}`, {
     method: 'POST',
     body: { grant_type: 'refresh_token', refresh_token: refresh },
   });
-  const a = keep(r);
+  if (stop()) throw new Error(t('Вхід скасовано'));
+  const a = credentials(r, email);
   if (!a.email) {
     // the e-mail isn't in the token answer: ask for it once
     try {
       const u = await request<any>(`${hosts().auth}/accounts:lookup?key=${key()}`, { method: 'POST', body: { idToken: a.id } });
       a.email = u.users?.[0]?.email || '';
-      write(AUTH, a);
     } catch {
       /* the name only */
     }
   }
-  return a;
+  if (stop()) throw new Error(t('Вхід скасовано'));
+  return keep(a);
 }
 
 export const fbResetPassword = (email: string) =>
@@ -125,9 +129,9 @@ async function idToken(): Promise<string> {
   if (!a) throw new Error(t('Не виконано вхід'));
   if (Date.now() < a.exp) return a.id;
   try {
-    return (await fbUseRefresh(a.refresh)).id;
+    return (await fbUseRefresh(a.refresh, () => fbUser()?.id !== a.id, a.email)).id;
   } catch (e) {
-    if (e instanceof HttpError && (e.status === 400 || e.status === 401 || e.status === 403)) {
+    if (fbUser()?.id === a.id && e instanceof HttpError && (e.status === 400 || e.status === 401 || e.status === 403)) {
       fbSignOut();
       throw new Error(t('Вхід застарів — увійди знову'));
     }
@@ -201,32 +205,74 @@ export async function fbPull(since: string): Promise<(Op & { s: string })[]> {
 }
 
 /**
- * Write items (the newest wins: the rules refuse an older or equal `t`). A batch is all or nothing, so a refused
- * batch is retried one by one and the refused items are dropped: something newer is on the server already.
+ * A rejected batch is atomic. Only acknowledge a conflict if Firestore actually has
+ * the same or a newer version. Return those winners for immediate reconciliation.
  */
-export async function fbPush(ops: Op[]): Promise<void> {
+export async function fbPush(ops: Op[]): Promise<Op[]> {
   const u = fbUser()!;
+  const conflicts: Op[] = [];
+  const headers = async () => {
+    if (fbUser()?.uid !== u.uid) throw new Error(t('Не виконано вхід'));
+    return auth();
+  };
+  const name = (op: Op) => `${docs()}/users/${u.uid}/items/${docId(op.c, op.id)}`;
   const one = (op: Op) => ({
-    update: { name: `${docs()}/users/${u.uid}/items/${docId(op.c, op.id)}`, fields: toFields(op) },
+    update: { name: name(op), fields: toFields(op) },
     updateTransforms: [{ fieldPath: 's', setToServerValue: 'REQUEST_TIME' }],
   });
   const commit = async (list: Op[]) =>
-    request(`${hosts().store}/${docs()}:commit`, { method: 'POST', headers: await auth(), body: { writes: list.map(one) }, timeout: 30000 });
+    request(`${hosts().store}/${docs()}:commit`, { method: 'POST', headers: await headers(), body: { writes: list.map(one) }, timeout: 30000 });
+  const refused = (e: unknown): e is HttpError => e instanceof HttpError && (e.status === 403 || e.status === 400);
+  let failure: HttpError | undefined;
+  // Split a rejected batch to isolate a bad row. Stop on repeated individual
+  // refusals so a service-wide failure cannot trigger hundreds of requests.
+  let failures = 0;
+  async function retry(list: Op[], error?: HttpError): Promise<void> {
+    if (!list.length) return;
+    if (!error) {
+      try {
+        await commit(list);
+        return;
+      } catch (e) {
+        if (!refused(e)) throw e;
+        error = e;
+      }
+    }
+    if (list.length === 1) {
+      failure = error;
+      if (++failures >= 3) throw error;
+      return;
+    }
+    const mid = Math.floor(list.length / 2);
+    await retry(list.slice(0, mid));
+    await retry(list.slice(mid));
+  }
   for (let i = 0; i < ops.length; i += 400) {
     const part = ops.slice(i, i + 400);
     try {
       await commit(part);
     } catch (e) {
-      if (!(e instanceof HttpError && (e.status === 403 || e.status === 400))) throw e;
-      for (const op of part) {
-        try {
-          await commit([op]);
-        } catch (e2) {
-          if (!(e2 instanceof HttpError && (e2.status === 403 || e2.status === 400))) throw e2;
-        }
+      if (!refused(e)) throw e;
+      const rows = await request<any[]>(`${hosts().store}/${docs()}:batchGet`, {
+        method: 'POST', headers: await headers(), body: { documents: part.map(name) }, timeout: 30000,
+      });
+      const stored = new Map<string, Op>();
+      for (const row of rows) {
+        const it = fromFields(row.found?.fields);
+        if (it) stored.set(opKey(it), it);
       }
+      const remaining = part.filter((op) => {
+        const winner = stored.get(opKey(op));
+        if (!winner || winner.t < op.t) return true;
+        conflicts.push(winner);
+        return false;
+      });
+      await retry(remaining, remaining.length === part.length ? e : undefined);
     }
   }
+  // On partial failure the next pull acknowledges accepted rows.
+  if (failure) throw failure;
+  return conflicts;
 }
 
 /* ---------------- a TV signs in through a phone ---------------- */
@@ -254,11 +300,13 @@ export function tvPairing(): { url: string; code: string; wait: (stop: () => boo
       if (stop()) return null;
       try {
         const d = await request<any>(`${hosts().store}/${docs()}/pairs/${id}?key=${key()}`, { timeout: 15000 });
+        if (stop()) return null;
         const refresh = d?.fields?.token?.stringValue;
         if (!refresh) continue;
         request(`${hosts().store}/${docs()}/pairs/${id}?key=${key()}`, { method: 'DELETE' }).catch(() => {});
-        return await fbUseRefresh(refresh);
+        return await fbUseRefresh(refresh, stop);
       } catch (e) {
+        if (stop()) return null;
         if (!(e instanceof HttpError && (e.status === 404 || e.status === 403))) await new Promise((r) => setTimeout(r, 5000));
       }
     }

@@ -4,7 +4,7 @@
 // items the server already has newer, apply the rest of the server's, send the pending ones. On start, on
 // return to Lumo, 4 s after a change and every 10 min.
 import { read, write, setWriteHook, settingsChanged } from './store';
-import { diff, apply, squash, keyOf, SYNCED, type Op, type Orders } from './syncdata';
+import { diff, apply, squash, keyOf, opKey, SYNCED, SYNC_SETTINGS, type Op, type Orders } from './syncdata';
 import { fbConfigured, fbUser, fbSignOut, fbPull, fbPush, type FbAuth } from './fb';
 import { t } from './i18n';
 import { log } from './log';
@@ -20,7 +20,12 @@ const AFTER_CHANGE = 4000;
 const EVERY = 10 * 60 * 1000;
 
 export const syncConfigured = fbConfigured;
-export const syncOn = () => fbConfigured() && !!fbUser();
+// Signing in may still be waiting for the user's merge/clear choice.
+function activeAccount() {
+  const uid = fbUser()?.uid;
+  return !!uid && read(UID, uid) === uid;
+}
+export const syncOn = () => fbConfigured() && activeAccount();
 export const lastSync = () => read<number>(AT, 0);
 export const account = () => fbUser()?.email || '';
 
@@ -30,69 +35,98 @@ function persist(key: string, value: unknown) {
 
 let applying = false;
 let timer = 0;
+// The data write may fit while its queue entry doesn't. Keep it available for
+// the next sync in this process, even if the device has run out of space.
+let unsaved: Op[] | null = null;
+const queued = () => unsaved ?? read<Op[]>(PENDING, []);
 
-/** Called by store.write() for every synced key: changes become pending items. */
-function record(key: string, before: unknown, after: unknown) {
-  if (applying || !SYNCED[key] || !syncOn()) return;
-  const orders = read<Orders>(ORDERS, {});
-  const ops = diff(key, before, after, Date.now(), orders);
-  write(ORDERS, orders);
-  if (!ops.length) return;
-  write(PENDING, squash(read<Op[]>(PENDING, []).concat(ops)));
+function saveQueue(ops: Op[]) {
+  persist(PENDING, ops);
+  unsaved = null;
+}
+
+function scheduleSync() {
   clearTimeout(timer);
   timer = window.setTimeout(() => syncNow().catch(() => {}), AFTER_CHANGE);
 }
 
+/** Called by store.write() for every synced key: changes become pending items. */
+function record(key: string, before: unknown, after: unknown) {
+  if (applying || !SYNCED[key] || !activeAccount()) return;
+  const orders = read<Orders>(ORDERS, {});
+  const pending = queued();
+  // Two edits to the same item can happen in one millisecond, even during a push.
+  const now = pending.reduce((t, p) => Math.max(t, p.t + 1), Date.now());
+  const ops = diff(key, before, after, now, orders);
+  if (!ops.length) return;
+  const next = squash(pending.concat(ops));
+  unsaved = write(PENDING, next) ? null : next;
+  if (SYNCED[key].kind === 'list') write(ORDERS, orders);
+  scheduleSync();
+}
+
 let running: Promise<string[]> | null = null;
+let session = 0;
+type Backup = { at: number; data: Record<string, string> };
+
+function resetSession() {
+  clearTimeout(timer);
+  session++;
+  running = null;
+}
+
+function checkSession(started: number) {
+  if (started !== session || !syncOn()) throw new Error(t('Не виконано вхід'));
+}
+
+function startSync(backup?: Backup) {
+  const started = session;
+  running = run(started, backup).finally(() => {
+    if (started === session) running = null;
+  });
+  return running;
+}
 
 /** Send what changed here, take what changed elsewhere. Resolves to the localStorage keys that changed here. */
 export function syncNow(): Promise<string[]> {
   if (!syncOn()) return Promise.resolve([]);
-  running ||= run().finally(() => (running = null));
-  return running;
+  return running || startSync();
 }
 
-async function run(): Promise<string[]> {
-  let orders = read<Orders>(ORDERS, {});
-  if (!read<boolean>(JOINED, false)) {
-    // first time in this account on this device: everything it has goes up, but what the account has wins
-    const ops: Op[] = [];
-    for (const key of Object.keys(SYNCED)) ops.push(...diff(key, null, read(key, null), 0, orders, true));
-    persist(ORDERS, orders);
-    persist(PENDING, squash(read<Op[]>(PENDING, []).concat(ops)));
-    persist(JOINED, true);
+/** Only import absent items. Remote deletions, local edits and device settings all survive a restore. */
+function missingFromBackup(backup: Backup, server: Map<string, Op>): Op[] {
+  const pending = new Set(queued().map(opKey));
+  const missing: Op[] = [];
+  for (const [key, spec] of Object.entries(SYNCED)) {
+    if (!(key in backup.data)) continue;
+    const local = diff(key, null, read(key, null), 0, {}, true);
+    const ids = new Set(local.map((op) => op.id));
+    const saved = diff(key, null, JSON.parse(backup.data[key]), 0, {}, true);
+    // Append restored titles below existing ones, including in capped history and progress lists.
+    let order = 0;
+    if (spec.kind === 'list') {
+      for (const op of server.values()) {
+        if (op.c === spec.c && !op.del) order = Math.min(order, Number((op.v as { o: number })?.o) || 0);
+      }
+    }
+    for (const op of saved) {
+      if (ids.has(op.id) || server.has(opKey(op)) || pending.has(opKey(op))) continue;
+      if (spec.kind === 'list') (op.v as { o: number }).o = --order;
+      missing.push(op);
+    }
   }
+  return missing;
+}
 
-  let items: (Op & { s: string })[];
-  try {
-    items = await fbPull(read<string>(SINCE, ''));
-  } catch (e) {
-    log('warn', 'sync: pull failed', e instanceof Error ? e.message : String(e));
-    throw e;
-  }
-  // the server's newest version of each item it sent
-  const server = new Map<string, Op & { s: string }>();
-  let since = read<string>(SINCE, '');
-  for (const it of items) {
-    const k = it.c + '\u0000' + it.id;
-    const cur = server.get(k);
-    if (!cur || cur.t < it.t) server.set(k, it);
-    if (it.s > since) since = it.s;
-  }
-
-  // Local changes may have reordered history during the pull.
-  orders = read<Orders>(ORDERS, {});
-  // pending items: those the server already has newer (or the same) are done
-  const pending = read<Op[]>(PENDING, []).filter((p) => {
-    const s = server.get(p.c + '\u0000' + p.id);
-    return !s || s.t < p.t;
-  });
-  const mine = new Map(pending.map((p) => [p.c + '\u0000' + p.id, p.t]));
-
-  // apply the server's, except where a newer change here waits to go up
+/** Apply only remote winners. Re-read the queue and list order after every network round trip. */
+function receive(server: Map<string, Op>, since?: string) {
+  const orders = read<Orders>(ORDERS, {});
+  const queue = queued();
+  const pending = queue.filter((op) => (server.get(opKey(op))?.t ?? -1) < op.t);
+  const mine = new Set(pending.map(opKey));
   const byKey = new Map<string, Op[]>();
   for (const [k, it] of server) {
-    if ((mine.get(k) ?? -1) >= it.t) continue;
+    if (mine.has(k)) continue;
     const key = keyOf(it.c);
     if (!key) continue;
     if (!byKey.has(key)) byKey.set(key, []);
@@ -110,20 +144,76 @@ async function run(): Promise<string[]> {
       }
     }
     persist(ORDERS, orders);
-    persist(SINCE, since);
+    if (pending.length !== queue.length) saveQueue(pending);
+    if (since !== undefined) persist(SINCE, since);
   } finally {
     applying = false;
     if (changed.includes('user-settings')) settingsChanged();
     if (changed.includes('follows')) document.dispatchEvent(new CustomEvent('lumo:follows'));
     if (changed.length) document.dispatchEvent(new CustomEvent('lumo:synced', { detail: changed }));
   }
+  return { changed, pending };
+}
 
-  // send; changes made while sending stay pending
-  if (pending.length) await fbPush(pending);
-  const left = read<Op[]>(PENDING, []).filter((p) => !pending.some((s) => s.c === p.c && s.id === p.id && s.t === p.t));
-  persist(PENDING, left);
+async function run(started: number, backup?: Backup): Promise<string[]> {
+  if (!read<boolean>(JOINED, false)) {
+    // On rejoining the same account preserve unsent edits, including deletions,
+    // unless the local value changed again while signed out.
+    const orders = read<Orders>(ORDERS, {});
+    const ops: Op[] = [];
+    for (const key of Object.keys(SYNCED)) ops.push(...diff(key, null, read(key, null), 0, orders, true));
+    const local = new Map(ops.map((op) => [opKey(op), op]));
+    const previous = queued().filter((op) => {
+      const current = local.get(opKey(op));
+      return op.del ? !current : current && JSON.stringify(op.v) === JSON.stringify(current.v);
+    });
+    persist(ORDERS, orders);
+    saveQueue(squash(previous.concat(ops)));
+    persist(JOINED, true);
+  }
+
+  let since = backup ? '' : read<string>(SINCE, '');
+  let items: (Op & { s: string })[];
+  try {
+    items = await fbPull(since);
+  } catch (e) {
+    log('warn', 'sync: pull failed', e instanceof Error ? e.message : String(e));
+    throw e;
+  }
+  checkSession(started);
+  const server = new Map<string, Op>();
+  for (const it of items) {
+    const k = opKey(it);
+    const cur = server.get(k);
+    if (!cur || cur.t < it.t) server.set(k, it);
+    if (it.s > since) since = it.s;
+  }
+  if (backup) {
+    // The backup itself is the durable retry queue. Never replace local collections with it.
+    const missing = missingFromBackup(backup, server);
+    if (missing.length) {
+      const conflicts = await fbPush(missing);
+      checkSession(started);
+      for (const op of [...missing, ...conflicts]) server.set(opKey(op), op);
+    }
+  }
+  const { changed, pending } = receive(server, since);
+  if (pending.length) {
+    checkSession(started);
+    const conflicts = await fbPush(pending);
+    checkSession(started);
+    if (conflicts.length) {
+      const winners = receive(new Map(conflicts.map((op) => [opKey(op), op])));
+      for (const key of winners.changed) if (!changed.includes(key)) changed.push(key);
+    }
+    // A newer change made while sending must stay queued.
+    const sent = new Map(pending.map((op) => [opKey(op), op.t]));
+    const left = queued().filter((op) => sent.get(opKey(op)) !== op.t);
+    saveQueue(left);
+    if (left.length) scheduleSync(); // the original timer may have fired during the push
+  }
   persist(AT, Date.now());
-
+  if (backup) localStorage.removeItem(BACKUP);
   return changed;
 }
 
@@ -147,21 +237,17 @@ export function localHasData(): boolean {
 /** What the last «прибрати» removed (null: nothing to give back). */
 export const backupAt = () => read<{ at: number } | null>(BACKUP, null)?.at || 0;
 
-/** Give back what a sign-in removed: it joins the current account like a first sync (the account's data wins). */
+/** Serialize the full restore with an ongoing incremental sync. Keep the copy on any failure. */
 export async function restoreBackup(): Promise<boolean> {
-  const b = read<{ at: number; data: Record<string, string> } | null>(BACKUP, null);
-  if (!b) return false;
-  applying = true; // not as changes: the first sync below uploads them
-  try {
-    for (const [k, v] of Object.entries(b.data)) localStorage.setItem(k, v);
-  } finally {
-    applying = false;
+  const started = session;
+  while (running) {
+    await running;
+    checkSession(started);
   }
-  localStorage.removeItem(BACKUP);
-  for (const k of [JOINED, ORDERS]) localStorage.removeItem(k);
-  settingsChanged();
-  await syncNow().catch(() => {});
-  document.dispatchEvent(new CustomEvent('lumo:synced', { detail: Object.keys(SYNCED) }));
+  const backup = read<Backup | null>(BACKUP, null);
+  if (!backup) return false;
+  checkSession(started);
+  await startSync(backup);
   return true;
 }
 
@@ -170,41 +256,69 @@ export async function restoreBackup(): Promise<boolean> {
  * doesn't go into this one. Then the first sync: this device's data joins the account's.
  */
 export async function signedIn(a: FbAuth, wipe: boolean): Promise<void> {
+  if (fbUser()?.uid !== a.uid) throw new Error(t('Вхід скасовано'));
+  resetSession();
+  const sameAccount = read(UID, '') === a.uid;
   if (wipe) {
-    // a copy first: on 2026-12-10 the user created two accounts in a row and the second one wiped the Mac
     const data: Record<string, string> = {};
+    const device = read<Record<string, string>>('user-settings', {});
+    const shared: Record<string, string> = {};
+    for (const key of SYNC_SETTINGS) {
+      if (key in device) shared[key] = device[key];
+      delete device[key];
+    }
     for (const k of Object.keys(SYNCED)) {
+      if (k === 'user-settings') continue;
       const v = localStorage.getItem(k);
       if (v !== null) data[k] = v;
     }
+    if (Object.keys(shared).length) data['user-settings'] = JSON.stringify(shared);
+    applying = true;
     try {
       persist(BACKUP, { at: Date.now(), data });
+      if (data['user-settings']) persist('user-settings', device);
+      for (const k of Object.keys(data)) if (k !== 'user-settings') localStorage.removeItem(k);
     } catch (error) {
       fbSignOut();
       throw error;
+    } finally {
+      applying = false;
     }
-    for (const k of Object.keys(SYNCED)) localStorage.removeItem(k);
   }
-  for (const k of [PENDING, SINCE, AT, JOINED, ORDERS]) localStorage.removeItem(k);
-  write(UID, a.uid);
+  if (!sameAccount || wipe) {
+    unsaved = null;
+    localStorage.removeItem(PENDING);
+    localStorage.removeItem(ORDERS);
+  }
+  for (const k of [SINCE, AT, JOINED]) localStorage.removeItem(k);
   settingsChanged();
+  try {
+    persist(UID, a.uid);
+  } catch (e) {
+    fbSignOut();
+    throw e;
+  }
   log('info', 'sync: signed in');
-  await syncNow().catch(() => {});
-  if (wipe) document.dispatchEvent(new CustomEvent('lumo:synced', { detail: Object.keys(SYNCED) }));
+  const started = session;
+  try {
+    await syncNow();
+  } finally {
+    if (wipe && session === started) document.dispatchEvent(new CustomEvent('lumo:synced', { detail: Object.keys(SYNCED) }));
+  }
 }
 
-/** Sign out here; what is on this device stays (and is still marked as that account's). */
+/** Keep unsent edits with this device's UID until sign-in decides which account to use. */
 export function signOut() {
+  resetSession();
   fbSignOut();
-  for (const k of [PENDING, SINCE, AT, JOINED, ORDERS]) localStorage.removeItem(k);
+  for (const k of [SINCE, AT, JOINED]) localStorage.removeItem(k);
 }
 
-/** Hook into storage and sync now and then. */
+/** Hook into storage before recovery. The caller starts the first sync afterwards. */
 export function installSync() {
   setWriteHook(record, Object.keys(SYNCED));
   // the account of the old sync server (0.23–0.26) is gone: its tokens mean nothing here
   for (const k of ['sync-token', 'sync-seq', 'sync-name', 'sync-off']) localStorage.removeItem(k);
-  syncNow().catch(() => {});
   setInterval(() => {
     if (!document.hidden) syncNow().catch(() => {});
   }, EVERY);

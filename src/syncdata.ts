@@ -5,6 +5,7 @@
 // Tests: npm run test:sync
 
 export type Op = { c: string; id: string; v?: unknown; del?: boolean; t: number };
+export const opKey = (op: Op) => op.c + '\u0000' + op.id;
 /** Order of list items, per collection: id → o */
 export type Orders = Record<string, Record<string, number>>;
 
@@ -149,7 +150,7 @@ export function apply(key: string, cur: any, items: Op[], orders: Orders): any {
 export function squash(ops: Op[]): Op[] {
   const m = new Map<string, Op>();
   for (const op of ops) {
-    const k = op.c + '\u0000' + op.id;
+    const k = opKey(op);
     const cur = m.get(k);
     if (!cur || cur.t <= op.t) m.set(k, op);
   }

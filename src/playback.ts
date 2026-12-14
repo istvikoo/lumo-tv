@@ -38,15 +38,22 @@ export interface Play {
 }
 
 const NOTE_EVERY = 5000;
+// Only the latest launch owns the crash-recovery slot. Other titles can still finish
+// independently, but reopening the same video supersedes its earlier player.
+let latest = 0;
+const sessions = new Map<string, number>();
 /** Another video may have been started meanwhile (Mac): only this one's note is dropped. */
 const forget = (p: Play) => void (read<Play | null>('playing', null)?.at === p.at && write('playing', null));
 
 /** Resolves when playback is over (at once if the player never answers: Infuse, PotPlayer…, a browser). Throws if no player opened. */
 export async function play(p: Play, url: string, title: string) {
+  const session = ++latest;
+  const video = p.wkey || p.hash + ':' + p.file;
+  sessions.set(video, session);
   write('playing', p);
-  let result: PlayResult | null;
   let noted = 0;
   const progress = (last: Place) => {
+    if (session !== latest) return;
     if (!noted) {
       // it plays: the title is at hand in Lumo at once, not only when the player is closed
       addHistory(p.card);
@@ -57,16 +64,15 @@ export async function play(p: Play, url: string, title: string) {
     write('playing', { ...p, last });
   };
   try {
-    result = await playExternal(url, title, p.from, progress);
-  } catch (e) {
-    forget(p);
-    throw e;
+    const result = await playExternal(url, title, p.from, progress);
+    if (sessions.get(video) === session) finish(p, playedEnough(result, Date.now() - p.at), result);
+  } finally {
+    if (session === latest) forget(p);
+    if (sessions.get(video) === session) sessions.delete(video);
   }
-  finish(p, playedEnough(result, Date.now() - p.at), result);
 }
 
 function finish(p: Play, watched: boolean, result: PlayResult | null) {
-  forget(p);
   if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
   const place = afterPlay(result, watched, p.card.type === 'movie', p.from, Date.now());
@@ -89,8 +95,8 @@ export function recoverPlay(done: () => void) {
   const p = read<Play | null>('playing', null);
   if (isDesktop && p) {
     const r: PlayResult | null = p.last ? { code: -1, ...p.last } : null;
+    forget(p);
     if (r) finish(p, playedEnough(r, Date.now() - p.at), r);
-    else forget(p);
     if (r) done();
     return;
   }
@@ -99,6 +105,7 @@ export function recoverPlay(done: () => void) {
   const end = (watched: boolean, r: PlayResult | null) => {
     if (handled) return;
     handled = true;
+    forget(p);
     finish(p, watched, r);
     done();
   };

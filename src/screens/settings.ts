@@ -365,7 +365,6 @@ export function settingsScreen(): Screen {
 
   /* --- sync (Firebase, 0.27.0) --- */
   let pairing: { url: string; code: string } | null = null;
-  let stopPairing = false;
 
   const ask = async (label: string, secret = false) => {
     const v = isAndroid ? window.prompt(label, '') : await askText(label, '', secret);
@@ -394,7 +393,13 @@ export function settingsScreen(): Screen {
       }
       wipe = v === 'wipe';
     }
-    await signedIn(a, wipe);
+    try {
+      await signedIn(a, wipe);
+    } catch (e) {
+      // Sign-in may have succeeded even if the first sync failed.
+      redraw();
+      throw e;
+    }
     toast(wipe ? t('✓ Увійшов: {0}. Прибране можна повернути в Синхронізації', a.email) : t('✓ Увійшов: {0}', a.email), 5000);
   };
 
@@ -411,7 +416,6 @@ export function settingsScreen(): Screen {
       out.push(note(t('Відскануй телефоном і увійди або створи акаунт на сторінці, що відкриється. Телевізор увійде сам. Код: ') + pairing.code));
       out.push(
         actionRow(t('Скасувати'), () => {
-          stopPairing = true;
           pairing = null;
           redraw();
         }),
@@ -423,13 +427,17 @@ export function settingsScreen(): Screen {
       out.push(
         actionRow(t('Увійти через телефон (QR)'), async () => {
           const p = tvPairing();
-          pairing = { url: p.url, code: p.code };
-          stopPairing = false;
+          pairing = p;
           redraw();
-          const a = await p.wait(() => stopPairing);
+          const a = await p.wait(() => pairing !== p);
+          if (pairing !== p) return;
           pairing = null;
-          if (a) await afterSignIn(a);
-          else if (!stopPairing) toast(t('QR-код застарів, спробуй ще раз'), 5000);
+          try {
+            if (a) await afterSignIn(a);
+            else toast(t('QR-код застарів, спробуй ще раз'), 5000);
+          } catch (e) {
+            toast('✗ ' + fbMessage(e), 6000);
+          }
           redraw();
         }),
       );
@@ -512,9 +520,14 @@ export function settingsScreen(): Screen {
         actionRow(t('Повернути прибрані при вході дані'), async (set) => {
           if (!window.confirm(t('Повернути закладки, історію й галочки, прибрані при вході? Вони додадуться до цього акаунта.'))) return;
           set(t('Повертаю…'));
-          await restoreBackup();
-          toast(t('✓ Повернуто'));
-          redraw();
+          try {
+            if (await restoreBackup()) toast(t('✓ Повернуто'));
+            redraw();
+          } catch (e) {
+            toast('✗ ' + fbMessage(e), 6000);
+            set('');
+            if (!syncOn()) redraw();
+          }
         }, date(backupAt())),
       );
     out.push(note(t('Інший пристрій: Налаштування → Синхронізація → увійди тим самим акаунтом. На телевізорі — «Увійти через телефон (QR)».')));
@@ -918,6 +931,7 @@ export function settingsScreen(): Screen {
 
   return {
     el,
+    destroy: () => { pairing = null; },
     onBack: () => {
       if (touch() && opened) {
         closePhone();

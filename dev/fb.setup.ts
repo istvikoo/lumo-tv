@@ -11,6 +11,7 @@ class Mem {
 export const devices = { a: new Mem(), b: new Mem() };
 const g = globalThis as any;
 g.window = g;
+g.dispatchEvent = () => true;
 g.localStorage = devices.a;
 const doc = new EventTarget() as any;
 doc.hidden = false;

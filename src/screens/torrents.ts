@@ -125,7 +125,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     trackersEl,
     listEl,
   );
-  const s: Screen = { el, onBack: () => queryField.cancel() };
+  const s: Screen = { el, onBack: () => queryField.cancel(), destroy: () => { runId++; } };
   push(s);
   start();
 
