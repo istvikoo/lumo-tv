@@ -180,6 +180,10 @@ export function settingsScreen(): Screen {
     out.push(note(t('Мова інтерфейсу й каталогу. «Авто» — мова пристрою (українська, російська або англійська, інакше англійська). Lumo перезапуститься.')));
     out.push(toggleRow(t('Якість на постерах фільмів'), 'posterQuality'));
     out.push(note(t('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.')));
+    if (!document.documentElement.classList.contains('m-touch')) {
+      out.push(toggleRow(t('Фон у колір постера'), 'posterTint'));
+      out.push(note(t('Зупинись на постері — за секунду фон набуде його кольору.')));
+    }
     out.push(sub(t('Меню')));
     if (menuMoved())
       out.push(

@@ -351,6 +351,8 @@ export const EN: Record<string, string> = {
   'Щоб дивитися, потрібен TorrServer': 'To watch, you need a TorrServer',
   'Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.': 'To move a menu section, hold OK on it, move with ↑ ↓ and press OK.',
   'Якість (обов’язково)': 'Quality (required)',
+  'Фон у колір постера': 'Background in the poster’s color',
+  'Зупинись на постері — за секунду фон набуде його кольору.': 'Stop on a poster — in a second the background takes its color.',
   'Якість на постерах фільмів': 'Quality on film posters',
   'автор невідомий': 'author unknown',
   'автор невідомий · ': 'author unknown · ',

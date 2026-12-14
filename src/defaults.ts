@@ -43,6 +43,7 @@ export const DEFAULTS: Settings = {
   src2Url: 'https://jac.red',
   src2Key: '',
   posterQuality: '1',
+  posterTint: '1',
   autoPick: '1',
   pickQuality: '1080p',
   pickTracker: 'any',

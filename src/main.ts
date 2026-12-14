@@ -19,6 +19,7 @@ import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
 import { autoCheck } from './update';
 import { installSync, syncNow } from './sync';
+import { installTint } from './tint';
 import { t } from './i18n';
 
 const DIRS: Record<string, Dir> = {
@@ -104,6 +105,7 @@ document.addEventListener('keyup', (e) => {
 
 // Focus highlight via a class (works even when the window itself is not focused)
 document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
+installTint();
 
 // mouse / touch also works (handy for testing in a browser)
 document.addEventListener('mouseover', (e) => {

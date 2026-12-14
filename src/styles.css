@@ -25,6 +25,8 @@ html, body {
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }
+/* the color of the poster in focus, behind everything (tint.ts) */
+.tint, .tint div { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 #app, .screen { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 .f { outline: none; cursor: pointer; }
 h1 { font-size: 2.6rem; margin: 0 0 1.2rem; font-weight: 700; }

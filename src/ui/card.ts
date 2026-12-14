@@ -52,6 +52,7 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
     h('div', { class: 'card-title' }, c.title),
     c.note ? h('div', { class: 'card-note' }, c.note) : h('div', { class: 'card-year' }, c.year),
   );
+  if (c.poster) el.dataset.tint = img(c.poster, 'w92'); // see tint.ts
   return hold ? onHold(el, () => hold(c, el)) : el;
 }
 

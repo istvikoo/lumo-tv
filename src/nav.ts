@@ -2,6 +2,8 @@
 // Every element with class "f" is a focus target; the next target is picked
 // geometrically: nearest "band" (row/column) first, then nearest on the cross axis.
 
+import { tintFocus } from './tint';
+
 export type Dir = 'left' | 'right' | 'up' | 'down';
 
 export function focusables(root: HTMLElement): HTMLElement[] {
@@ -25,8 +27,10 @@ let marked: HTMLElement | null = null;
 
 /** Highlight via class: :focus is unreliable when the window itself lacks focus. */
 export function mark(el: HTMLElement | null) {
+  const before = marked;
   if (marked && marked !== el) marked.classList.remove('focused');
   marked = el && el.classList.contains('f') ? el : null;
+  if (marked !== before) tintFocus(marked);
   marked?.classList.add('focused');
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
 }

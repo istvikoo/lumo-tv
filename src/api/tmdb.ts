@@ -38,10 +38,10 @@ export async function tmdb<T = any>(path: string, params: Record<string, string 
   return data;
 }
 
-export function img(path: string | null | undefined, size: 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original') {
+export function img(path: string | null | undefined, size: 'w92' | 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original') {
   if (!path) return '';
   // AniList has whole addresses; its "medium" is 230 px wide, "large" 460
-  if (/^https?:/.test(path)) return size === 'w185' ? path.replace('/cover/large/', '/cover/medium/') : path;
+  if (/^https?:/.test(path)) return size === 'w92' || size === 'w185' ? path.replace('/cover/large/', '/cover/medium/') : path;
   return trimSlash(settings().tmdbImg) + '/' + size + path;
 }
 
