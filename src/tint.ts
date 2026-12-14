@@ -80,7 +80,10 @@ function paint(color: string, smooth: boolean) {
   const old = Array.from(box.children);
   const layer = document.createElement('div');
   // the layer is opaque, so the old one can go without a jump
-  layer.style.background = color ? `linear-gradient(to bottom, ${color}, var(--bg) 90%)` : 'var(--bg)';
+  const background = color ? `linear-gradient(to bottom, ${color}, var(--bg) 90%)` : 'var(--bg)';
+  layer.style.background = background;
+  // Only the expanded part of the menu overlaps content and needs an opaque copy.
+  document.getElementById('app')?.style.setProperty('--menu-backdrop', color ? background : '');
   box.appendChild(layer);
   const clean = () => {
     old.forEach((e) => e.remove());

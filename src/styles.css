@@ -45,6 +45,20 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   transition: width 0.24s var(--ease);
   z-index: 2;
 }
+/* The icon rail shares the animated backdrop. Cover posters under the sliding labels. */
+.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu {
+  background: rgba(0, 0, 0, .24);
+  --muted: #b6bdcc;
+}
+.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0; bottom: 0; left: 6rem; width: 14rem;
+  background: linear-gradient(rgba(0,0,0,.24), rgba(0,0,0,.24)), var(--menu-backdrop, linear-gradient(var(--bg), var(--bg)));
+  background-size: 100% 100vh;
+  background-position: bottom;
+}
 .menu.open { width: 20rem; box-shadow: 1rem 0 3rem rgba(0,0,0,0.6); }
 .logo { font-weight: 800; font-size: 1.6rem; color: var(--accent); padding: 0 0.9rem 2rem; white-space: nowrap; overflow: hidden; }
 .menu-item {
