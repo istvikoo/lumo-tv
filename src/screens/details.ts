@@ -120,7 +120,7 @@ async function load(s: Screen, c: Card) {
   document.addEventListener('lumo:follows', relabel);
   s.destroy = () => document.removeEventListener('lumo:follows', relabel);
   /** Where an episode (null = the film) was stopped. Positions are kept by the labels of today's numbering. */
-  const placeOf = (label: string | null) => (canResume ? getPosition(watchKey(card, label)) : null);
+  const placeOf = (label: string | null) => (canResume() ? getPosition(watchKey(card, label)) : null);
   // back from watching → redraw so "Продовжити" shows the latest episode
   const sig = () => {
     const f = getFollow(card);
@@ -489,7 +489,7 @@ function episodesBlock(
     labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
     watched: seen,
     part: (label) => {
-      const x = canResume ? getPosition(watchKey(card, label)) : null;
+      const x = canResume() ? getPosition(watchKey(card, label)) : null;
       return x && x.d ? Math.min(1, x.p / x.d) : 0;
     },
     tick,

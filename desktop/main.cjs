@@ -6,6 +6,7 @@ const path = require('node:path');
 const os = require('node:os');
 const netModule = require('node:net');
 
+const WIN = process.platform === 'win32';
 const DEV_URL = process.env.LUMO_DEV_URL; // e.g. http://localhost:5173 for live reload
 
 /* ---------------- window ---------------- */
@@ -102,125 +103,19 @@ ipcMain.handle('lumo:fetch', async (_e, url, init) => {
 
 /* ---------------- external players ---------------- */
 
-const APP_DIRS = ['/Applications', path.join(os.homedir(), 'Applications')];
-const findApp = (name) => APP_DIRS.map((d) => path.join(d, name + '.app')).find((p) => fs.existsSync(p));
-const MPV_BINS = ['/opt/homebrew/bin/mpv', '/usr/local/bin/mpv'];
-const findMpv = () => {
-  const app = findApp('mpv');
-  if (app) return path.join(app, 'Contents', 'MacOS', 'mpv');
-  return MPV_BINS.find((p) => fs.existsSync(p));
-};
-
-const MAC_PLAYERS = {
-  iina: {
-    name: 'IINA',
-    installed: () => !!findApp('IINA'),
-    open: (url, title) => {
-      // IINA URL scheme; mpv_* params are passed to its mpv core
-      const q = 'url=' + encodeURIComponent(url) + (title ? '&mpv_force-media-title=' + encodeURIComponent(title) : '');
-      return shell.openExternal('iina://weblink?' + q);
-    },
-  },
-  vlc: {
-    name: 'VLC',
-    installed: () => !!findApp('VLC'),
-    open: (url, title) =>
-      new Promise((resolve, reject) => {
-        const bin = path.join(findApp('VLC'), 'Contents', 'MacOS', 'VLC');
-        const args = [url, '--meta-title=' + (title || 'Lumo'), '--no-video-title-show'];
-        const p = spawn(bin, args, { detached: true, stdio: 'ignore' });
-        p.on('error', reject);
-        p.unref();
-        setTimeout(resolve, 300);
-      }),
-  },
-  infuse: {
-    name: 'Infuse',
-    installed: () => !!findApp('Infuse 7') || !!findApp('Infuse'),
-    open: (url) => shell.openExternal('infuse://x-callback-url/play?url=' + encodeURIComponent(url)),
-  },
-  mpv: {
-    name: 'mpv',
-    installed: () => !!findMpv(),
-    open: (url, title) =>
-      new Promise((resolve, reject) => {
-        const p = spawn(findMpv(), ['--force-window=immediate', '--force-media-title=' + (title || 'Lumo'), url], {
-          detached: true,
-          stdio: 'ignore',
-        });
-        p.on('error', reject);
-        p.unref();
-        setTimeout(resolve, 300);
-      }),
-  },
-};
-const MAC_ORDER = ['iina', 'vlc', 'infuse', 'mpv'];
-
-
-/* Windows (0.30.0): players are .exe files in the usual places; the stream address goes as the first argument. */
-const WIN = process.platform === 'win32';
-const winDirs = () =>
-  [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432, process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')]
-    .filter(Boolean);
-const findExe = (...rel) => {
-  for (const d of winDirs()) for (const r of rel) {
-    const p = path.join(d, r);
-    if (fs.existsSync(p)) return p;
-  }
-  return null;
-};
-const runDetached = (bin, args) =>
-  new Promise((resolve, reject) => {
-    const p = spawn(bin, args, { detached: true, stdio: 'ignore', windowsHide: false });
-    p.on('error', reject);
-    p.unref();
-    setTimeout(resolve, 300);
-  });
-const WIN_PLAYERS = {
-  vlc: {
-    name: 'VLC',
-    bin: () => findExe('VideoLAN\\VLC\\vlc.exe'),
-    args: (url, title) => [url, '--meta-title=' + (title || 'Lumo'), '--no-video-title-show'],
-  },
-  potplayer: {
-    name: 'PotPlayer',
-    bin: () => findExe('DAUM\\PotPlayer\\PotPlayerMini64.exe', 'DAUM\\PotPlayer\\PotPlayerMini.exe', 'PotPlayer\\PotPlayerMini64.exe'),
-    args: (url) => [url],
-  },
-  mpchc: {
-    name: 'MPC-HC',
-    bin: () => findExe('MPC-HC\\mpc-hc64.exe', 'MPC-HC\\mpc-hc.exe', 'K-Lite Codec Pack\\MPC-HC64\\mpc-hc64.exe'),
-    args: (url) => [url],
-  },
-  mpcbe: {
-    name: 'MPC-BE',
-    bin: () => findExe('MPC-BE x64\\mpc-be64.exe', 'MPC-BE\\mpc-be.exe'),
-    args: (url) => [url],
-  },
-  mpv: {
-    name: 'mpv',
-    bin: () =>
-      findExe('mpv\\mpv.exe') ||
-      [process.env.USERPROFILE && path.join(process.env.USERPROFILE, 'scoop', 'apps', 'mpv', 'current', 'mpv.exe')].find((p) => p && fs.existsSync(p)) ||
-      null,
-    args: (url, title) => ['--force-window=immediate', '--force-media-title=' + (title || 'Lumo'), url],
-  },
-};
-for (const p of Object.values(WIN_PLAYERS)) {
-  p.installed = () => !!p.bin();
-  p.open = (url, title) => runDetached(p.bin(), p.args(url, title));
-}
-const WIN_ORDER = ['vlc', 'potplayer', 'mpchc', 'mpcbe', 'mpv'];
-
-const PLAYERS = WIN ? WIN_PLAYERS : MAC_PLAYERS;
-const AUTO_ORDER = WIN ? WIN_ORDER : MAC_ORDER;
-const SUGGEST = WIN ? 'VLC (videolan.org) або PotPlayer' : 'IINA (iina.io) або VLC';
+const { PLAYERS, AUTO_ORDER, SUGGEST } = require('./players.cjs');
 
 ipcMain.handle('lumo:players', () =>
   Object.entries(PLAYERS).map(([id, p]) => ({ id, name: p.name, installed: p.installed() })),
 );
 
-ipcMain.handle('lumo:openPlayer', async (_e, url, title, wanted) => {
+/**
+ * `from` (ms): where to start; 0 = from the beginning, undefined = up to the player.
+ * `watch` in the answer: the player will tell where it was stopped — 'lumo:play' messages with this id,
+ * { progress } while it plays and { result } once at the end.
+ */
+let plays = 0;
+ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };
   let id = wanted && PLAYERS[wanted] && PLAYERS[wanted].installed() ? wanted : null;
   if (wanted && !id) {
@@ -231,8 +126,12 @@ ipcMain.handle('lumo:openPlayer', async (_e, url, title, wanted) => {
   if (!id) id = AUTO_ORDER.find((k) => PLAYERS[k].installed());
   if (!id) return { ok: false, error: 'Не знайдено плеєра. Встанови ' + SUGGEST + '.' };
   try {
-    await PLAYERS[id].open(url, title);
-    return { ok: true, used: PLAYERS[id].name };
+    const watch = ++plays;
+    const tell = (msg) => !e.sender.isDestroyed() && e.sender.send('lumo:play', { id: watch, ...msg });
+    const start = Number.isFinite(from) && from >= 0 ? from : undefined;
+    const { done } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }));
+    if (done) done.then((result) => tell({ result }), () => tell({ result: null }));
+    return { ok: true, used: PLAYERS[id].name, ...(done ? { watch } : {}) };
   } catch (err) {
     return { ok: false, error: 'Не вдалося запустити ' + PLAYERS[id].name + ': ' + (err && err.message) };
   }

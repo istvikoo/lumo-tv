@@ -1,6 +1,8 @@
 // Starting a file and deciding, once the player is closed, whether it was watched.
 // Android answers only when the user comes back; the system may kill Lumo meanwhile
 // (2 GB TVs), so what is being played is kept in localStorage until the answer comes.
+// On Mac / Windows Lumo stays in use while the player is open, and may be closed before it:
+// the place is written down every few seconds and judged at the next start.
 
 import { App } from '@capacitor/app';
 import { read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
@@ -11,7 +13,7 @@ import { afterPlay } from './resume';
 import { details } from './api/title';
 import { log } from './log';
 import { toast } from './ui/dom';
-import { isAndroid } from './platform';
+import { isAndroid, isDesktop, type Place } from './platform';
 import { t } from './i18n';
 
 export interface Play {
@@ -31,23 +33,40 @@ export interface Play {
   /** where it was started, ms: 0 = from the beginning on purpose, none = the player was not told */
   from?: number;
   at: number;
+  /** Mac / Windows: the last place the open player told */
+  last?: Place;
 }
 
-/** Resolves when playback is over (Mac / browser: at once). Throws if no player opened. */
+const NOTE_EVERY = 5000;
+/** Another video may have been started meanwhile (Mac): only this one's note is dropped. */
+const forget = (p: Play) => void (read<Play | null>('playing', null)?.at === p.at && write('playing', null));
+
+/** Resolves when playback is over (at once if the player never answers: Infuse, PotPlayer…, a browser). Throws if no player opened. */
 export async function play(p: Play, url: string, title: string) {
   write('playing', p);
   let result: PlayResult | null;
+  let noted = 0;
+  const progress = (last: Place) => {
+    if (!noted) {
+      // it plays: the title is at hand in Lumo at once, not only when the player is closed
+      addHistory(p.card);
+      saveProgress(p);
+    }
+    if (Date.now() - noted < NOTE_EVERY) return;
+    noted = Date.now();
+    write('playing', { ...p, last });
+  };
   try {
-    result = await playExternal(url, title, p.from);
+    result = await playExternal(url, title, p.from, progress);
   } catch (e) {
-    write('playing', null);
+    forget(p);
     throw e;
   }
   finish(p, playedEnough(result, Date.now() - p.at), result);
 }
 
 function finish(p: Play, watched: boolean, result: PlayResult | null) {
-  write('playing', null);
+  forget(p);
   if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
   const place = afterPlay(result, watched, p.card.type === 'movie', p.from, Date.now());
@@ -59,6 +78,7 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
   saveProgress(p);
   notePlayed(p, () => details('tv', p.card.id)).catch((e) => log('warn', 'follow not started:', p.card.title, e));
   watchedChanged(p.card);
+  document.dispatchEvent(new CustomEvent('lumo:played'));
 }
 
 /**
@@ -67,6 +87,13 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
  */
 export function recoverPlay(done: () => void) {
   const p = read<Play | null>('playing', null);
+  if (isDesktop && p) {
+    const r: PlayResult | null = p.last ? { code: -1, ...p.last } : null;
+    if (r) finish(p, playedEnough(r, Date.now() - p.at), r);
+    else forget(p);
+    if (r) done();
+    return;
+  }
   if (!isAndroid || !p) return;
   let handled = false;
   const end = (watched: boolean, r: PlayResult | null) => {

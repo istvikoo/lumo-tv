@@ -27,6 +27,7 @@ function paintStrip(poster: HTMLElement) {
 const refreshStrips = () => document.querySelectorAll<HTMLElement>('.poster[data-strip]').forEach(paintStrip);
 document.addEventListener('lumo:nav', refreshStrips);
 document.addEventListener('lumo:synced', refreshStrips);
+document.addEventListener('lumo:played', refreshStrips); // Mac: Lumo is on the screen while the player is open
 
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
   const poster = h(

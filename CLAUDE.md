@@ -57,7 +57,7 @@ User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **wi
 | `src/api/torrserver.ts` | add / get / `waitFiles` (re-adds on 404) / `streamUrl` (creds in URL userinfo) |
 | `src/screens/*` | sections (home/movies/tv/cartoons/anime/library), details, torrents, files, search, settings |
 | `src/ui/*` | `h()` element factory, cards/rows (pagination on focus **and** scroll), fields (TV: `window.prompt`; else `askText` modal), layout/menu |
-| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players (Mac: IINA → VLC → Infuse → mpv; **Windows**: VLC → PotPlayer → MPC-HC → MPC-BE → mpv, found as .exe in Program Files / LocalAppData\\Programs / scoop), ad-hoc sign hook (Mac), **built-in TorrServer** (`lumo:tsLocal`), self-update (Mac: swap Lumo.app; Windows: run the new `Lumo-Setup.exe /S --force-run`). Windows build: `npm run win` (on this Mac too, no Wine needed) → NSIS one-click per-user installer `release/Lumo-Setup-<ver>.exe`, unsigned (SmartScreen «Windows protected your PC» → More info → Run anyway). Releases carry `Lumo-Setup.exe`; its keys are checked in `win-unpacked/resources/app.asar`. Settings → Плеєр lists only the installed players of this computer (`window.lumo.players()`), `isWindows` in platform.ts. **Not yet run on a Windows PC** |
+| `desktop/main.cjs` | Electron: CORS-free fetch IPC, players (`players.cjs`; Mac: IINA → VLC → Infuse → mpv; **Windows**: VLC → PotPlayer → MPC-HC → MPC-BE → mpv, found as .exe in Program Files / LocalAppData\\Programs / scoop), ad-hoc sign hook (Mac), **built-in TorrServer** (`lumo:tsLocal`), self-update (Mac: swap Lumo.app; Windows: run the new `Lumo-Setup.exe /S --force-run`). Windows build: `npm run win` (on this Mac too, no Wine needed) → NSIS one-click per-user installer `release/Lumo-Setup-<ver>.exe`, unsigned (SmartScreen «Windows protected your PC» → More info → Run anyway). Releases carry `Lumo-Setup.exe`; its keys are checked in `win-unpacked/resources/app.asar`. Settings → Плеєр lists only the installed players of this computer (`window.lumo.players()`), `isWindows` in platform.ts. **Not yet run on a Windows PC** |
 | `build/icon.svg`, `build/icons/*.svg`, `scripts/make-icons.cjs` | the icon «B · монограма L» (0.24.1, the user's choice of 6): amber `#ffb400` L + ▶ on `#12151c`. `npm run icons` renders through Electron (ImageMagick here has no rsvg, its own renderer is poor at text): Mac `build/icon.png`, Android mipmaps (adaptive foreground, legacy, round; background color in `values/ic_launcher_background.xml`) and the TV banner `drawable-xhdpi/banner.png` («L▶ Lumo»). Edit the SVGs, never the PNGs, the splash screens (`drawable*/splash.png`, from `splash-mark.svg`, same 11 sizes as Capacitor's) and, on Android 12+, `windowSplashScreenBackground` in `values/styles.xml` |
 | `scripts/fetch-torrserver.sh` | downloads the official TorrServer build into `vendor/torrserver/<target>/` (gitignored); pinned to **MatriX.151** — the newer *Silo* line has no CLI flags (YAML only) |
 | `android/.../ExternalPlayerPlugin.java` | `listPlayers()` = installed apps that open a video link (`<queries>` in the manifest); Settings show **only these** + «Вибір системи» (0.21.5, at the user's request; a player chosen earlier and since removed → the system's choice, with a note). `open()`: Intent ACTION_VIEW `video/*`, optional package, VLC component; `startActivityForResult` **without NEW_TASK** (it cancels the result), resolves when the player closes |
@@ -167,7 +167,7 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
   player is «watched» only after 20 min (before 0.19.2: always, which ticked episodes watched for a minute).
 - **Not tested on an Android device yet:** answers of VLC (extra names are from memory), recovery after a kill. MX ignores `return_result` here.
 
-## Resume from where it was stopped (v0.33.0, Android)
+## Resume from where it was stopped (v0.33.0 Android, v0.34.0 Mac / Windows)
 
 - localStorage `positions` = { watchKey → { p, d (seconds), t } }, by **title + episode, not by torrent**, so another release goes on from the
   same place; 300 newest; synced (collection `pos`), so a device still on < 0.33 skips them. `afterPlay()` decides after the player's answer:
@@ -182,7 +182,14 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
   false. MX answers for http links only when started by its class (its API page) — probably why it was silent on the XGIMI; since 0.33.0
   the class is named (`playerWindow`, only if it exists and is exported).
 - Checked 2026-12-14 on the Motorola with VLC 3.7.2 and a test video: start at 5:00, at 0, and through the "open with" window. **Not checked:**
-  Vimu's start, MX, Just Player. Mac / Windows: `canResume` = false (they don't say where it was stopped); planned next: VLC and mpv.
+  Vimu's start, MX, Just Player.
+- **Mac / Windows** (`desktop/players.cjs`, `desktop/watch.cjs`): IINA and mpv are asked once a second through mpv's JSON socket, VLC through its
+  web page on 127.0.0.1 (random port and password per start). `play()` now waits there too until the video is over, so a title is no longer
+  ticked the moment it is opened; history and «Продовжити» are written at the first answer. The place goes into `playing.last` every 5 s (not synced);
+  if Lumo is closed first, `recoverPlay` uses it. IINA is started by its `iina-cli`: 1.5.2 refuses the socket in `iina://` links (start works);
+  a running IINA gets a second copy. `start` / `resume-playback` are put back after loading, so the user's next file is not affected.
+  Infuse: neither start nor answer (`canResume()` = false, still ticked at once). PotPlayer, MPC: start only, from their documentation.
+  Checked 2026-12-14 with IINA 1.5.2 and VLC 3.0.24 on this Mac (`node dev/watch.mjs <iina|vlc|mpv> <url> [s]`); **Windows and mpv alone not checked**.
 - Dev browser: `window.mockPlayer = (url, title, from) => PlayResult` stands in for a player.
 
 ## Anime (v0.19.0)
