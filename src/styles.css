@@ -46,11 +46,11 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   z-index: 2;
 }
 /* The icon rail shares the animated backdrop. Cover posters under the sliding labels. */
-.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu {
+html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu {
   background: rgba(0, 0, 0, .24);
   --muted: #b6bdcc;
 }
-.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu::before {
+html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
   content: '';
   position: absolute;
   z-index: -1;
