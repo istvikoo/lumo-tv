@@ -46,7 +46,7 @@ export const DEFAULTS: Settings = {
   posterTint: '1',
   homeLayout: '',
   homeLimit: '0',
-  performanceMode: 'auto',
+  performanceMode: 'quality',
   autoPick: '1',
   pickQuality: '1080p',
   pickTracker: 'any',

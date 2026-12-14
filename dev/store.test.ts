@@ -22,6 +22,14 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 (async () => {
   const { watchedEpisodes, isKeyWatched, isWatched, setKeyWatched, markWatched } = await import('../src/store');
   const { layout, lowPower, catalogIds, homeIds } = await import('../src/homeconfig');
+  const { settings, saveSettings, unsetSetting } = await import('../src/store');
+  eq('maximum quality by default', settings().performanceMode, 'quality');
+  for (const performanceMode of ['auto', 'eco']) {
+    saveSettings({ performanceMode });
+    eq('explicit ' + performanceMode, settings().performanceMode, performanceMode);
+  }
+  unsetSetting('performanceMode');
+  eq('reset to maximum quality', settings().performanceMode, 'quality');
   const custom = layout('popular,history,popular,missing|cinema');
   eq('stable custom order', custom.ids.slice(0, 2), ['popular', 'history']);
   eq('complete unique rows', custom.ids.length, homeIds.length);
