@@ -62,6 +62,8 @@ export interface Card {
   note?: string;
   /** a mark on the poster ("Нова серія" in «Оновлення» on Home), not persisted */
   mark?: { text: string; kind: 'ready' | 'alt' };
+  /** a film's poster shows how much of it was watched («Історія», «Закладки»), not persisted */
+  strip?: boolean;
 }
 
 export function read<T>(key: string, def: T): T {
@@ -185,9 +187,10 @@ const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
 
 /** Drop UI-only fields (the episode note) before saving a card. */
 export function plain(c: Card): Card {
-  const { note, mark, ...rest } = c;
+  const { note, mark, strip, ...rest } = c;
   void note;
   void mark;
+  void strip;
   return rest;
 }
 
@@ -324,6 +327,14 @@ export function setPosition(wkey: string | null, x: Position | null) {
   if (keys.length > MAX_POSITIONS)
     for (const k of keys.sort((a, b) => all[a].t - all[b].t).slice(0, keys.length - MAX_POSITIONS)) delete all[k];
   write('positions', all);
+}
+
+/** How much of a film was watched, 0…1: the place it was stopped at, or 1 if it is ticked. */
+export function filmPart(id: number): number {
+  const wkey = `movie:${id}`;
+  const x = getPosition(wkey);
+  if (x && x.d) return Math.min(1, x.p / x.d);
+  return isKeyWatched(wkey) ? 1 : 0;
 }
 
 /* ---------- last torrent query per title ---------- */

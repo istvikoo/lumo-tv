@@ -1,6 +1,6 @@
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
-import { rowEl, gridEl } from '../ui/card';
+import { rowEl, gridEl, refreshStrips } from '../ui/card';
 import { homeRows, movieRows, tvRows, cartoonRows, tmdbReady, type Row } from '../api/tmdb';
 import { animeRows, isAni } from '../api/anilist';
 import { recommendations } from '../api/title';
@@ -52,7 +52,7 @@ function make(id: Section): Screen {
     case 'updates':
       return updatesScreen();
     case 'favorites':
-      return libraryScreen(id, t('Закладки'), favorites, t('Тут з’являться фільми, які ти додаси в закладки.'));
+      return libraryScreen(id, t('Закладки'), () => favorites().map((c) => ({ ...c, strip: true })), t('Тут з’являться фільми, які ти додаси в закладки.'));
     case 'history':
       return libraryScreen(id, t('Історія'), historyCards, t('Тут з’являться фільми й серіали, які ти вмикав.'), true);
     case 'settings':
@@ -115,7 +115,7 @@ function historyCards(): Card[] {
   return history().map((c) => {
     const p = c.type === 'tv' ? prog.get(c.type + c.id) : undefined;
     const note = p ? [epName(p.label), p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ') : '';
-    return note ? { ...c, note } : c;
+    return { ...c, strip: true, ...(note ? { note } : {}) };
   });
 }
 
@@ -173,6 +173,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     const built = sig();
     s.onShow = () => {
       if (sig() !== built) setTimeout(() => openSection('home'), 0);
+      else refreshStrips(content);
     };
   }
   if (!tmdbReady() && active !== 'anime') {

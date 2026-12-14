@@ -8,7 +8,7 @@ import { epName } from '../episodes';
 import { focusEl, focusFirst } from '../nav';
 import { img, cards } from '../api/tmdb';
 import { details } from '../api/title';
-import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
+import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
 import { openTorrents } from './torrents';
 import { openRelease, openTorrent, type Torrent } from './open';
@@ -53,8 +53,7 @@ async function load(s: Screen, c: Card) {
     return;
   }
   // refresh card with full data (poster may be missing in some lists)
-  const { note, ...base } = c; // the history row's episode note is display-only
-  void note;
+  const base = plain(c); // the history row's episode note is display-only
   // AniList: whatever season was opened, everything is stored under the whole show
   const card: Card = d.card ? { ...d.card } : { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
 
