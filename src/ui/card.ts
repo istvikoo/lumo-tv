@@ -1,3 +1,4 @@
+import { setPoster } from '../proxyImages';
 import { h, append, toast } from './dom';
 import { img, type Row } from '../api/tmdb';
 import { filmPart, isFavorite, toggleFavorite, getProgress, history, removeHistory, type Card } from '../store';
@@ -104,7 +105,7 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
       poster.classList.remove('pending');
       picture.replaceWith(h('div', { class: 'noposter' }, c.title));
     };
-    picture.src = img(c.poster, economy() ? 'w185' : 'w342');
+    setPoster(picture, img(c.poster, economy() ? 'w185' : 'w342'));
   }
   showBadge(c, poster);
   if (c.type === 'movie' && c.id) {

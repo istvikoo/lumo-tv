@@ -1,3 +1,8 @@
+import { proxyConfig, parseProxyUrl, saveProxy, type ProxyRequest } from '../src/proxy';
+import { imageUrl } from '../src/proxyImages';
+import { checkAniList } from '../src/api/anilist';
+import { testSource } from '../src/api/parser';
+import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
 import { settings } from '../src/store';
 import { cards, tmdb, searchRow } from '../src/api/tmdb';
@@ -74,6 +79,44 @@ async function requests() {
   eq('old search cancelled', await result.then(() => false, e => e.name === 'AbortError' && cancelled), true);
   await searchRow('movie', 'old').load();
   eq('cancelled response not cached', count, 135);
+
+  const calls: ProxyRequest[] = [];
+  let stored = '';
+  (globalThis as any).localStorage = { setItem: (_: string, value: string) => stored = value };
+  (window.lumo as any).proxy = {
+    seal: async () => ({ secret: 'encrypted' }),
+    send: async (req: ProxyRequest) => {
+      calls.push(req);
+      return { status: fail ? 407 : 200, text: req.image ? 'data:image/png;base64,QQ==' : '{"data":{}}' };
+    },
+  };
+  saveProxy({ ...await parseProxyUrl('socks5://demo:private@localhost:1080'), enabled: true, catalog: true });
+  eq('password excluded from storage', stored.includes('private'), false);
+  await tmdb('/worker');
+  eq('custom worker via proxy', calls[0].url.startsWith('https://mock.invalid/worker?'), true);
+  settings().tmdbApi = 'https://api.themoviedb.org/3';
+  settings().tmdbKey = 'a'.repeat(32);
+  await tmdb('/own');
+  eq('personal TMDB key via proxy', new URL(calls[1].url).searchParams.get('api_key'), settings().tmdbKey);
+  settings().tmdbKey = 'b'.repeat(50);
+  await tmdb('/token');
+  eq('personal TMDB token via proxy', calls[2].headers.Authorization, 'Bearer ' + settings().tmdbKey);
+  await checkAniList();
+  eq('AniList via proxy', calls[3].method, 'POST');
+  eq('poster via proxy', await imageUrl('https://mock.invalid/poster'), 'data:image/png;base64,QQ==');
+  settings().parserType = 'prowlarr';
+  settings().parserUrl = 'http://parser.invalid';
+  await testSource('main');
+  eq('parser direct with only catalog enabled', count, 136);
+  saveProxy({ ...proxyConfig(), catalog: false, parser: true });
+  await testSource('main');
+  eq('parser via proxy', calls[5].url, 'http://parser.invalid/api/v1/system/status');
+  await tmdb('/direct');
+  await request('http://other.invalid');
+  eq('unselected traffic direct', count, 138);
+  fail = true;
+  eq('proxy error rejects', await testSource('main').then(() => false, () => true), true);
+  eq('no direct retry', count, 138);
 }
 requests().then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');

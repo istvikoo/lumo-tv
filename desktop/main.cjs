@@ -1,3 +1,4 @@
+require('./proxy.cjs').install(require('electron'));
 // Lumo for macOS: Electron shell around the same web UI as the Android TV app.
 const { app, BrowserWindow, ipcMain, net, shell, Menu } = require('electron');
 const { spawn } = require('node:child_process');

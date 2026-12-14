@@ -1,3 +1,4 @@
+import { routeProxy, proxyRequest, type Route } from '../proxy';
 import { log } from '../log';
 import { t } from '../i18n';
 // On Android, CapacitorHttp patches window.fetch to go through native code;
@@ -16,7 +17,7 @@ let requestId = 0;
 
 export async function request<T = any>(
   url: string,
-  opts: { method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number; signal?: AbortSignal } = {},
+  opts: { route?: Route; method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number; signal?: AbortSignal } = {},
 ): Promise<T> {
   if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   const timeout = opts.timeout ?? 20000;
@@ -25,6 +26,11 @@ export async function request<T = any>(
   if (opts.body !== undefined) {
     body = JSON.stringify(opts.body);
     headers['Content-Type'] = 'application/json';
+  }
+  const proxy = routeProxy(opts.route);
+  if (proxy) {
+    const r = await proxyRequest({ url, proxy, headers, body, method: opts.method || 'GET', timeout }, opts.signal);
+    return handle<T>(url, r.status, r.text);
   }
   if (window.lumo) {
     const bridge = window.lumo;

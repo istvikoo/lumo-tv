@@ -1,10 +1,14 @@
 // Torrent search across several sources, queried in parallel:
 //   1) main parser: Prowlarr or Jackett (user's own)
 //   2) extra Jackett-compatible source, e.g. jac.red
-import { request, normalizeUrl } from './http';
+import { request as httpRequest, normalizeUrl } from './http';
 import { read, settings, write, type ParserType } from '../store';
 import { codecOf } from '../autopick';
 import { t } from '../i18n';
+
+function request<T>(url: string, opts: Parameters<typeof httpRequest>[1]) {
+  return httpRequest<T>(url, { ...opts, route: 'parser' });
+}
 
 export interface TorrentResult {
   title: string;

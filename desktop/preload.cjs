@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('lumo', {
+  proxy: {
+    seal: input => ipcRenderer.invoke('proxy:seal', input),
+    send: input => ipcRenderer.invoke('proxy:send', input),
+    cancel: async input => ipcRenderer.send('proxy:cancel', input),
+  },
   os: process.platform, // darwin / win32
   cancelFetch: (id) => ipcRenderer.send('lumo:cancelFetch', id),
   fetch: (url, init) => ipcRenderer.invoke('lumo:fetch', url, init),

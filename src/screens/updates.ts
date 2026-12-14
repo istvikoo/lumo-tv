@@ -1,3 +1,4 @@
+import { setPoster } from '../proxyImages';
 // «Оновлення»: followed shows, what can be started right now first.
 import { h, toast } from '../ui/dom';
 import { withMenu } from '../ui/layout';
@@ -194,7 +195,7 @@ export function updatesScreen(): Screen {
         h(
           'div',
           { class: 'upd-poster' },
-          f.card.poster ? h('img', { src: img(f.card.poster, 'w185'), alt: '' }) : null,
+          f.card.poster ? setPoster(h('img', { alt: '' }), img(f.card.poster, 'w185')) : null,
         ),
         h(
           'div',

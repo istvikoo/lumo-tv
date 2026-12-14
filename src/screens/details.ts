@@ -1,3 +1,4 @@
+import { setPoster, backdrop } from '../proxyImages';
 import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { rowEl } from '../ui/card';
 import { episodesEl, type Loaded, type LoadMode } from '../ui/episodes';
@@ -216,17 +217,14 @@ async function load(s: Screen, c: Card, resume = false) {
     h(
       'div',
       { class: 'details-scroll' },
-      h('div', {
-        class: 'backdrop',
-        style: d.backdrop_path ? `background-image:url('${img(d.backdrop_path, 'w1280')}')` : '',
-      }),
+      backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',
         { class: 'details-head' },
         h(
           'div',
           { class: 'details-poster' },
-          card.poster ? h('img', { src: img(card.poster, 'w500'), alt: '' }) : h('div', { class: 'noposter' }, card.title),
+          card.poster ? setPoster(h('img', { alt: '' }), img(card.poster, 'w500')) : h('div', { class: 'noposter' }, card.title),
         ),
         h(
           'div',

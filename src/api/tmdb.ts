@@ -18,7 +18,7 @@ export function tmdbReady(): boolean {
   return !!s.tmdbKey.trim() || !s.tmdbApi.includes(DIRECT);
 }
 
-export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}, signal?: AbortSignal): Promise<T> {
+export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}, signal?: AbortSignal, fresh = false): Promise<T> {
   const s = settings();
   const key = s.tmdbKey.trim();
   if (!tmdbReady()) throw new Error(t('Вкажи ключ TMDB у налаштуваннях'));
@@ -33,13 +33,14 @@ export async function tmdb<T = any>(path: string, params: Record<string, string 
     .join('&');
   const url = trimSlash(s.tmdbApi) + path + '?' + qs;
 
+  if (fresh) return request<T>(url, { headers, signal, route: 'catalog' });
   const id = JSON.stringify([url, headers.Authorization]);
   const hit = cache.get(id);
   if (hit && Date.now() - hit.t < TTL) return hit.data;
   // A search owns its abort signal. Do not cancel a different caller's request.
   const shared = !signal && pending.get(id);
   if (shared) return shared as Promise<T>;
-  const job = request<T>(url, { headers, signal });
+  const job = request<T>(url, { headers, signal, route: 'catalog' });
   if (!signal) pending.set(id, job);
   try {
     const data = await job;

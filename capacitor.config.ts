@@ -5,7 +5,8 @@ const config: CapacitorConfig = {
   appName: 'Lumo TV',
   webDir: 'dist',
   server: { androidScheme: 'http', cleartext: true },
-  android: { allowMixedContent: true },
+  // Capacitor logs plugin arguments in debug builds, including proxy credentials.
+  android: { allowMixedContent: true, loggingBehavior: 'none' },
   // Native fetch: no CORS problems with Jackett/Prowlarr/TorrServer on the LAN
   plugins: { CapacitorHttp: { enabled: true } },
 };

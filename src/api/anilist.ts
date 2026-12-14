@@ -35,11 +35,13 @@ function left(): number {
   return 25 - sent.length;
 }
 
+export const checkAniList = () => gql('query { Page(page: 1, perPage: 1) { media(type: ANIME) { id } } }');
+
 async function gql(query: string, variables: object = {}): Promise<any> {
   if (Date.now() < blockedUntil || left() <= 0) throw new Error(t('AniList просить зачекати хвилину'));
   sent.push(Date.now());
   try {
-    const r = await request(API, { method: 'POST', body: { query, variables }, timeout: TIMEOUT });
+    const r = await request(API, { route: 'catalog', method: 'POST', body: { query, variables }, timeout: TIMEOUT });
     if (!r?.data) throw new Error('AniList: ' + (r?.errors?.[0]?.message || t('дивна відповідь')));
     return r.data;
   } catch (e) {

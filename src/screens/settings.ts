@@ -27,7 +27,10 @@ import { layout, catalogIds } from '../homeconfig';
 import { homeRows } from '../api/tmdb';
 import { applyPerformance, economy } from '../performance';
 
-type Cat = 'home' | 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
+import { parseProxyUrl, proxyConfig, saveProxy, sealPassword, validateProxy, type ProxyConfig } from '../proxy';
+import { checkAniList } from '../api/anilist';
+
+type Cat = 'proxy' | 'home' | 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
 const CATS: { id: Cat; label: string; icon: string }[] = [
   { id: 'general', label: t('Загальне'), icon: '⚙' },
   { id: 'home', label: t('Головна сторінка'), icon: '⌂' },
@@ -35,6 +38,7 @@ const CATS: { id: Cat; label: string; icon: string }[] = [
   { id: 'sync', label: t('Синхронізація'), icon: '⇅' },
   { id: 'update', label: t('Оновлення'), icon: '⬇' },
   { id: 'servers', label: t('Сервери і ключі'), icon: '☰' },
+  { id: 'proxy', label: t('Проксі'), icon: '⇄' },
   { id: 'about', label: t('Про Lumo'), icon: '♥' },
 ];
 
@@ -746,7 +750,85 @@ export function settingsScreen(): Screen {
     return out;
   }
 
-  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, home, watch, sync, update, servers, about };
+  function proxy(): HTMLElement[] {
+    const p = proxyConfig();
+    const update = (patch: Partial<ProxyConfig>) => {
+      const next = { ...p, ...patch };
+      if (patch.enabled) {
+        try { validateProxy(next); }
+        catch (e) { return toast((e as Error).message); }
+      }
+      if (p.secret && ['host', 'port', 'type', 'user'].some(k => p[k as keyof ProxyConfig] !== next[k as keyof ProxyConfig])
+          && patch.secret === undefined) {
+        next.secret = '';
+        toast(t('Введи пароль повторно після зміни сервера або логіна.'));
+      }
+      saveProxy(next);
+      redraw();
+    };
+    const toggle = (label: string, key: 'enabled' | 'parser' | 'catalog') =>
+      row(label, p[key] ? t('Так') : t('Ні'), () => update({ [key]: !p[key] }));
+    const field = (label: string, key: 'host' | 'port' | 'user') =>
+      row(label, p[key] || '—', async () => {
+        const input = isAndroid ? window.prompt(label, p[key]) : await askText(label, p[key]);
+        if (input === null) return;
+        const value = input.trim();
+        if (key === 'host' && value.includes('://')) {
+          try { update(await parseProxyUrl(value)); }
+          catch (e) { toast((e as Error).message); }
+          return;
+        }
+        try {
+          validateProxy({ ...p, host: p.host || 'localhost', secret: '', [key]: value });
+          update({ [key]: value });
+        } catch (e) { toast((e as Error).message); }
+      });
+    const check = (label: string, fn: () => Promise<unknown>) => testRow(label, async () => {
+      const start = Date.now();
+      await fn();
+      return label + ' · ' + t('{0} мс', Date.now() - start);
+    });
+    const out = [
+      toggle(t('Використовувати проксі'), 'enabled'),
+      row(t('Тип проксі'), p.type.toUpperCase(), async () => {
+        const type = await askChoice(t('Тип проксі'), (['socks5', 'socks4', 'http'] as const)
+          .map(id => ({ id, label: id.toUpperCase() })), p.type);
+        if (type) update({ type });
+      }),
+      field(t('Адреса проксі'), 'host'),
+      note(t('Введи домен або IPv4. Можна вставити повну адресу, наприклад socks5://host:1080.')),
+      field(t('Порт'), 'port'),
+      field(p.type === 'socks4' ? 'User ID' : t('Логін'), 'user'),
+    ];
+    if (p.type !== 'socks4') out.push(row(t('Пароль'), p.secret ? '••••••' : '—', async () => {
+      const password = await askText(t('Пароль'), '', true);
+      if (password === null) return;
+      if (password && !p.user) return toast(t('Вкажи логін проксі'));
+      try {
+        validateProxy(p);
+        update({ secret: await sealPassword(password, p) });
+      } catch (e) { toast((e as Error).message); }
+    }));
+    out.push(sub(t('Через проксі')), toggle(t('Парсери'), 'parser'), toggle('TMDB / AniList', 'catalog'),
+      note(t('Каталог включає постери й фон, навіть із власним ключем TMDB. Проксі діє лише на цьому пристрої.')));
+    if (p.enabled && !p.catalog && !p.parser) out.push(note(t('Вибери хоча б одну категорію трафіку.')));
+    if (p.enabled && p.parser) out.push(note(t('Усі парсери, включно з локальними, мають бути доступні з проксі.')));
+    if (p.enabled && (p.parser || p.catalog)) {
+      out.push(sub(t('Перевірити підключення')));
+      if (p.catalog) out.push(
+        check(t('Перевірити TMDB'), () => tmdb('/configuration', {}, undefined, true)),
+        check(t('Перевірити AniList'), checkAniList),
+      );
+      if (p.parser) {
+        if (settings().parserUrl) out.push(check(t('Перевірити парсер'), () => testSource('main')));
+        if (settings().src2On === '1' && settings().src2Url)
+          out.push(check(t('Перевірити джерело'), () => testSource('extra')));
+      }
+    }
+    return out;
+  }
+
+  const SECTIONS: Record<Cat, () => HTMLElement[]> = { general, home, watch, sync, update, servers, proxy, about };
 
   /* ---------------- drawing ---------------- */
 

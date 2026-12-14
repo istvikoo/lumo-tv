@@ -1,3 +1,4 @@
+import { imageUrl } from './proxyImages';
 // The background takes the color of the poster the user stops on (as in Lampa). Not on touch
 // phones: nothing is focused there. The pure part is `pickColor`. Tests: npm run test:tint
 
@@ -64,7 +65,7 @@ function colorOf(src: string): Promise<string> {
         fail(e);
       }
     };
-    im.src = src;
+    imageUrl(src).then(url => im.src = url, fail);
   });
 }
 
