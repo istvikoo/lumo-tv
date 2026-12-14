@@ -111,8 +111,9 @@ import { applyPerformance } from './performance';
 applyPerformance();
 installTint();
 
-// mouse / touch also works (handy for testing in a browser)
-document.addEventListener('mouseover', (e) => {
+// Scrolling a row under a stationary mouse must not steal keyboard focus.
+document.addEventListener('mousemove', (e) => {
+  if (!e.movementX && !e.movementY) return;
   const f = (e.target as HTMLElement).closest?.('.f') as HTMLElement | null;
   const screen = current();
   if (f && f !== document.activeElement && screen?.el.contains(f) && !screen.busy) {

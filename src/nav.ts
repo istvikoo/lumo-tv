@@ -27,6 +27,8 @@ let marked: HTMLElement | null = null;
 
 /** Highlight via class: :focus is unreliable when the window itself lacks focus. */
 export function mark(el: HTMLElement | null) {
+  // focus() also fires focusin synchronously.
+  if (marked && marked === el) return;
   const before = marked;
   if (marked && marked !== el) marked.classList.remove('focused');
   marked = el && el.classList.contains('f') ? el : null;
@@ -59,6 +61,17 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     if (next instanceof HTMLElement && next.matches('.card.f:not(:disabled)') && next.offsetParent !== null) {
       focusEl(next, true);
       return true;
+    }
+  }
+  if (dir === 'down' && cur.matches('.rows > .row .row-track > .card')) {
+    const next = cur.closest('.row')?.nextElementSibling;
+    // Leave retry buttons and non-catalog layouts to spatial navigation.
+    if (next?.matches('.row:not(.row-failed)')) {
+      const target = nearestCard(next, cur);
+      if (target) {
+        focusEl(target, true);
+        return true;
+      }
     }
   }
   const horizontal = dir === 'left' || dir === 'right';
@@ -198,15 +211,27 @@ function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
 function sameColumn(row: Element, from: HTMLElement): HTMLElement | null {
   let above = row.previousElementSibling;
   while (above && !above.querySelector('.row-track > .f')) above = above.previousElementSibling;
-  if (!above) return null;
-  const r = from.getBoundingClientRect();
-  const x = r.left + r.width / 2;
-  const cards = Array.from(above.querySelectorAll<HTMLElement>('.row-track > .f'));
-  const middle = (el: HTMLElement) => {
-    const b = el.getBoundingClientRect();
-    return b.left + b.width / 2;
+  return above ? nearestCard(above, from) : null;
+}
+
+/** A horizontal track is ordered by center X even during a centered zoom. */
+function nearestCard(row: Element, from: HTMLElement): HTMLElement | null {
+  const track = row.querySelector<HTMLElement>('.row-track');
+  if (!track?.children.length || track.offsetParent === null) return null;
+  const cards = track.children;
+  const center = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.left + r.width / 2;
   };
-  return cards.reduce((best, el) => (Math.abs(middle(el) - x) < Math.abs(middle(best) - x) ? el : best));
+  const x = center(from);
+  let lo = 0, hi = cards.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (center(cards[mid]) < x) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo && Math.abs(center(cards[lo - 1]) - x) <= Math.abs(center(cards[lo]) - x)) lo--;
+  return cards[lo] as HTMLElement;
 }
 
 /**
@@ -339,10 +364,13 @@ function anyAbove(p: HTMLElement, el: HTMLElement, top: number): boolean {
 export function ensureVisible(el: HTMLElement, smooth = false) {
   const r = el.getBoundingClientRect();
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    const overflowX = p.scrollWidth > p.clientWidth;
+    const overflowY = p.scrollHeight > p.clientHeight;
+    if (!overflowX && !overflowY) continue;
     const st = getComputedStyle(p);
     const pr = p.getBoundingClientRect();
     // positions inside the scrolled content, so it doesn't matter if it is moving right now
-    if (/(auto|scroll|hidden)/.test(st.overflowX) && p.scrollWidth > p.clientWidth) {
+    if (overflowX && /(auto|scroll|hidden)/.test(st.overflowX)) {
       const m = Math.min(pr.width * 0.08, 80);
       const left = r.left - pr.left + p.scrollLeft;
       const from = goal(p, 'scrollLeft');
@@ -351,7 +379,7 @@ export function ensureVisible(el: HTMLElement, smooth = false) {
       else if (left + r.width - to > pr.width - m) to = left + r.width - (pr.width - m);
       if (to !== from) scrollTo(p, 'scrollLeft', to, smooth);
     }
-    if (/(auto|scroll|hidden)/.test(st.overflowY) && p.scrollHeight > p.clientHeight) {
+    if (overflowY && /(auto|scroll|hidden)/.test(st.overflowY)) {
       const m = Math.min(pr.height * 0.15, 140);
       const top = r.top - pr.top + p.scrollTop;
       const from = goal(p, 'scrollTop');

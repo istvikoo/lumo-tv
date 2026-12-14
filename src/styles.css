@@ -85,7 +85,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .row-scroll { overflow: hidden; padding: 0.8rem 3rem 1rem; }
 .row-track { display: flex; white-space: nowrap; }
 .row-track .card { margin-right: 1.4rem; }
-.card { width: 13rem; flex: none; white-space: normal; transition: transform 0.22s var(--ease); }
+.card { width: 13rem; flex: none; white-space: normal; transition: transform 170ms cubic-bezier(.22,.7,.32,1); }
 .poster {
   position: relative;
   width: 100%;
@@ -131,8 +131,12 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .strip.full i { background: var(--good); }
 .card-title { font-size: 1.2rem; margin-top: 0.6rem; line-height: 1.25; max-height: 3rem; overflow: hidden; }
 .card-year { font-size: 1.05rem; color: var(--muted); margin-top: 0.2rem; }
-.card.focused { transform: scale(1.06); }
-.card.focused .poster { border-color: var(--focus); box-shadow: 0 0.6rem 2rem rgba(0,0,0,0.7); }
+.card.focused {
+  transform: scale(1.045);
+  transition-duration: 220ms;
+  transition-timing-function: cubic-bezier(.2,.8,.25,1.08);
+}
+.card.focused .poster { border-color: var(--focus); box-shadow: 0 0.4rem 1rem rgba(0,0,0,0.6); }
 
 .grid { display: flex; flex-wrap: wrap; margin-top: 1.5rem; }
 .grid .card { margin: 0 1.4rem 2rem 0; }
@@ -670,7 +674,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .row { contain: layout style paint; }
 .card { contain: layout style; }
 .rows, .row-scroll { will-change: scroll-position; }
-.m-remote .card.focused { will-change: transform; }
+html:not(.m-touch):not(.economy) .card.focused { will-change: transform; }
 .btn, .chip, .field, .titem, .ep-btn, .key, .menu-item, .upd-card {
   transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--ease);
 }
@@ -849,17 +853,17 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .poster.pending::before {
   content: ''; position: absolute; inset: 0; top: 0; bottom: 0; left: 0; right: 0;
   background: linear-gradient(110deg, transparent 20%, rgba(255,255,255,.09), transparent 80%);
+}
+/* One loading screen, no perpetual animations on offscreen lazy images. */
+.catalog-skeleton .poster.pending::before {
   animation: poster-light 1.65s ease-in-out infinite;
 }
 @keyframes poster-light { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .poster img { transition: opacity .24s ease-out; }
 .poster.pending img { opacity: 0; }
-@keyframes enter-page { from { opacity: .35; } to { opacity: 1; } }
-.screen { animation: enter-page .17s ease-out; }
-.m-remote .card.focused { transform: scale(1.045); }
 .economy .tint, .economy .poster.pending::before { display: none; }
 .economy .card.focused { transform: none; box-shadow: none; }
-.economy .card, .economy .poster img, .economy .screen { transition: none; animation: none; }
+.economy .card, .economy .poster img, .economy .screen, .economy .with-menu > .content { transition: none; animation: none; }
 @media (prefers-reduced-motion: reduce) {
-  .screen, .poster.pending::before, .card, .poster img { animation: none; transition: none; }
+  .screen, .catalog-skeleton .poster.pending::before, .card, .poster img { animation: none; transition: none; }
 }
