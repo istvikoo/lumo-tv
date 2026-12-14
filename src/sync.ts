@@ -6,6 +6,7 @@
 import { read, write, setWriteHook, settingsChanged } from './store';
 import { diff, apply, squash, keyOf, SYNCED, type Op, type Orders } from './syncdata';
 import { fbConfigured, fbUser, fbSignOut, fbPull, fbPush, type FbAuth } from './fb';
+import { t } from './i18n';
 import { log } from './log';
 
 const PENDING = 'sync-pending';
@@ -22,6 +23,10 @@ export const syncConfigured = fbConfigured;
 export const syncOn = () => fbConfigured() && !!fbUser();
 export const lastSync = () => read<number>(AT, 0);
 export const account = () => fbUser()?.email || '';
+
+function persist(key: string, value: unknown) {
+  if (!write(key, value)) throw new Error(t('Не вдалося зберегти зміни. Перевір вільне місце на пристрої.'));
+}
 
 let applying = false;
 let timer = 0;
@@ -48,14 +53,14 @@ export function syncNow(): Promise<string[]> {
 }
 
 async function run(): Promise<string[]> {
-  const orders = read<Orders>(ORDERS, {});
+  let orders = read<Orders>(ORDERS, {});
   if (!read<boolean>(JOINED, false)) {
     // first time in this account on this device: everything it has goes up, but what the account has wins
     const ops: Op[] = [];
     for (const key of Object.keys(SYNCED)) ops.push(...diff(key, null, read(key, null), 0, orders, true));
-    write(ORDERS, orders);
-    write(PENDING, squash(read<Op[]>(PENDING, []).concat(ops)));
-    write(JOINED, true);
+    persist(ORDERS, orders);
+    persist(PENDING, squash(read<Op[]>(PENDING, []).concat(ops)));
+    persist(JOINED, true);
   }
 
   let items: (Op & { s: string })[];
@@ -75,6 +80,8 @@ async function run(): Promise<string[]> {
     if (it.s > since) since = it.s;
   }
 
+  // Local changes may have reordered history during the pull.
+  orders = read<Orders>(ORDERS, {});
   // pending items: those the server already has newer (or the same) are done
   const pending = read<Op[]>(PENDING, []).filter((p) => {
     const s = server.get(p.c + '\u0000' + p.id);
@@ -98,25 +105,25 @@ async function run(): Promise<string[]> {
       const cur = read<unknown>(key, null);
       const next = apply(key, cur, list, orders);
       if (JSON.stringify(next) !== JSON.stringify(cur)) {
-        write(key, next);
+        persist(key, next);
         changed.push(key);
       }
     }
+    persist(ORDERS, orders);
+    persist(SINCE, since);
   } finally {
     applying = false;
+    if (changed.includes('user-settings')) settingsChanged();
+    if (changed.includes('follows')) document.dispatchEvent(new CustomEvent('lumo:follows'));
+    if (changed.length) document.dispatchEvent(new CustomEvent('lumo:synced', { detail: changed }));
   }
-  write(ORDERS, orders);
-  write(SINCE, since);
 
   // send; changes made while sending stay pending
   if (pending.length) await fbPush(pending);
   const left = read<Op[]>(PENDING, []).filter((p) => !pending.some((s) => s.c === p.c && s.id === p.id && s.t === p.t));
-  write(PENDING, left);
-  write(AT, Date.now());
+  persist(PENDING, left);
+  persist(AT, Date.now());
 
-  if (changed.includes('user-settings')) settingsChanged();
-  if (changed.includes('follows')) document.dispatchEvent(new CustomEvent('lumo:follows'));
-  if (changed.length) document.dispatchEvent(new CustomEvent('lumo:synced', { detail: changed }));
   return changed;
 }
 
@@ -170,7 +177,12 @@ export async function signedIn(a: FbAuth, wipe: boolean): Promise<void> {
       const v = localStorage.getItem(k);
       if (v !== null) data[k] = v;
     }
-    write(BACKUP, { at: Date.now(), data });
+    try {
+      persist(BACKUP, { at: Date.now(), data });
+    } catch (error) {
+      fbSignOut();
+      throw error;
+    }
     for (const k of Object.keys(SYNCED)) localStorage.removeItem(k);
   }
   for (const k of [PENDING, SINCE, AT, JOINED, ORDERS]) localStorage.removeItem(k);

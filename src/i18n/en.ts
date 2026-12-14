@@ -1,5 +1,6 @@
 // English interface texts, keyed by the Ukrainian text (see src/i18n.ts). Generated and checked by npm run test:i18n.
 export const EN: Record<string, string> = {
+  'Не вдалося зберегти зміни. Перевір вільне місце на пристрої.': 'Could not save changes. Check the free space on your device.',
   ' (невідомі: {0})': ' (unknown: {0})',
   ' · вийшла': ' · out now',
   ' · доступна {0}': ' · {0} available',

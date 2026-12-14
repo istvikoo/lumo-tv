@@ -91,9 +91,11 @@ export function write(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    /* storage full / unavailable */
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('lumo:storage-error'));
+    return false;
   }
   if (watch) hook!(key, before, value);
+  return true;
 }
 
 /** Settings were written behind saveSettings()' back (sync): read them again. */

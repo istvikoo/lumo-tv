@@ -47,6 +47,18 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 
   const card = (id: number) => ({ id, type: 'movie' as const, title: 't' + id, year: '2020', poster: null }) as any;
   const ids = (t: string) => keptRow(t)?.map((c) => c.id) ?? null;
+  const { write, setWriteHook } = await import('../src/store');
+  let calls = 0;
+  setWriteHook(() => calls++, ['test']);
+  const save = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('quota'); };
+  eq('failed write', write('test', 1), false);
+  eq('unsaved changes are not sent', calls, 0);
+  localStorage.setItem = save;
+  keepRow('A', [{ ...card(1), vote: 6 }], ['A']);
+  keepRow('A', [{ ...card(1), vote: 8 }], ['A']);
+  eq('fresh rating', keptRow('A')?.[0].vote, 8);
+  mem.delete('home-rows');
   eq('no kept row', ids('A'), null);
   keepRow('A', [card(1), card(2)], ['A', 'B']);
   keepRow('B', [card(3)], ['A', 'B']);

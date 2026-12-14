@@ -17,7 +17,7 @@ const load = (): Kept => {
 };
 
 export const sameCards = (a: Card[], b: Card[]) =>
-  a.length === b.length && a.every((c, i) => c.id === b[i].id && c.type === b[i].type && c.poster === b[i].poster);
+  a.length === b.length && a.every((c, i) => JSON.stringify(c) === JSON.stringify(b[i]));
 
 export function keptRow(title: string): Card[] | null {
   const list = load().rows[title];

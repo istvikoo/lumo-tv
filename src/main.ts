@@ -22,6 +22,8 @@ import { installSync, syncNow } from './sync';
 import { installTint } from './tint';
 import { t } from './i18n';
 
+window.addEventListener('lumo:storage-error', () => toast(t('Не вдалося зберегти зміни. Перевір вільне місце на пристрої.'), 5000));
+
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
