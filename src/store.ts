@@ -62,8 +62,6 @@ export interface Card {
   note?: string;
   /** a mark on the poster ("Нова серія" in «Оновлення» on Home), not persisted */
   mark?: { text: string; kind: 'ready' | 'alt' };
-  /** a film's poster shows how much of it was watched («Історія», «Закладки»), not persisted */
-  strip?: boolean;
 }
 
 export function read<T>(key: string, def: T): T {
@@ -187,10 +185,9 @@ const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;
 
 /** Drop UI-only fields (the episode note) before saving a card. */
 export function plain(c: Card): Card {
-  const { note, mark, strip, ...rest } = c;
+  const { note, mark, ...rest } = c;
   void note;
   void mark;
-  void strip;
   return rest;
 }
 
@@ -309,10 +306,24 @@ export function watchedEpisodes(c: Pick<Card, 'id' | 'type'>): string[] {
 
 const MAX_POSITIONS = 300;
 
+let places: { raw: string | null; all: Record<string, Position> } = { raw: null, all: {} };
+
+/** Parsed once per change, like the ticks: every film's poster asks. Read only. */
+function positionsNow(): Record<string, Position> {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem('positions');
+  } catch {
+    /* storage unavailable */
+  }
+  if (places.raw !== raw) places = { raw, all: read<Record<string, Position>>('positions', {}) };
+  return places.all;
+}
+
 /** By watchKey, like the ticks: "tv:1399:S02E06", "movie:27205". */
 export function getPosition(wkey: string | null): Position | null {
   if (!wkey) return null;
-  const x = read<Record<string, Position>>('positions', {})[wkey];
+  const x = positionsNow()[wkey];
   // an episode that is ticked starts from the beginning; a film is ticked before its end
   return x && x.p > 0 && (wkey.startsWith('movie:') || !isKeyWatched(wkey)) ? x : null;
 }

@@ -14,7 +14,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 
 (async () => {
   const { afterPlay, startAt, clock } = await import('../src/resume');
-  const { getPosition, setPosition, setKeyWatched, moveTitle, filmPart, plain } = await import('../src/store');
+  const { getPosition, setPosition, setKeyWatched, moveTitle, filmPart } = await import('../src/store');
   const min = 60000;
   const r = (position: number, duration = 50 * min, more = {}) => ({ code: -1, position, duration, ...more });
   const at = (p: number, d = 3000) => ({ p, d, t: 7 });
@@ -45,7 +45,6 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   setKeyWatched('movie:5', true);
   eq('ticked: an episode starts over, a film goes on', [getPosition(ep), getPosition('movie:5')?.p], [null, 2640]);
   eq('strip: stopped although ticked, ticked, nothing', [filmPart(5), (setKeyWatched('movie:6', true), filmPart(6)), filmPart(7)], [0.88, 1, 0]);
-  eq('the strip is not stored', plain({ id: 5, type: 'movie', title: 'x', strip: true } as any), { id: 5, type: 'movie', title: 'x' });
   setKeyWatched(ep, false);
   const c = (id: number) => ({ id, type: 'tv', title: 'x', year: '', poster: null }) as any;
   moveTitle(c(1), c(-9), (x) => x.replace('S01E02', 'S02E01'));

@@ -175,9 +175,9 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
   a ticked episode starts over (`getPosition`). Never guessed from the time that has passed.
 - «▶ Продовжити · S02E07 · 34:10» starts 5 s earlier, «Спочатку» beside it sends position 0 (so the player doesn't use its own memory);
   episode buttons have a strip. Nothing remembered → the player is told nothing.
-- Posters of **films** in «Історія» (Home, its section) and «Закладки» have a strip (0.33.1, `Card.strip`, `filmPart`): amber = the place, full
-  green = ticked. `data-strip` on the poster, not `data-film`: that one belongs to the quality badges. Home is not redrawn after a film that
-  was already first, so `refreshStrips()` runs in its `onShow`.
+- Posters of **films** have a strip wherever they are shown (0.33.2, the user's request; `filmPart`, `paintStrip` in card.ts): amber = the place,
+  full green = ticked. Badges (4K / FHD…, «Серіал») are at the top left, also the user's request; «Нова серія» stays along the bottom. `data-strip` on the poster, not `data-film`: that one belongs to the quality badges. Screens are
+  not redrawn on Back, so the strips are refreshed on `lumo:nav` / `lumo:synced`. Positions are parsed once per change (`positionsNow`).
 - `ExternalPlayerPlugin.putStart`: VLC `position` **long** + `from_start`, MX / Just Player `position` int, Vimu `startfrom` int + `forceresume`
   false. MX answers for http links only when started by its class (its API page) — probably why it was silent on the XGIMI; since 0.33.0
   the class is named (`playerWindow`, only if it exists and is exported).

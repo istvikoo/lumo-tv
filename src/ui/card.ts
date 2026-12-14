@@ -11,21 +11,22 @@ const RETRY = 3000;
 
 type Hold = (c: Card, el: HTMLElement) => void;
 
-/** A film in «Історія» / «Закладки»: how much of it was watched, along the bottom of the poster. */
+/** How much of a film was watched, along the bottom of its poster, wherever it is shown. */
 function paintStrip(poster: HTMLElement) {
   const part = filmPart(Number(poster.dataset.strip));
+  if (String(part) === poster.dataset.part) return;
+  poster.dataset.part = String(part);
   poster.querySelector('.strip')?.remove();
-  poster.classList.toggle('has-strip', part > 0);
   if (part)
     poster.appendChild(
       h('div', { class: 'strip' + (part === 1 ? ' full' : '') }, h('i', { style: `width:${Math.max(3, Math.round(part * 100))}%` })),
     );
 }
 
-/** Back on a screen that is not drawn anew: the film may have been watched meanwhile. */
-export function refreshStrips(root: HTMLElement) {
-  root.querySelectorAll<HTMLElement>('.poster[data-strip]').forEach(paintStrip);
-}
+// screens are not drawn anew on Back, and the film may have been watched or ticked meanwhile (or on another device)
+const refreshStrips = () => document.querySelectorAll<HTMLElement>('.poster[data-strip]').forEach(paintStrip);
+document.addEventListener('lumo:nav', refreshStrips);
+document.addEventListener('lumo:synced', refreshStrips);
 
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
   const poster = h(
@@ -39,7 +40,7 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
     c.mark ? h('div', { class: 'badge-new ' + c.mark.kind }, c.mark.text) : null,
   );
   showBadge(c, poster);
-  if (c.strip && c.type === 'movie') {
+  if (c.type === 'movie' && c.id) {
     poster.dataset.strip = String(c.id);
     paintStrip(poster);
   }

@@ -90,7 +90,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
   background: rgba(0,0,0,0.75);
 }
 .vote { top: 0.5rem; right: 0.5rem; }
-.badge-tv { bottom: 0.5rem; left: 0.5rem; color: var(--accent); }
+.badge-tv { top: 0.5rem; left: 0.5rem; color: var(--accent); }
 /* «Нова серія» on a poster in «Оновлення» on Home */
 .badge-new {
   position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem;
@@ -100,7 +100,7 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .badge-new.alt { color: #1d1600; background: var(--accent); }
 /* best available quality (films only, so it never meets .badge-tv) */
 .badge-q {
-  position: absolute; bottom: 0.5rem; left: 0.5rem;
+  position: absolute; top: 0.5rem; left: 0.5rem;
   padding: 0.2rem 0.6rem;
   border-radius: 0.4rem;
   font-size: 1rem; font-weight: 800; letter-spacing: 0.03em;
@@ -113,7 +113,6 @@ h2 { font-size: 1.6rem; margin: 2rem 0 1rem; font-weight: 600; }
 .strip { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; height: 0.45rem; border-radius: 0.25rem; background: rgba(0,0,0,0.65); overflow: hidden; }
 .strip i { display: block; height: 100%; border-radius: 0.25rem; background: var(--accent); }
 .strip.full i { background: var(--good); }
-.has-strip .badge-q { bottom: 1.3rem; }
 .card-title { font-size: 1.2rem; margin-top: 0.6rem; line-height: 1.25; max-height: 3rem; overflow: hidden; }
 .card-year { font-size: 1.05rem; color: var(--muted); margin-top: 0.2rem; }
 .card.focused { transform: scale(1.06); }
