@@ -50,6 +50,7 @@ export function searchScreen(): Screen {
 
   let runId = 0; // bumps on every search; older responses are ignored
   let timer = 0;
+  let search: AbortController | undefined;
   let idleShown = false;
   const PLACEHOLDER = t('Фільм, серіал, мультфільм або аніме');
 
@@ -77,6 +78,7 @@ export function searchScreen(): Screen {
     lastQuery = q.replace(/^\s+/, '').replace(/\s{2,}/g, ' ').slice(0, 80);
     paint();
     clearTimeout(timer);
+    search?.abort();
     if (lastQuery.trim().length < 2) {
       if (!idleShown) idle();
       return;
@@ -153,7 +155,9 @@ export function searchScreen(): Screen {
     bar.classList.add('busy');
     if (!results.firstChild) results.appendChild(loader(t('Шукаю…')));
     try {
-      const rows = [searchRow('movie', q), searchRow('tv', q)];
+      search?.abort();
+      search = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
+      const rows = [searchRow('movie', q, search?.signal), searchRow('tv', q, search?.signal)];
       const errors = new Map<number, unknown>();
       const groups = await Promise.all(rows.map((r, i) => r.load(1).catch((error) => {
         errors.set(i, error);
@@ -269,6 +273,7 @@ export function searchScreen(): Screen {
 
   s.destroy = () => {
     clearTimeout(timer);
+    search?.abort();
     runId++;
   };
   paint();

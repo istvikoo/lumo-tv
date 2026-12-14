@@ -2,6 +2,7 @@ import { h, append } from './dom';
 import { img, type Row } from '../api/tmdb';
 import { filmPart, type Card } from '../store';
 import { openDetails } from '../screens/details';
+import { current } from '../router';
 import { onHold } from '../input';
 import { showBadge } from '../badges';
 import { t } from '../i18n';
@@ -24,9 +25,12 @@ function paintStrip(poster: HTMLElement) {
 }
 
 // screens are not drawn anew on Back, and the film may have been watched or ticked meanwhile (or on another device)
-const refreshStrips = () => document.querySelectorAll<HTMLElement>('.poster[data-strip]').forEach(paintStrip);
+const refreshStrips = () => current()?.el.querySelectorAll<HTMLElement>('.poster[data-strip]').forEach(paintStrip);
 document.addEventListener('lumo:nav', refreshStrips);
-document.addEventListener('lumo:synced', refreshStrips);
+document.addEventListener('lumo:synced', (e) => {
+  const keys = (e as CustomEvent<string[]>).detail;
+  if (keys.includes('watched') || keys.includes('positions')) refreshStrips();
+});
 document.addEventListener('lumo:played', refreshStrips); // Mac: Lumo is on the screen while the player is open
 
 export function cardEl(c: Card, hold?: Hold): HTMLElement {

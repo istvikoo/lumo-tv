@@ -44,9 +44,8 @@ export function focusEl(el: HTMLElement, smooth = false) {
 
 export function move(root: HTMLElement, dir: Dir): boolean {
   const cur = document.activeElement as HTMLElement | null;
-  const list = focusables(root);
   if (!cur || !root.contains(cur) || !cur.classList.contains('f')) {
-    if (list[0]) focusFirst(root);
+    focusFirst(root);
     return true;
   }
   if (dir === 'up' && looked?.el === cur && looked.p.scrollTop > looked.top) {
@@ -54,7 +53,14 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     looked = null;
     return true;
   }
-  const a = cur.getBoundingClientRect();
+  // The track is a single flex row. A neighbour needs no screen-wide geometry scan.
+  if ((dir === 'left' || dir === 'right') && cur.matches('.row-track > .card')) {
+    const next = dir === 'left' ? cur.previousElementSibling : cur.nextElementSibling;
+    if (next instanceof HTMLElement && next.matches('.card.f:not(:disabled)') && next.offsetParent !== null) {
+      focusEl(next, true);
+      return true;
+    }
+  }
   const horizontal = dir === 'left' || dir === 'right';
 
   const all = rowAll(cur, dir);
@@ -62,6 +68,8 @@ export function move(root: HTMLElement, dir: Dir): boolean {
     focusEl(all, true);
     return true;
   }
+  const list = focusables(root);
+  const a = cur.getBoundingClientRect();
   if (dir === 'right' && cur.classList.contains('menu-item')) {
     const to = besideMenu(cur, list);
     if (to) focusEl(to, true);

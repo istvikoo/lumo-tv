@@ -81,9 +81,13 @@ function buildMenu() {
 
 /* ---------------- HTTP without CORS ---------------- */
 
-ipcMain.handle('lumo:fetch', async (_e, url, init) => {
+const requests = new Map();
+ipcMain.on('lumo:cancelFetch', (event, id) => requests.get(event.sender.id + ':' + id)?.abort());
+ipcMain.handle('lumo:fetch', async (event, url, init) => {
   if (!/^https?:\/\//i.test(url)) return { status: 0, text: '', error: 'bad-url' };
   const ctrl = new AbortController();
+  const key = init.id && event.sender.id + ':' + init.id;
+  if (key) requests.set(key, ctrl);
   const timer = setTimeout(() => ctrl.abort(), init.timeout || 20000);
   try {
     const res = await net.fetch(url, {
@@ -97,6 +101,7 @@ ipcMain.handle('lumo:fetch', async (_e, url, init) => {
   } catch (err) {
     return { status: 0, text: '', error: err && err.name === 'AbortError' ? 'timeout' : String(err && err.message) };
   } finally {
+    if (key && requests.get(key) === ctrl) requests.delete(key);
     clearTimeout(timer);
   }
 });

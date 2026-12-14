@@ -12,10 +12,13 @@ export class HttpError extends Error {
   }
 }
 
+let requestId = 0;
+
 export async function request<T = any>(
   url: string,
-  opts: { method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number } = {},
+  opts: { method?: string; headers?: Record<string, string>; body?: unknown; timeout?: number; signal?: AbortSignal } = {},
 ): Promise<T> {
+  if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
   const timeout = opts.timeout ?? 20000;
   const headers: Record<string, string> = { Accept: 'application/json', ...opts.headers };
   let body: string | undefined;
@@ -24,7 +27,13 @@ export async function request<T = any>(
     headers['Content-Type'] = 'application/json';
   }
   if (window.lumo) {
-    const r = await window.lumo.fetch(url, { method: opts.method || 'GET', headers, body, timeout });
+    const bridge = window.lumo;
+    const id = opts.signal ? ++requestId : undefined;
+    const cancel = () => bridge.cancelFetch?.(id!);
+    opts.signal?.addEventListener('abort', cancel);
+    const r = await bridge.fetch(url, { method: opts.method || 'GET', headers, body, timeout, id })
+      .finally(() => opts.signal?.removeEventListener('abort', cancel));
+    if (opts.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (r.error) log('warn', r.error === 'timeout' ? 'timeout' : 'network error', redact(url));
     if (r.error === 'timeout') throw new Error(t('Час очікування вичерпано: ') + host(url));
     if (r.error) throw new Error(t('Немає з’єднання з ') + host(url));
@@ -33,6 +42,8 @@ export async function request<T = any>(
   // Own timer around the whole request incl. body: Capacitor's native POST
   // ignores AbortSignal, so abort alone could leave a request hanging forever.
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const cancel = () => ctrl?.abort();
+  opts.signal?.addEventListener('abort', cancel);
   let timer = 0;
   const timedOut = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => {
@@ -46,6 +57,7 @@ export async function request<T = any>(
     try {
       res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
     } catch (e: any) {
+      if (opts.signal?.aborted) throw e;
       log('warn', e?.name === 'AbortError' ? 'timeout' : 'network error', redact(url));
       if (e?.name === 'AbortError') throw new Error(t('Час очікування вичерпано: ') + host(url));
       throw new Error(t('Немає з’єднання з ') + host(url));
@@ -58,6 +70,7 @@ export async function request<T = any>(
     const r = await Promise.race([pending, timedOut]);
     return handle<T>(url, r.status, r.text);
   } finally {
+    opts.signal?.removeEventListener('abort', cancel);
     clearTimeout(timer);
   }
 }

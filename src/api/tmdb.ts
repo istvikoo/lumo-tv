@@ -3,6 +3,8 @@ import { settings, type Card } from '../store';
 import { t } from '../i18n';
 
 const cache = new Map<string, { t: number; data: any }>();
+const pending = new Map<string, Promise<unknown>>();
+const MAX_ENTRIES = 128;
 const TTL = 10 * 60 * 1000;
 
 const DIRECT = 'api.themoviedb.org';
@@ -16,7 +18,7 @@ export function tmdbReady(): boolean {
   return !!s.tmdbKey.trim() || !s.tmdbApi.includes(DIRECT);
 }
 
-export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}): Promise<T> {
+export async function tmdb<T = any>(path: string, params: Record<string, string | number> = {}, signal?: AbortSignal): Promise<T> {
   const s = settings();
   const key = s.tmdbKey.trim();
   if (!tmdbReady()) throw new Error(t('Вкажи ключ TMDB у налаштуваннях'));
@@ -31,11 +33,29 @@ export async function tmdb<T = any>(path: string, params: Record<string, string 
     .join('&');
   const url = trimSlash(s.tmdbApi) + path + '?' + qs;
 
-  const hit = cache.get(url);
+  const id = JSON.stringify([url, headers.Authorization]);
+  const hit = cache.get(id);
   if (hit && Date.now() - hit.t < TTL) return hit.data;
-  const data = await request<T>(url, { headers });
-  cache.set(url, { t: Date.now(), data });
-  return data;
+  // A search owns its abort signal. Do not cancel a different caller's request.
+  const shared = !signal && pending.get(id);
+  if (shared) return shared as Promise<T>;
+  const job = request<T>(url, { headers, signal });
+  if (!signal) pending.set(id, job);
+  try {
+    const data = await job;
+    if (signal?.aborted) return data;
+    const now = Date.now();
+    cache.delete(id);
+    // Entries are in completion order, oldest first.
+    for (const [k, entry] of cache) {
+      if (cache.size < MAX_ENTRIES && now - entry.t < TTL) break;
+      cache.delete(k);
+    }
+    cache.set(id, { t: now, data });
+    return data;
+  } finally {
+    if (!signal) pending.delete(id);
+  }
 }
 
 export function img(path: string | null | undefined, size: 'w92' | 'w185' | 'w342' | 'w500' | 'w780' | 'w1280' | 'original') {
@@ -299,7 +319,11 @@ export async function animeHits(query: string): Promise<{ type: 'movie' | 'tv'; 
 }
 
 /** Films and series are searched apart, so each has its own row with its own further pages. */
-export const searchRow = (type: 'movie' | 'tv', query: string): Row => ({
+export const searchRow = (type: 'movie' | 'tv', query: string, signal?: AbortSignal): Row => ({
   title: type === 'movie' ? t('Фільми') : t('Серіали'),
-  load: list(`/search/${type}`, type, { query, include_adult: 'false' }),
+  load: async (page = 1) => {
+    const path = `/search/${type}`;
+    const data = await tmdb(path, { page, ...outOnly(path), query, include_adult: 'false' }, page === 1 ? signal : undefined);
+    return cards(data.results, type);
+  },
 });

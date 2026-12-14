@@ -1,5 +1,6 @@
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
-import { cards } from '../src/api/tmdb';
+import { settings } from '../src/store';
+import { cards, tmdb, searchRow } from '../src/api/tmdb';
 
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -36,5 +37,45 @@ eq(
 );
 eq('nothing at all', titles(undefined as any), []);
 
-console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
-process.exit(bad ? 1 : 0);
+async function requests() {
+  settings().tmdbApi = 'https://mock.invalid';
+  let count = 0;
+  let fail = false;
+  const bridge = {
+    fetch: async () => {
+      count++;
+      if (fail) throw new Error('offline');
+      return { status: 200, text: '{"results":[]}' };
+    },
+  };
+  (globalThis as any).window = { lumo: bridge };
+  await Promise.all(Array.from({ length: 10 }, () => tmdb('/same')));
+  eq('concurrent requests share a response', count, 1);
+  await tmdb('/same');
+  eq('cache hit', count, 1);
+  for (let i = 0; i < 128; i++) await tmdb('/item/' + i);
+  await tmdb('/same');
+  eq('oldest entry evicted', count, 130);
+  const now = Date.now;
+  Date.now = () => now() + 601000;
+  await tmdb('/same');
+  eq('expired entry refreshed', count, 131);
+  Date.now = now;
+  fail = true;
+  await tmdb('/retry').catch(() => {});
+  fail = false;
+  await tmdb('/retry');
+  eq('failed request can be retried', count, 133);
+  const ctrl = new AbortController();
+  let cancelled = false;
+  (window.lumo as any).cancelFetch = () => { cancelled = true; };
+  const result = searchRow('movie', 'old', ctrl.signal).load();
+  ctrl.abort();
+  eq('old search cancelled', await result.then(() => false, e => e.name === 'AbortError' && cancelled), true);
+  await searchRow('movie', 'old').load();
+  eq('cancelled response not cached', count, 135);
+}
+requests().then(() => {
+  console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
+  process.exit(bad ? 1 : 0);
+});

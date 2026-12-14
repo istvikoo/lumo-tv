@@ -5,9 +5,10 @@ import { settings } from './store';
 export interface DesktopBridge {
   /** darwin / win32 (0.30.0) */
   os?: string;
+  cancelFetch?(id: number): void;
   fetch(
     url: string,
-    init: { method: string; headers: Record<string, string>; body?: string; timeout: number },
+    init: { method: string; headers: Record<string, string>; body?: string; timeout: number; id?: number },
   ): Promise<{ status: number; text: string; error?: string }>;
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
   openPlayer(url: string, title: string, player: string, from?: number): Promise<{ ok: boolean; error?: string; used?: string; watch?: number }>;
