@@ -32,8 +32,11 @@ export function mark(el: HTMLElement | null) {
   const before = marked;
   if (marked && marked !== el) marked.classList.remove('focused');
   marked = el && el.classList.contains('f') ? el : null;
+  if (before?.parentElement && before.parentElement !== marked?.parentElement)
+    before.parentElement.classList.remove('traversing');
   if (marked !== before) tintFocus(marked);
   marked?.classList.add('focused');
+  if (before?.matches('.card') && marked?.matches('.card')) return;
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
 }
 
@@ -59,7 +62,14 @@ export function move(root: HTMLElement, dir: Dir): boolean {
   if ((dir === 'left' || dir === 'right') && cur.matches('.row-track > .card')) {
     const next = dir === 'left' ? cur.previousElementSibling : cur.nextElementSibling;
     if (next instanceof HTMLElement && next.matches('.card.f:not(:disabled)') && next.offsetParent !== null) {
-      focusEl(next, true);
+      // Horizontal moves in catalog rows cannot change the vertical target.
+      const scroller = next.closest<HTMLElement>('.rows > .row > .row-scroll');
+      if (scroller) {
+        revealHorizontal(scroller, next.getBoundingClientRect(), scroller.getBoundingClientRect(), true);
+        next.parentElement?.classList.add('traversing');
+        next.focus({ preventScroll: true });
+        mark(next);
+      } else focusEl(next, true);
       return true;
     }
   }
@@ -360,6 +370,16 @@ function anyAbove(p: HTMLElement, el: HTMLElement, top: number): boolean {
   return false;
 }
 
+function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boolean) {
+  const m = Math.min(pr.width * 0.08, 80);
+  const left = r.left - pr.left + p.scrollLeft;
+  const from = goal(p, 'scrollLeft');
+  let to = from;
+  if (left - to < m) to = left - m;
+  else if (left + r.width - to > pr.width - m) to = left + r.width - (pr.width - m);
+  if (to !== from) scrollTo(p, 'scrollLeft', to, smooth);
+}
+
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
 export function ensureVisible(el: HTMLElement, smooth = false) {
   const r = el.getBoundingClientRect();
@@ -371,13 +391,7 @@ export function ensureVisible(el: HTMLElement, smooth = false) {
     const pr = p.getBoundingClientRect();
     // positions inside the scrolled content, so it doesn't matter if it is moving right now
     if (overflowX && /(auto|scroll|hidden)/.test(st.overflowX)) {
-      const m = Math.min(pr.width * 0.08, 80);
-      const left = r.left - pr.left + p.scrollLeft;
-      const from = goal(p, 'scrollLeft');
-      let to = from;
-      if (left - to < m) to = left - m;
-      else if (left + r.width - to > pr.width - m) to = left + r.width - (pr.width - m);
-      if (to !== from) scrollTo(p, 'scrollLeft', to, smooth);
+      revealHorizontal(p, r, pr, smooth);
     }
     if (overflowY && /(auto|scroll|hidden)/.test(st.overflowY)) {
       const m = Math.min(pr.height * 0.15, 140);

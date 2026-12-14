@@ -88,7 +88,7 @@ function prefetch(c: Card, el: HTMLElement) {
 }
 
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
-  const picture = c.poster ? h('img', { loading: 'lazy', alt: '' }) : null;
+  const picture = c.poster ? h('img', { loading: 'lazy', decoding: 'async', alt: '' }) : null;
   const poster = h(
     'div',
     { class: 'poster' },
@@ -180,16 +180,24 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   };
 
   if (row) {
+    let pendingPage = 0;
+    const schedulePage = () => {
+      if (loading || done || pendingPage) return;
+      pendingPage = window.setTimeout(() => {
+        pendingPage = 0;
+        if (track.isConnected) loadMore();
+      }, 100);
+    };
     // remote / keyboard: focus reached one of the last 5 cards
     track.addEventListener('focusin', (e) => {
       const idx = Array.prototype.indexOf.call(track.children, e.target);
-      if (idx >= track.children.length - 5) loadMore();
+      if (idx >= track.children.length - 5) schedulePage();
     });
     // touch / trackpad: scrolled close to the end of the row
     scroller.addEventListener(
       'scroll',
       () => {
-        if (scroller.scrollLeft + scroller.clientWidth > scroller.scrollWidth - scroller.clientWidth) loadMore();
+        if (scroller.scrollLeft + scroller.clientWidth > scroller.scrollWidth - scroller.clientWidth) schedulePage();
       },
       { passive: true },
     );

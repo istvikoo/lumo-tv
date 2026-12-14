@@ -74,16 +74,18 @@ let fade: Animation | null = null;
 
 /** '' = the usual background. Only opacity is animated, and only one layer stays afterwards. */
 function paint(color: string, smooth: boolean) {
+  // Scope inherited style changes to the menu, not hundreds of catalog cards.
+  const background = color ? `linear-gradient(to bottom, ${color}, var(--bg) 90%)` : '';
+  document.querySelectorAll<HTMLElement>('.menu').forEach(menu => {
+    menu.style.setProperty('--menu-backdrop', background);
+  });
   if (color === shown) return;
   fade?.finish();
   shown = color;
   const old = Array.from(box.children);
   const layer = document.createElement('div');
   // the layer is opaque, so the old one can go without a jump
-  const background = color ? `linear-gradient(to bottom, ${color}, var(--bg) 90%)` : 'var(--bg)';
-  layer.style.background = background;
-  // Only the expanded part of the menu overlaps content and needs an opaque copy.
-  document.getElementById('app')?.style.setProperty('--menu-backdrop', color ? background : '');
+  layer.style.background = background || 'var(--bg)';
   box.appendChild(layer);
   const clean = () => {
     old.forEach((e) => e.remove());

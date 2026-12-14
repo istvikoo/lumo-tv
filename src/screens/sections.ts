@@ -362,8 +362,17 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     retrying = false;
   }
 
-  content.addEventListener('scroll', near, { passive: true });
-  content.addEventListener('focusin', near);
+  // Let the focus transition start before measuring or adding more rows.
+  let pendingNear = 0;
+  const scheduleNear = () => {
+    if (pendingNear || started >= rows.length) return;
+    pendingNear = window.setTimeout(() => {
+      pendingNear = 0;
+      if (current() === s) near();
+    }, 120);
+  };
+  content.addEventListener('scroll', scheduleNear, { passive: true });
+  content.addEventListener('focusin', scheduleNear);
   more(FIRST);
   return s;
 }

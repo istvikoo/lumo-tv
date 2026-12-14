@@ -37,7 +37,11 @@ app.whenReady().then(async () => {
         nav.move(root, 'up');
         const back = document.activeElement === tracks[0].children[6];
         nav.move(root, 'right');
-        return { index, downReads, onAll, back, right: document.activeElement === tracks[0].children[7] };
+        const right = document.activeElement === tracks[0].children[7];
+        const prepared = tracks[0].classList.contains('traversing');
+        nav.move(root, 'down');
+        const released = !root.querySelector('.traversing');
+        return { index, downReads, onAll, back, right, prepared, released };
       } finally {
         Element.prototype.getBoundingClientRect = geom;
       }
@@ -45,6 +49,7 @@ app.whenReady().then(async () => {
     console.log(mode, result);
     assert.equal(result.index, 2);
     assert.ok(result.onAll && result.back && result.right);
+    assert.ok(result.prepared && result.released);
     assert.ok(result.downReads < 30, 'Down should not scan all 400 posters');
   }
   app.quit();

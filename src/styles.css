@@ -674,7 +674,11 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .row { contain: layout style paint; }
 .card { contain: layout style; }
 .rows, .row-scroll { will-change: scroll-position; }
-html:not(.m-touch):not(.economy) .card.focused { will-change: transform; }
+/* Only promote the strip during horizontal navigation. Promoting each row
+   on the way down costs frames on Android TV. */
+html:not(.m-touch):not(.economy) .card.focused,
+.p-android.m-remote:not(.economy) .row-track.traversing > .card { will-change: transform; }
+.p-android.m-remote .tint { contain: strict; isolation: isolate; }
 .btn, .chip, .field, .titem, .ep-btn, .key, .menu-item, .upd-card {
   transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--ease);
 }
