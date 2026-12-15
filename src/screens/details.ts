@@ -35,19 +35,31 @@ export function openDetails(c: Card, resume = false) {
 }
 
 async function load(s: Screen, c: Card, resume = false) {
+  if (!s.el.isConnected) return;
+  s.destroy?.(); // invalidate an earlier render, including its pending requests
+  let closed = false;
+  let unsubscribe: (() => void) | undefined;
+  s.destroy = () => {
+    closed = true;
+    unsubscribe?.();
+  };
   let d: any;
   let anime: Anime | null = null;
   try {
     d = await details(c.type, c.id);
-    const ani = isAnime(d) ? await toAniList(c, d) : null;
+    if (closed) return;
+    const ani = isAnime(d) ? await toAniList(c, d, () => closed) : null;
+    if (closed) return;
     if (ani) {
-      if (s.el.isConnected) load(s, ani, resume);
+      load(s, ani, resume);
       return;
     }
     // English name and seasons; a slow answer must not hold the page
     anime = await Promise.race([animeOf(c, d), new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    if (closed) return;
     if (!isAni(c)) d = withAnime(d, anime);
   } catch (e) {
+    if (closed) return;
     s.el.innerHTML = '';
     s.el.appendChild(errorBox(e, () => load(s, c)));
     contentReady(s);
@@ -117,9 +129,10 @@ async function load(s: Screen, c: Card, resume = false) {
   const tv = c.type === 'tv' ? tvInfo(d, card, anime, prog?.label) : null;
   // following may start a moment after the player is closed
   const relabel = () => void (followBtn && (followBtn.textContent = followLabel(card)));
-  s.destroy?.(); // the page is being redrawn: drop the old one
-  document.addEventListener('lumo:follows', relabel);
-  s.destroy = () => document.removeEventListener('lumo:follows', relabel);
+  if (followBtn) {
+    document.addEventListener('lumo:follows', relabel);
+    unsubscribe = () => document.removeEventListener('lumo:follows', relabel);
+  }
   /** Where an episode (null = the film) was stopped. Positions are kept by the labels of today's numbering. */
   const placeOf = (label: string | null) => (canResume() ? getPosition(watchKey(card, label)) : null);
   // back from watching → redraw so "Продовжити" shows the latest episode
@@ -268,11 +281,12 @@ async function load(s: Screen, c: Card, resume = false) {
 }
 
 /** An anime from TMDB (an old bookmark…) → its AniList card, with everything stored for it. */
-async function toAniList(c: Card, d: any): Promise<Card | null> {
+async function toAniList(c: Card, d: any, closed: () => boolean): Promise<Card | null> {
   const id = await aniIdOf(c, d);
-  if (!id) return null;
+  if (!id || closed()) return null;
   try {
     const x = await details(c.type, id);
+    if (closed()) return null;
     const card: Card = x.card;
     if (card.type !== c.type) return null;
     // "S01E29" by TMDB → S02E01; and a TMDB title may begin with a later season

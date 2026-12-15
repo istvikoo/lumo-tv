@@ -14,7 +14,8 @@ export function openAll(row: Row, first: Card[] = []) {
   const grid = h('div', { class: 'grid' });
   const more = h('div', { class: 'all-more' });
   const content = h('div', { class: 'page all-page' }, h('h1', null, row.title), grid, more);
-  const s: Screen = { el: content };
+  let closed = false;
+  const s: Screen = { el: content, destroy: () => { closed = true; } };
   const seen = new Set<string>();
   let page = 0;
   let loading = false;
@@ -33,7 +34,7 @@ export function openAll(row: Row, first: Card[] = []) {
   };
 
   const loadMore = async () => {
-    if (loading || done) return;
+    if (closed || loading || done) return;
     loading = true;
     more.replaceChildren(loader());
     try {
@@ -41,11 +42,13 @@ export function openAll(row: Row, first: Card[] = []) {
       let fresh = 0;
       while (!fresh && !done) {
         const list = await row.load(++page);
+        if (closed) return;
         fresh = add(list);
         if (!list.length || page >= MAX_PAGES) done = true;
       }
       more.replaceChildren();
     } catch (e) {
+      if (closed) return;
       page--;
       more.replaceChildren(errorBox(e, () => loadMore()));
       if (!grid.children.length) contentReady(s);

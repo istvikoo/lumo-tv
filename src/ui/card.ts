@@ -9,7 +9,6 @@ import { showBadge } from '../badges';
 import { t } from '../i18n';
 
 import { askChoice } from './modal';
-import { focusFirst } from '../nav';
 import { isTicked, toggleTick } from '../ticks';
 import { openTorrents } from '../screens/torrents';
 import { details } from '../api/title';
@@ -62,7 +61,6 @@ async function quickMenu(c: Card, el: HTMLElement, remove?: Hold) {
       const screen = current();
       if (!added && screen && el.closest('.favorites-grid')) {
         screen.onShow?.();
-        focusFirst(screen.el);
       }
       break;
     }

@@ -82,5 +82,88 @@ app.whenReady().then(async () => {
     assert.ok(result.prepared && result.released);
     assert.ok(result.downReads < 30, 'Down should not scan all 400 posters');
   }
+  const screens = buildSync({
+    bundle: true, write: false, define: { 'import.meta.env': '{}', __APP_VERSION__: '"test"' },
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { openSection } from './src/screens/sections';
+      import { openDetails } from './src/screens/details';
+      import { openAll } from './src/screens/all';
+      import { focusEl } from './src/nav';
+      import { back, current } from './src/router';
+      import { saveSettings, write } from './src/store';
+      window.testScreens = async () => {
+        saveSettings({ tmdbKey: 'demo', autoPick: '0', posterTint: '0' });
+        const cards = Array.from({ length: 80 }, (_, i) => ({
+          type: 'movie', id: i + 1, title: 'Film ' + (i + 1), year: '2000', vote: 0, poster: null,
+        }));
+        const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+        const title = () => document.activeElement.querySelector('.card-title')?.textContent;
+        const results = [];
+        for (const mode of ['p-desktop', 'p-android m-remote']) {
+          document.documentElement.className = mode;
+          for (const key of ['favorites', 'history']) {
+            write(key, cards);
+            openSection(key);
+            const root = current().el.querySelector('.content');
+            const target = root.querySelectorAll('.grid .card')[39];
+            focusEl(target);
+            const top = root.scrollTop;
+            target.click();
+            await tick();
+            back();
+            const kept = document.activeElement === target && top > 0 && top === root.scrollTop;
+            target.click();
+            const remaining = cards.filter(c => c.id !== 40);
+            write(key, [...remaining.slice(0, 29), cards[39], ...remaining.slice(29)]);
+            back();
+            const moved = title();
+            document.activeElement.click();
+            write(key, remaining);
+            back();
+            results.push({ mode, key, kept, moved, neighbour: title() });
+          }
+        }
+        let listeners = 0, pages = 0;
+        for (const method of ['addEventListener', 'removeEventListener']) {
+          const original = document[method].bind(document);
+          document[method] = (name, ...args) => {
+            if (name === 'lumo:follows') listeners += method === 'addEventListener' ? 1 : -1;
+            return original(name, ...args);
+          };
+        }
+        const series = id => ({ ...cards[0], type: 'tv', id });
+        openDetails(series(100));
+        await tick();
+        const subscribed = listeners;
+        back();
+        for (let id = 101; id <= 105; id++) {
+          openDetails(series(id));
+          back();
+        }
+        openAll({ title: 'All', load: async () => { pages++; return [cards[0]]; } }, [cards[0]]);
+        back();
+        await tick();
+        return { results, subscribed, listeners, pages };
+      };
+    ` },
+  }).outputFiles[0].text;
+  const report = await page.executeJavaScript(`
+    document.body.innerHTML = '<div id="app"></div><div id="toast"></div>';
+    Object.defineProperty(window, 'localStorage', { value: {
+      getItem(k) { return this[k] ?? null }, setItem(k,v) { this[k] = String(v) }, removeItem(k) { delete this[k] }
+    } });
+    window.lumo = { fetch: async () => ({ status: 200, text: JSON.stringify({ seasons: [{ season_number: 1, episode_count: 2 }] }) }) };
+    ${screens}
+    window.testScreens()
+  `);
+  console.log(report);
+  for (const { kept, moved, neighbour } of report.results) {
+    assert.ok(kept);
+    assert.equal(moved, 'Film 40');
+    assert.equal(neighbour, 'Film 30');
+  }
+  assert.equal(report.subscribed, 1);
+  assert.equal(report.listeners, 0);
+  assert.equal(report.pages, 1);
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

@@ -399,22 +399,45 @@ function askRemove(c: Card, el: HTMLElement, last: () => void) {
   if (!near && screen) focusFirst(screen);
 }
 
-function libraryScreen(active: Section, title: string, src: () => any[], emptyText: string, removable = false): Screen {
+function libraryScreen(active: Section, title: string, src: () => Card[], emptyText: string, removable = false): Screen {
   const content = h('div', { class: 'page' });
   if (active === 'favorites') content.classList.add('favorites-grid');
   const s: Screen = { el: withMenu(active, content) };
-  const render = () => {
+  let shown: Card[] = [];
+  const render = (list: Card[]) => {
+    shown = list;
     content.innerHTML = '';
-    const list = src();
     content.appendChild(h('h1', null, title));
     if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
     content.appendChild(
       list.length
-        ? gridEl(list, removable ? (c, el) => askRemove(c, el, render) : undefined)
+        ? gridEl(list, removable ? (c, el) => {
+            shown.splice(shown.indexOf(c), 1);
+            askRemove(c, el, () => render([]));
+          } : undefined)
         : h('p', { class: 'muted' }, emptyText),
     );
   };
-  render();
-  s.onShow = render; // refresh after coming back from a details screen
+  render(src());
+  s.onShow = () => {
+    const list = src();
+    if (sameCards(shown, list)) return;
+    // Back restores lastFocus after onShow. A poster menu can also refresh the live grid.
+    const live = content.contains(document.activeElement);
+    const activeCard = live ? document.activeElement : s.lastFocus;
+    const grid = content.querySelector('.grid');
+    const index = grid ? Array.prototype.indexOf.call(grid.children, activeCard) : -1;
+    const old = shown[index];
+    const top = content.scrollTop;
+    render(list);
+    content.scrollTop = top;
+    if (!old) return;
+    const same = list.findIndex((c) => c.type === old.type && c.id === old.id);
+    const target = same >= 0 ? same : Math.min(index, list.length - 1);
+    s.lastFocus = content.querySelectorAll<HTMLElement>('.grid > .card')[target] ?? null;
+    if (!live) return; // the router will focus the replacement on Back
+    if (s.lastFocus) focusEl(s.lastFocus);
+    else focusFirst(s.el);
+  };
   return s;
 }
