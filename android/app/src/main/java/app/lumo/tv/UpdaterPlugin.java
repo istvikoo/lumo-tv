@@ -83,7 +83,8 @@ public class UpdaterPlugin extends Plugin {
                 continue;
             }
             if (code != 200) throw new Exception("HTTP " + code);
-            long total = c.getContentLengthLong();
+            long total = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
+                    ? c.getContentLengthLong() : c.getContentLength();
             File tmp = new File(out.getPath() + ".part");
             try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[64 * 1024];

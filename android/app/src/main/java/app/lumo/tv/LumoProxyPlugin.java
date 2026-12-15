@@ -30,7 +30,8 @@ public class LumoProxyPlugin extends Plugin {
         if (store.containsAlias(ALIAS)) return (SecretKey) store.getKey(ALIAS, null);
         KeyGenerator g = KeyGenerator.getInstance("AES", "AndroidKeyStore");
         g.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return g.generateKey();
     }
     private static String base64(byte[] data) { return Base64.encodeToString(data, Base64.NO_WRAP); }

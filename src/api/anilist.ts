@@ -5,7 +5,7 @@
 // The limit is about 30 requests a minute: rows are loaded together, answers are kept.
 
 import { HttpError, request } from './http';
-import { animeHits, details as tmdbDetails, tmdb, type Row } from './tmdb';
+import { animeHits, details as tmdbDetails, filmReleased, tmdb, type Row } from './tmdb';
 import { read, write, type Card } from '../store';
 import {
   buildAnime, hasCJK, isAnime, pickRoot, queryOf, rootOf, sequels, shortNames, withAnime,
@@ -226,7 +226,17 @@ function toCard(m: any): Card {
   };
 }
 
-const isOut = (m: any) => !!m && m.status !== 'NOT_YET_RELEASED' && m.status !== 'CANCELLED' && m.format !== 'MUSIC';
+const OUT_STATUSES = ['RELEASING', 'FINISHED', 'HIATUS'];
+const OUT = `status_in:[${OUT_STATUSES.join(',')}]`;
+const SEARCH = `${OUT},format_not:MUSIC,sort:SEARCH_MATCH`;
+
+function isOut(m: any): boolean {
+  if (!m || !OUT_STATUSES.includes(m.status) || m.format === 'MUSIC') return false;
+  if (m.format !== 'MOVIE') return true;
+  // date() supplies January 1 for missing fields, which could show a film too early.
+  const start = m.startDate;
+  return !!(start?.year && start.month && start.day) && filmReleased(date(start));
+}
 
 /** "Show Season 2", "Show 2nd Season Part 2", "Show III" → "show" */
 function baseName(title: string): string {
@@ -341,7 +351,6 @@ function listPage(args: string, page: number): Promise<Card[]> {
   });
 }
 
-const OUT = 'status_in:[RELEASING,FINISHED,HIATUS]';
 const SERIES = `format_in:[TV,TV_SHORT,ONA],${OUT}`;
 const FILMS = `format:MOVIE,${OUT}`;
 
@@ -368,7 +377,7 @@ export function animeRows(): Row[] {
   ];
 }
 
-const found = new Map<string, Card[]>();
+const found = new Map<string, { at: number; list: Card[] }>();
 
 /**
  * Search. AniList doesn't know Ukrainian names, so for Cyrillic letters TMDB is asked only
@@ -377,24 +386,24 @@ const found = new Map<string, Card[]>();
 export async function aniSearch(query: string): Promise<Card[]> {
   const key = query.trim().toLowerCase();
   const old = found.get(key);
-  if (old) return old;
+  if (old && Date.now() - old.at < FRESH) return old.list;
   let list: Card[] = [];
   if (/[а-яёіїєґ]/i.test(key)) {
     const hits = (await animeHits(query)).slice(0, 5);
     if (hits.length) {
       const body = hits.map(
-        (x, i) => `p${i}:Page(perPage:8){media(search:${JSON.stringify(x.name)},type:ANIME,sort:SEARCH_MATCH,isAdult:false){${FIELDS} ${CARD}}}`,
+        (x, i) => `p${i}:Page(perPage:8){media(search:${JSON.stringify(x.name)},type:ANIME,isAdult:false,${SEARCH}){${FIELDS} ${CARD}}}`,
       );
       const data = await gql(`query{${body.join(' ')}}`);
       hits.forEach((x, i) => {
-        const all: any[] = data[`p${i}`]?.media || [];
+        const all: any[] = (data[`p${i}`]?.media || []).filter(isOut);
         const m = pickRoot(all.map(toMedia), x.type, [x.name], x.date);
         if (m) list.push(toCard(all.find((y) => y.id === m.id)));
       });
       list = onePerShow(list);
     }
-  } else list = await listPage(`search:${JSON.stringify(query.trim())},${OUT},format_not:MUSIC,sort:SEARCH_MATCH`, 1);
-  found.set(key, list);
+  } else list = await listPage(`search:${JSON.stringify(query.trim())},${SEARCH}`, 1);
+  found.set(key, { at: Date.now(), list });
   if (found.size > 50) found.delete(found.keys().next().value!);
   return list;
 }

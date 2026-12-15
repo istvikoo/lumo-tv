@@ -81,9 +81,11 @@ export function toCard(r: any, forceType?: 'movie' | 'tv'): Card | null {
   };
 }
 
-/** A film whose release date has come. No date = not known to be out. Series are not checked. */
+/** TMDB and AniList use the same UTC cutoff for film premieres. */
+export const filmReleased = (date?: string) => !!date && date <= day(0);
+
 const released = (r: any, type?: 'movie' | 'tv') =>
-  (type || r.media_type) !== 'movie' || (!!r.release_date && r.release_date <= day(0));
+  (type || r.media_type) !== 'movie' || filmReleased(r.release_date);
 
 /** Anime has its own section with data from AniList (anilist.ts): it is never shown from TMDB. */
 const isJapaneseAnimation = (r: any) => r.original_language === 'ja' && (r.genre_ids || []).includes(16);
@@ -308,7 +310,7 @@ export function details(type: 'movie' | 'tv', id: number) {
 export async function animeHits(query: string): Promise<{ type: 'movie' | 'tv'; name: string; date: string }[]> {
   const ask = async (type: 'movie' | 'tv') =>
     ((await tmdb(`/search/${type}`, { page: 1, query, include_adult: 'false' })).results || [])
-      .filter(isJapaneseAnimation)
+      .filter((r: any) => isJapaneseAnimation(r) && released(r, type))
       .map((r: any) => ({
         type,
         name: r.original_name || r.original_title || '',

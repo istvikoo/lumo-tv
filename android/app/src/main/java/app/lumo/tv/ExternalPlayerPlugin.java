@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 
 import androidx.activity.result.ActivityResult;
@@ -131,7 +132,8 @@ public class ExternalPlayerPlugin extends Plugin {
         PackageManager pm = getContext().getPackageManager();
         Intent probe = new Intent(Intent.ACTION_VIEW);
         probe.setDataAndType(Uri.parse("http://127.0.0.1/stream/video.mkv?play"), "video/*");
-        List<ResolveInfo> found = pm.queryIntentActivities(probe, PackageManager.MATCH_ALL);
+        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PackageManager.MATCH_ALL : 0;
+        List<ResolveInfo> found = pm.queryIntentActivities(probe, flags);
         Set<String> seen = new LinkedHashSet<>();
         JSArray list = new JSArray();
         String own = getContext().getPackageName();

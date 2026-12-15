@@ -1,6 +1,6 @@
 import { proxyConfig, parseProxyUrl, saveProxy, type ProxyRequest } from '../src/proxy';
 import { imageUrl } from '../src/proxyImages';
-import { checkAniList } from '../src/api/anilist';
+import { aniSearch, checkAniList } from '../src/api/anilist';
 import { testSource } from '../src/api/parser';
 import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
@@ -42,8 +42,65 @@ eq(
 );
 eq('nothing at all', titles(undefined as any), []);
 
+async function animeSearch() {
+  const date = (offset: number) => {
+    const [year, month, dayOfMonth] = day(offset).split('-').map(Number);
+    return { year, month, day: dayOfMonth };
+  };
+  const hit = (offset: number) => ({ ...cartoon('Завтра', 'ja'), original_title: '明日', release_date: day(offset) });
+  const movie = { id: 11, format: 'MOVIE', title: { native: '明日', romaji: 'Tomorrow' }, startDate: date(0), status: 'FINISHED' };
+  const upcoming = { ...movie, id: 12, status: 'NOT_YET_RELEASED', startDate: date(1) };
+  let movies = [hit(1)];
+  let shows: unknown[] = [];
+  let media: unknown[] = [upcoming];
+  const queries: string[] = [];
+  (globalThis as any).window = { lumo: {
+    fetch: async (url: string, opts: { body: string }) => {
+      if (url.includes('/search/')) {
+        return { status: 200, text: JSON.stringify({ results: url.includes('/search/movie') ? movies : shows }) };
+      }
+      queries.push(JSON.parse(opts.body).query);
+      return { status: 200, text: JSON.stringify({ data: { p0: { media } } }) };
+    },
+  } };
+  const ids = async (q: string) => (await aniSearch(q)).map(c => c.id);
+  eq('Cyrillic: no unreleased film', await ids('Завтра'), []);
+  eq('no AniList request for future TMDB films', queries.length, 0);
+
+  movies = [hit(0)];
+  media = [
+    { ...upcoming, startDate: date(0) }, { ...movie, id: 13, status: 'CANCELLED' },
+    { ...movie, id: 14, startDate: date(1) }, movie,
+  ];
+  eq('Cyrillic: discard cancelled and upcoming matches before picking the root', await ids('Сьогодні'), [-11]);
+  eq('Cyrillic: request only released anime and exclude music', queries[queries.length - 1]?.includes('status_in:[RELEASING,FINISHED,HIATUS],format_not:MUSIC'), true);
+  media = [{ ...movie, startDate: date(1) }];
+  eq('Cyrillic: a future AniList date wins over a stale status', await ids('Прем’єра'), []);
+  media = [
+    movie, { ...movie, id: 15, title: { romaji: 'Later' }, startDate: date(1) },
+    { ...movie, id: 16, title: { romaji: 'Unknown' }, startDate: null },
+    { ...movie, id: 19, title: { romaji: 'Incomplete' }, startDate: { year: date(0).year } },
+    { id: 17, format: 'TV', status: 'RELEASING', title: { romaji: 'Series' } },
+    { id: 18, format: 'MUSIC', status: 'FINISHED', title: { romaji: 'Song' } },
+  ];
+  eq('Latin: today and airing shows stay, future and undated films are skipped', await ids('Tomorrow'), [-11, -17]);
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 601000;
+    media = [{ ...movie, id: 20 }];
+    eq('a new release can appear after the search cache expires', await ids('Прем’єра'), [-20]);
+  } finally {
+    Date.now = now;
+  }
+  movies = [];
+  shows = [{ genre_ids: [16], original_language: 'ja', original_name: '明日', first_air_date: day(0) }];
+  media = [{ ...movie, id: 21, format: 'TV', status: 'HIATUS' }];
+  eq('Cyrillic: shows on hiatus stay searchable', await ids('Серіал'), [-21]);
+}
+
 async function requests() {
   settings().tmdbApi = 'https://mock.invalid';
+  await animeSearch();
   let count = 0;
   let fail = false;
   const bridge = {
