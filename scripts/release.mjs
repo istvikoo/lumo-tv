@@ -56,6 +56,8 @@ if (!dry) {
 
 // private values to keep out of the build
 const secrets = [];
+// Only the public report URL may share a hostname with private sync settings.
+const reportUrl = 'https://sync.istvi1.pp.ua/stats/report';
 const env = { ...process.env };
 if (fs.existsSync('.env.local')) {
   for (const line of fs.readFileSync('.env.local', 'utf8').split(/\r?\n/)) {
@@ -75,6 +77,7 @@ if (fs.existsSync('.env.local')) {
 if (!secrets.length) console.warn('! .env.local не знайдено: нема з чим звірити збірку');
 // the public build's catalog: the TMDB proxy (proxy/tmdb-worker.js, Cloudflare) adds the key itself, so the
 // catalog works at once without a key on the device. Not a secret: it only reads the catalog, rate-limited.
+env.VITE_STATS_URL = reportUrl;
 env.VITE_TMDB_API = 'https://lumo-tmdb.lumo-appapi.workers.dev/3';
 
 // Firebase (sync with own accounts) goes into the public build too, at the user's request (2026-12-10): its web key is
@@ -107,13 +110,16 @@ const found = (text, s) =>
   s.length >= 8 ? text.includes(s) : new RegExp(`["'\`:/@=]${esc(s)}["'\`:@&]`).test(text);
 function check(file) {
   for (const chunk of contents(file)) {
-    const text = chunk.toString('latin1');
+    const text = chunk.toString('latin1').replaceAll(reportUrl, '');
     for (const s of secrets) if (found(text, s)) die(`У ${file} знайдено приватне значення (${s.length} символів). Нічого не опубліковано.`);
   }
 }
 const walk = (dir) =>
   fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
-walk('dist').forEach(check);
+const built = walk('dist');
+built.forEach(check);
+if (!built.some(file => file.endsWith('.js') && fs.readFileSync(file).includes(reportUrl)))
+  die('У збірці відсутня адреса статистики');
 console.log('✓ dist без приватних значень');
 
 const assets = path.join('release', 'github');
