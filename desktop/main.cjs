@@ -12,6 +12,21 @@ const DEV_URL = process.env.LUMO_DEV_URL; // e.g. http://localhost:5173 for live
 
 /* ---------------- window ---------------- */
 
+// Only the Lumo-specific digest leaves the main process.
+ipcMain.handle('lumo:statsCode', async () => {
+  const exec = require('node:util').promisify(require('node:child_process').execFile);
+  const { stdout } = WIN
+    ? await exec(path.join(process.env.SystemRoot, 'System32', 'reg.exe'),
+        ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'], { windowsHide: true })
+    : await exec('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']);
+  const id = (WIN ? /MachineGuid\s+REG_SZ\s+([\da-f-]+)/i : /"IOPlatformUUID"\s*=\s*"([\da-f-]+)"/i).exec(stdout)?.[1];
+  if (!id) throw new Error('Device code unavailable');
+  const hash = require('node:crypto').createHash('sha256').update('lumo|' + id.toLowerCase()).digest();
+  const bits = hash.readUIntBE(0, 5);
+  return Array.from({ length: 8 }, (_, i) =>
+    '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[Math.floor(bits / 32 ** (7 - i)) % 32]).join('');
+});
+
 let win = null;
 
 function createWindow() {

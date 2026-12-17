@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('lumo', {
     send: input => ipcRenderer.invoke('proxy:send', input),
     cancel: async input => ipcRenderer.send('proxy:cancel', input),
   },
+  statsCode: () => ipcRenderer.invoke('lumo:statsCode'),
   os: process.platform, // darwin / win32
   cancelFetch: (id) => ipcRenderer.send('lumo:cancelFetch', id),
   fetch: (url, init) => ipcRenderer.invoke('lumo:fetch', url, init),

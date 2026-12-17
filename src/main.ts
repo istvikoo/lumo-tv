@@ -1,3 +1,4 @@
+import { installStats } from './telemetry';
 import './styles.css';
 import { installLogCapture } from './log';
 import { installDebug } from './debug';
@@ -5,6 +6,7 @@ import { installDeepLinks } from './deeplink';
 
 installLogCapture();
 installDebug();
+installStats();
 import { Capacitor } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { move, focusFirst, mark, type Dir } from './nav';

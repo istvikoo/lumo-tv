@@ -1,5 +1,8 @@
 // English interface texts, keyed by the Ukrainian text (see src/i18n.ts). Generated and checked by npm run test:i18n.
 export const EN: Record<string, string> = {
+  'Приватність': 'Privacy',
+  'Надсилати статистику': 'Share usage statistics',
+  'Lumo надсилає стабільний код пристрою, кількість запусків, версію, платформу, мову, розмір екрана та кількість ядер. Історія переглядів і пошук залишаються поза звітом. Вимкнення зупиняє звіти й скидає лічильники. Код зберігається при повторному ввімкненні.': 'Lumo sends a stable device code, launch count, version, platform, language, screen size and core count. Reports exclude watch history and searches. Turning this off stops reports and resets counters. The code stays the same when re-enabled.',
   '{0} мс': '{0} ms',
   'Адреса проксі': 'Proxy address',
   'Введи домен або IPv4. Можна вставити повну адресу, наприклад socks5://host:1080.': 'Enter a domain or IPv4 address, or paste a URL such as socks5://host:1080.',

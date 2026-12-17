@@ -3,6 +3,7 @@ import { settings } from './store';
 
 /** Bridge exposed by the macOS (Electron) preload script. */
 export interface DesktopBridge {
+  statsCode(): Promise<string>;
   proxy?: import('./proxy').ProxyBridge;
   /** darwin / win32 (0.30.0) */
   os?: string;

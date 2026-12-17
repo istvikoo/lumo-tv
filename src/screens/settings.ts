@@ -1,3 +1,4 @@
+import { statsAvailable, statsEnabled, setStats } from '../telemetry';
 // Settings, two panes (0.25.0, the user's choice «A · дві панелі»): sections on the left, their rows on the right.
 // Every row is «name · value ›»; OK opens a list (askChoice) or the text input, switches a yes / no at once,
 // or does what an action row says. Remote: a section is opened by moving onto it, "right" goes into it.
@@ -240,6 +241,14 @@ export function settingsScreen(): Screen {
         }),
       );
     out.push(note(t('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.')));
+    if (statsAvailable) {
+      out.push(sub(t('Приватність')));
+      out.push(row(t('Надсилати статистику'), statsEnabled() ? t('Так') : t('Ні'), () => {
+        setStats(!statsEnabled());
+        redraw();
+      }));
+      out.push(note(t('Lumo надсилає стабільний код пристрою, кількість запусків, версію, платформу, мову, розмір екрана та кількість ядер. Історія переглядів і пошук залишаються поза звітом. Вимкнення зупиняє звіти й скидає лічильники. Код зберігається при повторному ввімкненні.')));
+    }
     return out;
   }
 
