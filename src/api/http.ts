@@ -1,9 +1,7 @@
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { routeProxy, proxyRequest, type Route } from '../proxy';
 import { log } from '../log';
 import { t } from '../i18n';
-// On Android, CapacitorHttp patches window.fetch to go through native code;
-// on macOS requests go through Electron's main process. Either way CORS does
-// not apply to Prowlarr / Jackett / TorrServer.
 
 /** HTTP error that keeps the status code (e.g. 404 from TorrServer). */
 export class HttpError extends Error {
@@ -61,6 +59,15 @@ export async function request<T = any>(
   const doFetch = async () => {
     let res: Response;
     try {
+      // Capacitor 6 can leave GET requests in WebView, subject to CORS.
+      if (opts.route === 'parser' && (opts.method ?? 'GET') === 'GET' &&
+          body === undefined && Capacitor.getPlatform() === 'android') {
+        const r = await CapacitorHttp.get({
+          url, headers, connectTimeout: timeout, readTimeout: timeout,
+        });
+        if (ctrl?.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        return { status: r.status, text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data) };
+      }
       res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
     } catch (e: any) {
       if (opts.signal?.aborted) throw e;
