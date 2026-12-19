@@ -142,14 +142,18 @@ export function settingsScreen(): Screen {
     return r;
   };
 
-  const testRow = (label: string, fn: () => Promise<string>) =>
+  let checks = new AbortController();
+  const testRow = (label: string, fn: (signal: AbortSignal) => Promise<string>) =>
     actionRow(label, async (set) => {
+      const { signal } = checks;
       set(t('Перевіряю…'));
       try {
-        const msg = await fn();
+        const msg = await fn(signal);
+        if (signal.aborted) return;
         set('✓');
         toast('✓ ' + msg, 4000);
       } catch (e: any) {
+        if (signal.aborted) return;
         set('✗');
         toast('✗ ' + (e?.message || e), 6000);
       }
@@ -350,16 +354,28 @@ export function settingsScreen(): Screen {
     const shown = cur === 'any' ? t('Будь-який') : knownTrackers().find((x) => x.toLowerCase() === cur.toLowerCase()) || cur;
     const r = row(t('Бажаний трекер'), shown, async () => {
       val.textContent = t('Оновлюю список…');
+      const ctrl = new AbortController();
+      const { signal } = checks;
+      const cancel = () => ctrl.abort();
+      signal.addEventListener('abort', cancel);
+      let timer: ReturnType<typeof setTimeout>;
+      const expired = new Promise<null>(resolve => {
+        timer = setTimeout(() => { cancel(); resolve(null); }, 4000);
+      });
       let list = items(knownTrackers());
       try {
-        const res = await Promise.race([loadTrackers(), new Promise<null>((ok) => setTimeout(() => ok(null), 4000))]);
-        if (res) {
+        const res = await Promise.race([loadTrackers(ctrl.signal), expired]);
+        if (res && !ctrl.signal.aborted) {
           list = items(res.list);
           if (res.failed.length) toast(t('Не відповіло: ') + res.failed.join(', '), 4000);
         }
       } catch {
         /* the known list is enough */
+      } finally {
+        clearTimeout(timer!);
+        signal.removeEventListener('abort', cancel);
       }
+      if (signal.aborted) return;
       val.textContent = shown;
       const now = settings().pickTracker.trim() || 'any';
       const match = list.find((x) => x.id.toLowerCase() === now.toLowerCase())?.id || now;
@@ -648,13 +664,13 @@ export function settingsScreen(): Screen {
     );
     out.push(textRow(t('Адреса'), 'parserUrl', { placeholder: t('напр. 192.168.1.10:9696') }));
     out.push(textRow(t('API ключ'), 'parserKey', { secret: true, placeholder: t('не вказано') }));
-    out.push(testRow(t('Перевірити парсер'), () => testSource('main')));
+    out.push(testRow(t('Перевірити парсер'), signal => testSource('main', signal)));
 
     out.push(sub(t('Додаткове джерело (Jackett API)')));
     out.push(toggleRow(t('Увімкнено'), 'src2On'));
     out.push(textRow(t('Адреса'), 'src2Url', { placeholder: t('напр. https://jac.red') }));
     out.push(textRow(t('API ключ (якщо треба)'), 'src2Key', { secret: true, placeholder: t('без ключа') }));
-    out.push(testRow(t('Перевірити джерело'), () => testSource('extra')));
+    out.push(testRow(t('Перевірити джерело'), signal => testSource('extra', signal)));
 
     out.push(sub(t('Віддалений конфіг')));
     out.push(textRow(t('Адреса конфігу (JSON)'), 'configUrl', { placeholder: t('не вказано') }));
@@ -805,9 +821,9 @@ export function settingsScreen(): Screen {
           update({ [key]: value });
         } catch (e) { toast((e as Error).message); }
       });
-    const check = (label: string, fn: () => Promise<unknown>) => testRow(label, async () => {
+    const check = (label: string, fn: (signal: AbortSignal) => Promise<unknown>) => testRow(label, async signal => {
       const start = Date.now();
-      await fn();
+      await fn(signal);
       return label + ' · ' + t('{0} мс', Date.now() - start);
     });
     const out = [
@@ -842,9 +858,9 @@ export function settingsScreen(): Screen {
         check(t('Перевірити AniList'), checkAniList),
       );
       if (p.parser) {
-        if (settings().parserUrl) out.push(check(t('Перевірити парсер'), () => testSource('main')));
+        if (settings().parserUrl) out.push(check(t('Перевірити парсер'), signal => testSource('main', signal)));
         if (settings().src2On === '1' && settings().src2Url)
-          out.push(check(t('Перевірити джерело'), () => testSource('extra')));
+          out.push(check(t('Перевірити джерело'), signal => testSource('extra', signal)));
       }
     }
     return out;
@@ -874,6 +890,8 @@ export function settingsScreen(): Screen {
   }
 
   function drawPane() {
+    checks.abort();
+    checks = new AbortController();
     const back = touch()
       ? h('div', { f: true, class: 'set-back', onclick: () => closePhone() }, t('‹ Усі налаштування'))
       : null;
@@ -902,6 +920,7 @@ export function settingsScreen(): Screen {
   }
 
   function closePhone() {
+    checks.abort();
     opened = false;
     split.classList.remove('opened');
     const c = cats.querySelector<HTMLElement>(`[data-cat="${cat}"]`);
@@ -940,7 +959,7 @@ export function settingsScreen(): Screen {
 
   return {
     el,
-    destroy: () => { pairing = null; },
+    destroy: () => { checks.abort(); pairing = null; },
     onBack: () => {
       if (touch() && opened) {
         closePhone();

@@ -1,7 +1,7 @@
 import { proxyConfig, parseProxyUrl, saveProxy, type ProxyRequest } from '../src/proxy';
 import { imageUrl } from '../src/proxyImages';
 import { aniSearch, checkAniList } from '../src/api/anilist';
-import { testSource } from '../src/api/parser';
+import { searchOne, testSource, type Source } from '../src/api/parser';
 import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
 import { settings } from '../src/store';
@@ -103,10 +103,12 @@ async function requests() {
   await animeSearch();
   let count = 0;
   let fail = false;
+  let parserText = '{"version":"1.0"}';
   const bridge = {
-    fetch: async () => {
+    fetch: async (url: string) => {
       count++;
       if (fail) throw new Error('offline');
+      if (url.startsWith('http://parser.invalid')) return { status: 200, text: parserText };
       return { status: 200, text: '{"results":[]}' };
     },
   };
@@ -144,7 +146,7 @@ async function requests() {
     seal: async () => ({ secret: 'encrypted' }),
     send: async (req: ProxyRequest) => {
       calls.push(req);
-      return { status: fail ? 407 : 200, text: req.image ? 'data:image/png;base64,QQ==' : '{"data":{}}' };
+      return { status: fail ? 407 : 200, text: req.image ? 'data:image/png;base64,QQ==' : req.url.startsWith('http://parser.invalid') ? parserText : '{"data":{}}' };
     },
   };
   saveProxy({ ...await parseProxyUrl('socks5://demo:private@localhost:1080'), enabled: true, catalog: true });
@@ -174,6 +176,27 @@ async function requests() {
   fail = true;
   eq('proxy error rejects', await testSource('main').then(() => false, () => true), true);
   eq('no direct retry', count, 138);
+  fail = false;
+  settings().src2Url = settings().parserUrl;
+  const src: Source = { type: 'prowlarr', name: 'test', url: settings().parserUrl, key: '' };
+  const rejected = (p: Promise<unknown>) => p.then(() => false, () => true);
+  for (const body of ['<html>Login</html>', '', '{}', '{"error":"invalid key"}']) {
+    parserText = body;
+    eq('reject invalid status: ' + body, await rejected(testSource('main')), true);
+    eq('reject invalid Jackett response: ' + body, await rejected(testSource('extra')), true);
+    eq('reject invalid Prowlarr search: ' + body, await rejected(searchOne(src, 'test')), true);
+  }
+  parserText = '[]';
+  eq('empty Prowlarr search', await searchOne(src, 'test'), []);
+  parserText = '{"Results":[]}';
+  eq('empty Jackett search', await searchOne({ ...src, type: 'jackett' }, 'test'), []);
+  const check = new AbortController();
+  let stopped = 0;
+  (window.lumo as any).proxy.cancel = async ({ id }: { id: number }) => { stopped = id; };
+  const pending = testSource('main', check.signal);
+  check.abort();
+  eq('cancel parser check', await pending.catch(e => e.name), 'AbortError');
+  eq('cancel correct request', stopped, calls[calls.length - 1].id);
 }
 requests().then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');

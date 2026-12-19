@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Iterator;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.crypto.*;
 import javax.crypto.spec.GCMParameterSpec;
 import okhttp3.*;
@@ -18,7 +19,10 @@ import okhttp3.*;
 @CapacitorPlugin(name = "LumoProxy")
 public class LumoProxyPlugin extends Plugin {
     private final ExecutorService pool = Executors.newFixedThreadPool(7);
-    private final ConcurrentMap<Integer, Call> active = new ConcurrentHashMap<>();
+    private final ConcurrentMap<Integer, AtomicReference<Call>> active = new ConcurrentHashMap<>();
+    private final OkHttpClient direct = new OkHttpClient.Builder()
+        .followRedirects(false).followSslRedirects(false)
+        .readTimeout(60, TimeUnit.SECONDS).build();
     private String previous;
     private ProxyTransport transport;
     private static final String ALIAS = "lumo-proxy-v1";
@@ -70,29 +74,48 @@ public class LumoProxyPlugin extends Plugin {
     }
 
     @PluginMethod public void cancel(PluginCall c) {
-        Call call = active.get(c.getInt("id"));
+        AtomicReference<Call> slot = active.remove(c.getInt("id"));
+        Call call = slot == null ? null : slot.get();
         if (call != null) call.cancel();
         c.resolve();
     }
 
     @PluginMethod public void send(PluginCall c) {
+        execute(c, false);
+    }
+
+    @PluginMethod public void parserGet(PluginCall c) {
+        execute(c, true);
+    }
+
+    private void execute(PluginCall c, boolean parserGet) {
+        int id = c.getInt("id");
+        // Register before queueing so cancellation also covers the wait for a worker.
+        AtomicReference<Call> slot = new AtomicReference<>();
+        active.put(id, slot);
+        long end = android.os.SystemClock.elapsedRealtime() + c.getInt("timeout");
         pool.execute(() -> {
-            int id = c.getInt("id");
             try {
-                ProxyTransport proxy = client(c.getObject("proxy"));
+                ProxyTransport proxy = parserGet ? null : client(c.getObject("proxy"));
                 Request.Builder builder = new Request.Builder().url(c.getString("url"));
                 JSObject headers = c.getObject("headers");
                 for (Iterator<String> it = headers.keys(); it.hasNext();) {
                     String k = it.next();
                     builder.header(k, headers.getString(k));
                 }
-                if ("POST".equals(c.getString("method"))) builder.post(RequestBody.create(c.getString("body", ""), MediaType.get("application/json")));
-                boolean image = c.getBoolean("image", false);
+                if (!parserGet && "POST".equals(c.getString("method"))) builder.post(RequestBody.create(c.getString("body", ""), MediaType.get("application/json")));
+                boolean image = !parserGet && c.getBoolean("image", false);
                 Request request = builder.build();
-                long end = android.os.SystemClock.elapsedRealtime() + c.getInt("timeout");
                 for (int hop = 0; hop <= 4; hop++) {
-                    Call call = proxy.call(request, Math.max(1, end - android.os.SystemClock.elapsedRealtime()));
-                    active.put(id, call);
+                    long remaining = end - android.os.SystemClock.elapsedRealtime();
+                    if (remaining <= 0) throw new InterruptedIOException();
+                    Call call;
+                    if (parserGet) {
+                        call = direct.newCall(request);
+                        call.timeout().timeout(remaining, TimeUnit.MILLISECONDS);
+                    } else call = proxy.call(request, remaining);
+                    slot.set(call);
+                    if (active.get(id) != slot) throw new IOException("Cancelled");
                     try (Response r = call.execute()) {
                         if (r.isRedirect()) {
                             HttpUrl url = request.url();
@@ -116,13 +139,18 @@ public class LumoProxyPlugin extends Plugin {
                     }
                 }
                 throw new IOException();
-            } catch (Exception e) { c.reject("Proxy unavailable"); }
-            finally { active.remove(id); }
+            } catch (InterruptedIOException e) { c.reject("Timeout", "TIMEOUT"); }
+            catch (Exception e) { c.reject("Request failed"); }
+            finally { active.remove(id, slot); }
         });
     }
 
     @Override protected void handleOnDestroy() {
-        for (Call c : active.values()) c.cancel();
+        for (AtomicReference<Call> slot : active.values()) {
+            Call call = slot.get();
+            if (call != null) call.cancel();
+        }
+        active.clear();
         pool.shutdownNow();
     }
 }

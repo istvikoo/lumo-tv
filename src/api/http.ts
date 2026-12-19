@@ -1,5 +1,5 @@
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
-import { routeProxy, proxyRequest, type Route } from '../proxy';
+import { Capacitor } from '@capacitor/core';
+import { androidParserGet, routeProxy, proxyRequest, type Route } from '../proxy';
 import { log } from '../log';
 import { t } from '../i18n';
 
@@ -62,15 +62,12 @@ export async function request<T = any>(
       // Capacitor 6 can leave GET requests in WebView, subject to CORS.
       if (opts.route === 'parser' && (opts.method ?? 'GET') === 'GET' &&
           body === undefined && Capacitor.getPlatform() === 'android') {
-        const r = await CapacitorHttp.get({
-          url, headers, connectTimeout: timeout, readTimeout: timeout,
-        });
-        if (ctrl?.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-        return { status: r.status, text: typeof r.data === 'string' ? r.data : JSON.stringify(r.data) };
+        return await androidParserGet({ url, headers, timeout }, ctrl?.signal);
       }
       res = await fetch(url, { method: opts.method || 'GET', headers, body, signal: ctrl?.signal });
     } catch (e: any) {
       if (opts.signal?.aborted) throw e;
+      if (e?.code === 'TIMEOUT') throw new Error(t('Час очікування вичерпано: ') + host(url));
       log('warn', e?.name === 'AbortError' ? 'timeout' : 'network error', redact(url));
       if (e?.name === 'AbortError') throw new Error(t('Час очікування вичерпано: ') + host(url));
       throw new Error(t('Немає з’єднання з ') + host(url));

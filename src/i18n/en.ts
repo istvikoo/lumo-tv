@@ -260,6 +260,7 @@ export const EN: Record<string, string> = {
   'Перевірити TMDB': 'Check TMDB',
   'Перевірити TorrServer': 'Check TorrServer',
   'Перевірити джерело': 'Check the source',
+  'Невірна відповідь парсера. Перевір адресу та ключ API.': 'Invalid parser response. Check the URL and API key.',
   'Перевірити парсер': 'Check the parser',
   'Перевіряю…': 'Checking…',
   'Перегляд': 'Watching',

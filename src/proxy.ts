@@ -37,7 +37,10 @@ export interface ProxyBridge {
   send(input: ProxyRequest): Promise<{ status: number; text: string }>;
   cancel(input: { id: number }): Promise<void>;
 }
-const native = registerPlugin<ProxyBridge>('LumoProxy');
+type ParserGet = Pick<ProxyRequest, 'id' | 'url' | 'headers' | 'timeout'>;
+const native = registerPlugin<ProxyBridge & {
+  parserGet(input: ParserGet): Promise<{ status: number; text: string }>;
+}>('LumoProxy');
 const unavailable = () => new Error(t('Проксі недоступний на цьому пристрої'));
 function bridge() {
   if (window.lumo?.proxy) return window.lumo.proxy;
@@ -63,6 +66,26 @@ export function validateProxy(p: ProxyConfig) {
 }
 
 let serial = 0;
+// Use the same ID space as proxied calls so cancel always targets one request.
+export async function androidParserGet(input: Omit<ParserGet, 'id'>, signal?: AbortSignal) {
+  const id = ++serial;
+  const abort = () => new DOMException('Cancelled', 'AbortError');
+  if (signal?.aborted) throw abort();
+  let cancel: () => void;
+  const cancelled = new Promise<never>((_, reject) => {
+    cancel = () => {
+      reject(abort());
+      void native.cancel({ id }).catch(() => {});
+    };
+  });
+  signal?.addEventListener('abort', cancel!);
+  try {
+    return await Promise.race([native.parserGet({ ...input, id }), cancelled]);
+  } finally {
+    signal?.removeEventListener('abort', cancel!);
+  }
+}
+
 export async function proxyRequest(input: Omit<ProxyRequest, 'id'>, signal?: AbortSignal) {
   validateProxy(input.proxy);
   const api = bridge();

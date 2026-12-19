@@ -6,6 +6,10 @@ import { read, settings, write, type ParserType } from '../store';
 import { codecOf } from '../autopick';
 import { t } from '../i18n';
 
+function invalidResponse() {
+  return new Error(t('Невірна відповідь парсера. Перевір адресу та ключ API.'));
+}
+
 function request<T>(url: string, opts: Parameters<typeof httpRequest>[1]) {
   return httpRequest<T>(url, { ...opts, route: 'parser' });
 }
@@ -125,8 +129,8 @@ export function sources(): Source[] {
   return list;
 }
 
-export async function searchOne(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
-  const list = await fetchResults(src, query, indexerId);
+export async function searchOne(src: Source, query: string, indexerId?: number, signal?: AbortSignal): Promise<TorrentResult[]> {
+  const list = await fetchResults(src, query, indexerId, signal);
   remember(src, list.flatMap((r) => r.trackers));
   return list;
 }
@@ -150,19 +154,20 @@ export function knownTrackers(): string[] {
 }
 
 /** Ask the sources: Prowlarr has a list; for the others one sample search shows their trackers. */
-export async function loadTrackers(): Promise<{ list: string[]; failed: string[] }> {
+export async function loadTrackers(signal?: AbortSignal): Promise<{ list: string[]; failed: string[] }> {
   const failed: string[] = [];
   await Promise.all(
     sources().map(async (src) => {
       try {
         if (src.type === 'prowlarr') {
           const data = await request<any[]>(`${normalizeUrl(src.url)}/api/v1/indexer`, {
-            headers: { 'X-Api-Key': src.key.trim() },
+            signal, headers: { 'X-Api-Key': src.key.trim() },
           });
-          const on = (Array.isArray(data) ? data : []).filter((x) => x.enable && x.protocol !== 'usenet');
+          if (!Array.isArray(data)) throw invalidResponse();
+          const on = data.filter((x) => x.enable && x.protocol !== 'usenet');
           remember(src, on.flatMap((x) => parseTrackers(x.name)));
         } else if ((read<Seen>('trackers', {})[src.url] || []).length < 6) {
-          await searchOne(src, 'Matrix 1999');
+          await searchOne(src, 'Matrix 1999', undefined, signal);
         }
       } catch {
         failed.push(src.name);
@@ -172,14 +177,15 @@ export async function loadTrackers(): Promise<{ list: string[]; failed: string[]
   return { list: knownTrackers(), failed };
 }
 
-async function fetchResults(src: Source, query: string, indexerId?: number): Promise<TorrentResult[]> {
+async function fetchResults(src: Source, query: string, indexerId?: number, signal?: AbortSignal): Promise<TorrentResult[]> {
   const base = normalizeUrl(src.url);
   if (src.type === 'prowlarr') {
     const url =
       `${base}/api/v1/search?type=search&limit=200&query=${encodeURIComponent(query)}` +
       (indexerId ? `&indexerIds=${indexerId}` : '');
-    const data = await request<any[]>(url, { headers: { 'X-Api-Key': src.key.trim() }, timeout: 60000 });
-    return (Array.isArray(data) ? data : []).map((r) => withTrackers({
+    const data = await request<any[]>(url, { signal, headers: { 'X-Api-Key': src.key.trim() }, timeout: 60000 });
+    if (!Array.isArray(data)) throw invalidResponse();
+    return data.map((r) => withTrackers({
       title: r.title || '',
       trackers: parseTrackers(r.indexer || ''),
       size: r.size || 0,
@@ -196,8 +202,9 @@ async function fetchResults(src: Source, query: string, indexerId?: number): Pro
   const url =
     `${base}/api/v2.0/indexers/all/results?apikey=${encodeURIComponent(src.key.trim())}` +
     `&Query=${encodeURIComponent(query)}`;
-  const data = await request<any>(url, { timeout: 60000 });
-  return ((data && data.Results) || []).map((r: any) => withTrackers({
+  const data = await request<any>(url, { signal, timeout: 60000 });
+  if (!Array.isArray(data?.Results)) throw invalidResponse();
+  return data.Results.map((r: any) => withTrackers({
     title: r.Title || '',
     trackers: parseTrackers(r.Tracker || r.TrackerId || ''),
     size: r.Size || 0,
@@ -263,14 +270,15 @@ export async function searchBound(
 }
 
 /** Check one configured source (index in sources()). */
-export async function testSource(which: 'main' | 'extra'): Promise<string> {
+export async function testSource(which: 'main' | 'extra', signal?: AbortSignal): Promise<string> {
   const s = settings();
   if (which === 'main') {
     if (!s.parserUrl.trim()) throw new Error(t('Адресу парсера не вказано'));
     const base = normalizeUrl(s.parserUrl);
     if (s.parserType === 'prowlarr') {
-      const st = await request<any>(`${base}/api/v1/system/status`, { headers: { 'X-Api-Key': s.parserKey.trim() } });
-      return 'Prowlarr ' + (st?.version || 'OK');
+      const st = await request<any>(`${base}/api/v1/system/status`, { signal, headers: { 'X-Api-Key': s.parserKey.trim() } });
+      if (typeof st?.version !== 'string' || !st.version.trim()) throw invalidResponse();
+      return 'Prowlarr ' + st.version;
     }
   }
   const src: Source =
@@ -278,6 +286,6 @@ export async function testSource(which: 'main' | 'extra'): Promise<string> {
       ? { name: 'Jackett', type: 'jackett', url: s.parserUrl, key: s.parserKey }
       : { name: hostName(s.src2Url), type: 'jackett', url: s.src2Url, key: s.src2Key };
   if (!src.url.trim()) throw new Error(t('Адресу не вказано'));
-  const r = await searchOne(src, 'Matrix 1999');
+  const r = await searchOne(src, 'Matrix 1999', undefined, signal);
   return t('{0} OK, тестовий пошук: {1} результатів', src.name, r.length);
 }
