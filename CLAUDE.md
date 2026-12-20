@@ -351,7 +351,7 @@ This Mac exits to the internet via NL (VPN); jac.red returns 403 to curl but wor
 
 - Stream auth via URL userinfo may fail in ExoPlayer-based players (Just Player) / MX → could pass `headers` extra for MX. Needs a device test.
 - Anime: check the search, the automatic choice and following with real releases (jac.red only in usual use) and on a device.
-- Minor: base32 vs hex infohash not deduped; TMDB cache never evicts; Electron has no single-instance lock.
+- Minor: base32 vs hex infohash not deduped.
 - History = titles that were **played** (`addHistory` in `finish()`, playback.ts, so also after a kill; not if no player opened). Opening a page never adds anything, at the user's request (until v0.14.6 it did, so old entries may be just opened).
 - Cartoons follow-ups offered, not done: age split (0–6 / 6–12 / adult by certification), kids mode with PIN, Ukrainian dub first in torrent list, franchise collections.
 - Ideas offered to user, not done: genres screen + filter (year/country/rating), "new digital releases", Ukrainian content row, collections, home row config via gist.

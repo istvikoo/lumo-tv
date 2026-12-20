@@ -1,6 +1,12 @@
-require('./proxy.cjs').install(require('electron'));
 // Lumo for macOS: Electron shell around the same web UI as the Android TV app.
 const { app, BrowserWindow, ipcMain, net, shell, Menu } = require('electron');
+app.setName('Lumo');
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+  return;
+}
+
+require('./proxy.cjs').install(require('electron'));
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,6 +34,17 @@ ipcMain.handle('lumo:statsCode', async () => {
 });
 
 let win = null;
+let linksReady = false;
+
+function showWindow() {
+  if (!win) {
+    if (app.isReady()) createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
 
 function createWindow() {
   win = new BrowserWindow({
@@ -50,6 +67,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
+  win.webContents.on('did-navigate', () => { linksReady = false; });
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
@@ -341,15 +359,27 @@ app.on('before-quit', () => tsStop());
 
 const pendingUrls = [];
 function sendUrl(url) {
-  if (win && !win.webContents.isLoading()) win.webContents.send('lumo:url', url);
+  if (win && linksReady) win.webContents.send('lumo:url', url);
   else pendingUrls.push(url);
 }
 app.on('open-url', (e, url) => {
   e.preventDefault();
   sendUrl(url);
-  if (win) win.show();
+  showWindow();
 });
-ipcMain.on('lumo:url-ready', () => {
+// Windows passes protocol links on the command line, including on a second launch.
+function readLaunchUrl(argv) {
+  const url = argv.find(arg => /^lumo:\/\//i.test(arg));
+  if (url) sendUrl(url);
+}
+if (WIN) readLaunchUrl(process.argv);
+app.on('second-instance', (_event, argv) => {
+  showWindow();
+  readLaunchUrl(argv);
+});
+ipcMain.on('lumo:url-ready', (event) => {
+  if (!win || event.sender !== win.webContents) return;
+  linksReady = true;
   while (pendingUrls.length) win.webContents.send('lumo:url', pendingUrls.shift());
 });
 app.setAsDefaultProtocolClient('lumo');
@@ -418,13 +448,10 @@ ipcMain.handle('lumo:update', async (e, url) => {
 
 /* ---------------- lifecycle ---------------- */
 
-app.setName('Lumo');
 app.whenReady().then(() => {
   buildMenu();
-  createWindow();
-  app.on('activate', () => {
-    if (!win) createWindow();
-  });
+  if (!win) createWindow();
+  app.on('activate', showWindow);
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
