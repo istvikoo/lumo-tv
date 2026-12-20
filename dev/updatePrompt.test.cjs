@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   const page = win.webContents;
   await page.loadFile('../src/styles.css');
   const code = buildSync({
-    stdin: { contents: "export * from './src/ui/updatePrompt'; export { grabbed } from './src/input';", resolveDir: process.cwd() },
+    stdin: { contents: "export * from './src/ui/updatePrompt'; export { newestBuild, checkUpdate } from './src/update'; export { grabbed } from './src/input';", resolveDir: process.cwd() },
     bundle: true, globalName: 'promptTest', write: false,
     define: { 'import.meta.env': '{}', __APP_VERSION__: '"1.0.0"' },
   }).outputFiles[0].text;
@@ -38,6 +38,29 @@ app.whenReady().then(async () => {
   await run('finish({error:"offline"})');
   assert.equal(await run('document.activeElement.matches(".primary") && document.body.innerText.includes("offline")'), true);
   assert.equal(await run('promptTest.grabbed("right"); promptTest.grabbed("ok"); document.activeElement.id'), 'prev');
+  await run(`
+    const release = (tag_name, name, extra = {}) => ({
+      tag_name, body: ' ' + tag_name + ' ', assets: [{ name, state: 'uploaded', browser_download_url: tag_name + '/' + name }], ...extra
+    });
+    const builds = [
+      release('v1.12.0', 'Lumo-mac.zip'), release('v1.10.0', 'Lumo.apk'),
+      release('v1.9.0', 'Lumo.apk'), release('v1.11.0', 'Lumo-Setup.exe'),
+      release('v2.0.0', 'Lumo.apk', { prerelease: true }), release('v3.0.0', 'Lumo.apk', { draft: true })
+    ];
+  `);
+  assert.deepEqual(await run("promptTest.newestBuild(builds, 'Lumo.apk')"), {
+    version: '1.10.0', notes: 'v1.10.0', url: 'v1.10.0/Lumo.apk'
+  });
+  assert.equal(await run("promptTest.newestBuild(builds, 'Lumo-Setup.exe').version"), '1.11.0');
+  assert.equal(await run("promptTest.newestBuild(builds.slice(0, 1), 'Lumo.apk')"), null);
+  await run(`
+    void (window.lumo.fetch = async url => ({ status: 200, text: JSON.stringify(
+      url.endsWith('&page=1') ? Array(100).fill(builds[1]) : [builds[0]]
+    ) }));
+  `);
+  assert.equal(await run('promptTest.checkUpdate().then(r => r.version)'), '1.12.0');
+  await run("window.lumo.fetch = async () => ({ status: 200, text: '[]' }); true");
+  assert.equal(await run('promptTest.checkUpdate()'), null);
   console.log('Update prompt passed');
   app.quit();
 }).catch(e => { console.error(e); app.exit(1); });

@@ -4,13 +4,10 @@ import { isAndroid, isDesktop, isWindows } from './platform';
 import { log } from './log';
 import { t, tNative } from './i18n';
 
-/**
- * Updates from GitHub releases of the (public) repository. A release `vX.Y.Z` carries
- * `Lumo.apk` (Android TV + phone) and `Lumo-mac.zip` (Lumo.app). Published by
- * `npm run release` (scripts/release.mjs). Nothing is installed without a button press.
- */
+/** A GitHub release can contain builds for just one platform. */
 export const REPO = 'istvikoo/lumo-tv';
-const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
+const RELEASES = `https://api.github.com/repos/${REPO}/releases`;
+const PAGE_SIZE = 100;
 const KEY = 'update';
 export const UPDATE_INTERVAL = 30 * 60 * 1000;
 
@@ -60,22 +57,45 @@ export function lastCheck(): number {
   return stored()?.at || 0;
 }
 
-/** Ask GitHub for the latest release (60 requests an hour per IP without a token: plenty). */
-export async function checkUpdate(): Promise<Release | null> {
-  let r: any;
-  try {
-    r = await request<any>(LATEST, { headers: { Accept: 'application/vnd.github+json' }, timeout: 15000 });
-  } catch (e) {
-    if (!(e instanceof HttpError && e.status === 404)) throw e;
-    r = { tag_name: __APP_VERSION__, assets: [] }; // no releases yet
+interface GitHubRelease {
+  tag_name: string;
+  draft: boolean;
+  prerelease: boolean;
+  body: string | null;
+  assets: { name: string; state: string; browser_download_url: string }[];
+}
+
+/** Compare versions independently of GitHub's Latest badge and publication order. */
+export function newestBuild(releases: GitHubRelease[], filename: string): Omit<Release, 'at'> | null {
+  let best: Omit<Release, 'at'> | null = null;
+  for (const r of releases) {
+    if (r.draft || r.prerelease || !/^v?\d+\.\d+\.\d+$/.test(r.tag_name)) continue;
+    const version = r.tag_name.replace(/^v/, '');
+    if (best && compareVersions(version, best.version) <= 0) continue;
+    const asset = r.assets.find(a => a.name === filename && a.state === 'uploaded');
+    if (asset?.browser_download_url)
+      best = { version, notes: (r.body || '').trim(), url: asset.browser_download_url };
   }
-  const asset = (r.assets || []).find((a: any) => a.name === ASSET);
-  const rel: Release = {
-    version: String(r.tag_name || '').replace(/^v/, ''),
-    notes: String(r.body || '').trim(),
-    url: asset?.browser_download_url || '',
-    at: Date.now(),
-  };
+  return best;
+}
+
+export async function checkUpdate(): Promise<Release | null> {
+  let best: Omit<Release, 'at'> | null = null;
+  for (let page = 1; ; page++) {
+    let releases: GitHubRelease[];
+    try {
+      releases = await request<GitHubRelease[]>(`${RELEASES}?per_page=${PAGE_SIZE}&page=${page}`, {
+        headers: { Accept: 'application/vnd.github+json' }, timeout: 15000,
+      });
+    } catch (e) {
+      if (page === 1 && e instanceof HttpError && e.status === 404) break;
+      throw e;
+    }
+    const build = newestBuild(releases, ASSET);
+    if (build && (!best || compareVersions(build.version, best.version) > 0)) best = build;
+    if (releases.length < PAGE_SIZE) break;
+  }
+  const rel: Release = { ...(best ?? { version: __APP_VERSION__, notes: '', url: '' }), at: Date.now() };
   localStorage.setItem(KEY, JSON.stringify(rel));
   return available();
 }
