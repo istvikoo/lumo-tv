@@ -882,3 +882,21 @@ html:not(.m-touch):not(.economy) .card.focused,
 .update-prompt .update-notes { white-space: pre-line; max-height: 34vh; overflow-y: auto; font-size: 1.2rem; }
 .update-prompt .modal-buttons:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.8rem; }
 .update-prompt .btn { flex: auto; margin: 0; }
+
+/* Playback preparation stays underneath the native surface until the first frame. */
+.buffer-screen { background: #0c0e14; isolation: isolate; overflow: hidden; z-index: 100; }
+.buffer-art { position: absolute; inset: -12px; z-index: -2; background: center / cover no-repeat; filter: blur(5px); }
+.buffer-screen::after { content: ''; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(ellipse at 50% 42%, #070b126b, #06090fd9), linear-gradient(transparent, #090b12a6); }
+.buffer-back { position: absolute; left: 24px; top: 42px; width: 46px; height: 46px; border-radius: 50%;
+  font: 26px/1 system-ui; color: white; background: #ffffff19; border: 1px solid #ffffff24; cursor: pointer; }
+.buffer-back:hover { background: #ffffff38; }
+.buffer-copy { text-align: center; width: min(80vw, 980px); font-size: clamp(15px, 1.25vw, 21px); color: #ffffffe6; }
+.buffer-title { font-size: clamp(34px, 4.5vw, 80px); line-height: 1.1; letter-spacing: -.035em; font-weight: 800;
+  color: white; text-shadow: 0 3px 24px #0007; text-wrap: balance; overflow-wrap: anywhere; }
+.buffer-track { margin: 42px auto 18px; width: min(32vw, 420px); height: 4px; background: #ffffff38; border-radius: 4px; overflow: hidden; }
+.buffer-track i { display: block; height: 100%; width: 36%; background: var(--accent); border-radius: inherit; animation: buffering 1.35s ease-in-out infinite alternate; }
+.buffer-track i.measured { animation: none; transition: width .2s; }
+.buffer-stats { height: 1.5em; margin-top: 12px; font-size: .82em; color: #ffffffad; white-space: pre; font-variant-numeric: tabular-nums; }
+@keyframes buffering { to { transform: translateX(178%); } }
+@media (prefers-reduced-motion: reduce) { .buffer-track i { animation: none; } }

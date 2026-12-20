@@ -14,6 +14,8 @@ export interface TsTorrent {
   hash: string;
   title: string;
   stat?: number;
+  download_speed?: number;
+  active_peers?: number;
   file_stats?: TsFile[];
 }
 
@@ -79,6 +81,7 @@ export async function waitFiles(
   isCancelled: () => boolean,
   readd?: () => Promise<string>,
   timeoutMs = 90000,
+  onStatus?: (tor: TsTorrent) => void,
 ): Promise<{ files: TsFile[]; hash: string }> {
   const start = Date.now();
   let readded = false;
@@ -93,6 +96,7 @@ export async function waitFiles(
       hash = await readd();
       continue;
     }
+    if (tor) onStatus?.(tor);
     if (tor?.file_stats?.length) return { files: tor.file_stats, hash };
     if (Date.now() - start > timeoutMs) throw new Error(t('Не вдалося отримати список файлів (мало сідів?)'));
     await new Promise((r) => setTimeout(r, 1500));

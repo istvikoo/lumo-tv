@@ -19,6 +19,10 @@ import { parseEp, trimRelease, type Release } from '../releases';
 import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
 import { chooseFile, type FileItem } from './files';
 import { t } from '../i18n';
+import { buffering, embeddedPlayer } from '../ui/buffering';
+import { openTorrents } from './torrents';
+import { askChoice } from '../ui/modal';
+import type { PlayerLoading } from '../player';
 
 export interface OpenOptions {
   /** the search result this torrent came from */
@@ -43,6 +47,7 @@ export interface Torrent {
 }
 
 interface Ready {
+  preview?: ReturnType<typeof buffering>;
   card: Card;
   torrent: Torrent;
   items: FileItem[];
@@ -55,12 +60,14 @@ interface Wait {
   /** Back was pressed or the page is gone */
   gone: () => boolean;
   say: (text: string) => void;
+  status?: (tor: ts.TsTorrent) => void;
 }
 
 /** Work under a "please wait" overlay. Back stops only the waiting; then the answer is null. */
-async function waiting<T>(s: Screen, text: string, work: (w: Wait) => Promise<T | null>): Promise<T | null> {
+async function waiting(s: Screen, card: Card, text: string, work: (w: Wait) => Promise<Ready | null>): Promise<Ready | null> {
   const box = loader(text);
-  const overlay = h('div', { class: 'overlay' }, box);
+  const preview = embeddedPlayer() ? buffering(s, card, text, () => s.onBack?.()) : undefined;
+  const overlay = preview?.el || h('div', { class: 'overlay' }, box);
   const onBack = s.onBack;
   let over = false;
   const end = () => {
@@ -78,52 +85,76 @@ async function waiting<T>(s: Screen, text: string, work: (w: Wait) => Promise<T 
   s.el.appendChild(overlay);
   const gone = () => over || current() !== s;
   try {
-    const r = await work({ gone, say: (t) => (box.lastElementChild!.textContent = t) });
+    const r = await work({
+      gone, say: preview?.say || ((label) => (box.lastElementChild!.textContent = label)),
+      status: preview && ((tor) => {
+        preview.showStats(tor);
+        preview.say(tor.active_peers === 0 ? t('Шукаю пірів…') : t('Отримую метадані…'));
+      }),
+    });
+    if (r?.start) r.preview = preview;
     return gone() ? null : r;
   } finally {
     end();
   }
 }
 
+async function retryPlayback(s: Screen, card: Card, episode: string | undefined, message: string) {
+  const choice = await askChoice(message, [
+    { id: 'retry', label: t('Повторити') },
+    { id: 'other', label: t('Вибрати іншу роздачу') },
+  ]);
+  if (current() !== s) return false;
+  if (choice === 'other' && !s.el.querySelector('.tlist')) openTorrents(card, undefined, { episode });
+  return choice === 'retry';
+}
+
 /** Add a found release to TorrServer and start it. false = this release can't be used. */
 export async function openRelease(s: Screen, card: Card, r: Release, opts: OpenOptions = {}): Promise<boolean> {
   if (s.busy) return true;
   let usable = true;
-  const ready = await waiting(s, t('Додаю в TorrServer…'), async (w) => {
+  let failure = '';
+  const ready = await waiting(s, card, t('Додаю в TorrServer…'), async (w) => {
     try {
       const added = await ts.add(r.link, card.title, img(card.poster, 'w342'));
       if (w.gone()) return null;
       w.say(t('Готую відео…'));
-      return await prepare(card, { title: r.title, hash: added.hash, link: r.link }, { rel: trimRelease(r), ...opts }, w.gone);
+      return await prepare(card, { title: r.title, hash: added.hash, link: r.link }, { rel: trimRelease(r), ...opts }, w.gone, w.status);
     } catch (e: any) {
       if (w.gone()) return null;
       usable = false;
-      toast(e?.message || String(e), 5000);
+      if (embeddedPlayer()) failure = e?.message || String(e);
+      else toast(e?.message || String(e), 5000);
       return null;
     }
   });
   if (ready) await launch(s, ready);
+  if (failure && current() === s && await retryPlayback(s, card, opts.target, failure)) return openRelease(s, card, r, opts);
   return usable;
 }
 
 /** Start a torrent that has been played before. */
 export async function openTorrent(s: Screen, card: Card, torrent: Torrent, opts: OpenOptions = {}) {
   if (s.busy) return;
-  const ready = await waiting(s, t('Готую відео…'), async (w) => {
+  let failure = '';
+  const ready = await waiting(s, card, t('Готую відео…'), async (w) => {
     try {
-      return await prepare(card, torrent, opts, w.gone);
+      return await prepare(card, torrent, opts, w.gone, w.status);
     } catch (e: any) {
-      if (!w.gone()) toast(e?.message || String(e), 6000);
+      if (w.gone()) return null;
+      if (embeddedPlayer()) failure = e?.message || String(e);
+      else toast(e?.message || String(e), 6000);
       return null;
     }
   });
   if (ready) await launch(s, ready);
+  if (failure && current() === s && await retryPlayback(s, card, opts.target, failure)) await openTorrent(s, card, torrent, opts);
 }
 
-async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: () => boolean): Promise<Ready | null> {
+async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: () => boolean, status?: Wait['status']): Promise<Ready | null> {
   const { link, title } = torrent;
   const readd = link ? async () => (await ts.add(link, card.title, img(card.poster, 'w342'))).hash : undefined;
-  const [r, anime] = await Promise.all([ts.waitFiles(torrent.hash, gone, readd), animeOf(card)]);
+  const [r, anime] = await Promise.all([ts.waitFiles(torrent.hash, gone, readd, undefined, status), animeOf(card)]);
   if (gone()) return null;
   const hash = r.hash;
   // re-added after a TorrServer restart: remember the new hash
@@ -180,7 +211,7 @@ function keyOf({ card, items }: Ready, x: FileItem): string | null {
   return watchKey(card, x.label || null);
 }
 
-async function playItem(s: Screen, r: Ready, x: FileItem) {
+async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const { card, torrent, items, opts } = r;
   const wkey = keyOf(r, x);
   const place = getPosition(wkey);
@@ -201,10 +232,50 @@ async function playItem(s: Screen, r: Ready, x: FileItem) {
     ...(from === undefined ? {} : { from }),
     at: Date.now(),
   };
+  const preview = embeddedPlayer() ? r.preview || buffering(s, card, '', () => s.onBack?.()) : undefined;
+  const previous = s.onBack;
+  let closed = false;
+  function dismiss() {
+    if (!preview || closed) return;
+    closed = true;
+    preview.remove();
+    s.busy = false;
+    s.onBack = previous;
+  }
+  const controller = new AbortController();
+  let fade: number | undefined;
+  const loading: PlayerLoading = {
+    signal: controller.signal,
+    update(ready, percent) {
+      if (closed) return;
+      if (ready) fade = window.setTimeout(dismiss, 400);
+      else preview?.percent(percent);
+    },
+  };
+  if (preview) {
+    preview.percent(-1);
+    s.el.appendChild(preview.el);
+    preview.watch(torrent.hash);
+    s.busy = true;
+    s.onBack = () => {
+      controller.abort();
+      dismiss();
+      return true;
+    };
+  }
+  let failed = false;
   try {
-    await play(p, ts.streamUrl(torrent.hash, x.file), x.label ? `${card.title} — ${epName(x.label)}` : card.title);
+    const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
+    const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
+    failed = result?.endBy === 'error';
   } catch {
     return; // no player: already told
+  } finally {
+    clearTimeout(fade);
+    dismiss();
+  }
+  if (failed && current() === s && await retryPlayback(s, card, x.label, t('Не вдалося відтворити відео'))) {
+    return playItem(s, r, x);
   }
   // the player is closed and the page is still here: new ticks, the next episode
   if (current() === s) s.onShow?.();
