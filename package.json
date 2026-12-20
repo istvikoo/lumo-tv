@@ -33,6 +33,7 @@
     "test:i18n": "esbuild dev/i18n.test.ts --bundle --format=esm --platform=node --external:typescript --log-level=error --outfile=node_modules/.cache/i18n.test.mjs && node node_modules/.cache/i18n.test.mjs",
     "test:persistence": "electron dev/persistence.test.cjs",
     "test:poster": "electron dev/poster.test.cjs",
+    "test:update": "electron dev/download.test.cjs && electron dev/updatePrompt.test.cjs",
     "test:proxy": "node dev/proxy.test.cjs"
   },
   "dependencies": {

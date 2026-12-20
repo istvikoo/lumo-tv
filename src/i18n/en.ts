@@ -481,6 +481,7 @@ export const EN: Record<string, string> = {
   'Дозволь Lumo встановлювати застосунки і натисни «Оновити» ще раз': 'Allow Lumo to install apps and press “Update” again',
   'Дозволь встановлення з невідомих джерел для Lumo в налаштуваннях Android': 'Allow installs from unknown sources for Lumo in Android settings',
   'Не вдалося завантажити оновлення: {0}': 'Couldn\'t download the update: {0}',
+  'час очікування завантаження минув': 'the download timed out',
   'файл обірвався': 'the file is incomplete',
   'не вдалося зберегти файл': 'couldn\'t save the file',
   'забагато переадресацій': 'too many redirects',

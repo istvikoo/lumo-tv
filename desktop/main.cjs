@@ -364,84 +364,36 @@ const run = (cmd, args) =>
     require('node:child_process').execFile(cmd, args, (err, _o, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())),
   );
 
+const download = require('./download.cjs');
 let updating = false;
-
-/** Download a URL into a file, telling the page the percent. */
-async function download(e, url, file) {
-  const res = await net.fetch(url);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
-  const total = Number(res.headers.get('content-length')) || 0;
-  const out = fs.createWriteStream(file);
-  const reader = res.body.getReader();
-  let done = 0;
-  let last = -1;
-  for (;;) {
-    const { value, done: end } = await reader.read();
-    if (end) break;
-    out.write(Buffer.from(value));
-    done += value.length;
-    const pct = total ? Math.floor((done * 100) / total) : 0;
-    if (pct !== last) e.sender.send('lumo:update-progress', (last = pct));
-  }
-  await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-  if (total && done !== total) throw new Error('файл обірвався');
-}
-
-/**
- * Windows (0.30.0): Lumo-Setup.exe from the release, run silently over the installed one (NSIS one-click,
- * per user: no admin), `--force-run` starts Lumo again when it is done. The installer closes Lumo itself.
- */
-async function updateWindows(e, url) {
-  updating = true;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
-  try {
-    const exe = path.join(tmp, 'Lumo-Setup.exe');
-    await download(e, url, exe);
-    spawn(exe, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-    setTimeout(() => app.quit(), 500);
-    return { ok: true };
-  } catch (err) {
-    updating = false;
-    fs.rmSync(tmp, { recursive: true, force: true });
-    return { error: 'Не вдалося оновити: ' + (err && err.message) };
-  }
-}
 
 ipcMain.handle('lumo:update', async (e, url) => {
   if (updating) return { error: 'Оновлення вже завантажується' };
   if (!app.isPackaged) return { error: 'Оновлення працює лише у зібраному Lumo.app' };
   if (!/^https:\/\/github\.com\//.test(url)) return { error: 'Невідоме посилання на оновлення' };
-  if (WIN) return updateWindows(e, url);
   const appPath = path.resolve(process.execPath, '../../..');
-  if (!appPath.endsWith('.app')) return { error: 'Не знайдено Lumo.app' };
-  try {
-    fs.accessSync(path.dirname(appPath), fs.constants.W_OK);
-  } catch {
-    return { error: 'Немає права змінювати ' + path.dirname(appPath) };
+  if (!WIN) {
+    if (!appPath.endsWith('.app')) return { error: 'Не знайдено Lumo.app' };
+    try {
+      fs.accessSync(path.dirname(appPath), fs.constants.W_OK);
+    } catch {
+      return { error: 'Немає права змінювати ' + path.dirname(appPath) };
+    }
   }
   updating = true;
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
+  let tmp;
   try {
-    const res = await net.fetch(url);
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const total = Number(res.headers.get('content-length')) || 0;
-    const zip = path.join(tmp, 'Lumo-mac.zip');
-    const out = fs.createWriteStream(zip);
-    const reader = res.body.getReader();
-    let done = 0;
-    let last = -1;
-    for (;;) {
-      const { value, done: end } = await reader.read();
-      if (end) break;
-      out.write(Buffer.from(value));
-      done += value.length;
-      const pct = total ? Math.floor((done * 100) / total) : 0;
-      if (pct !== last) e.sender.send('lumo:update-progress', (last = pct));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
+    const file = path.join(tmp, WIN ? 'Lumo-Setup.exe' : 'Lumo-mac.zip');
+    await download(url, file, pct => e.sender.send('lumo:update-progress', pct));
+    if (WIN) {
+      // NSIS closes Lumo and restarts it after installation.
+      spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+      setTimeout(() => app.quit(), 500);
+      return { ok: true };
     }
-    await new Promise((resolve, reject) => out.end((err) => (err ? reject(err) : resolve())));
-    if (total && done !== total) throw new Error('файл обірвався');
     const unpacked = path.join(tmp, 'x');
-    await run('ditto', ['-x', '-k', zip, unpacked]);
+    await run('ditto', ['-x', '-k', file, unpacked]);
     const fresh = path.join(unpacked, 'Lumo.app');
     if (!fs.existsSync(path.join(fresh, 'Contents/MacOS'))) throw new Error('в архіві немає Lumo.app');
     await run('xattr', ['-cr', fresh]);
@@ -459,7 +411,7 @@ ipcMain.handle('lumo:update', async (e, url) => {
     return { ok: true };
   } catch (err) {
     updating = false;
-    fs.rmSync(tmp, { recursive: true, force: true });
+    if (tmp) await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     return { error: 'Не вдалося оновити: ' + (err && err.message) };
   }
 });
