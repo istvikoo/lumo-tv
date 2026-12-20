@@ -284,10 +284,12 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       }
     }
     pending--;
+    if (!s.el.isConnected) return;
     place();
     if (!pending && !shown) {
+      // A failed row can be retried alongside a later row that succeeds.
+      if (started < rows.length) return more(FIRST);
       const error = errors.find((e) => e !== undefined);
-      if (error === undefined && started < rows.length) return more(FIRST); // empty rows: go on
       spin.replaceWith(errorBox(error || t('Нічого не знайдено'), () => openSection(active)));
       contentReady(s);
       return;

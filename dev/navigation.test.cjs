@@ -85,6 +85,9 @@ app.whenReady().then(async () => {
   const screens = buildSync({
     bundle: true, write: false, define: { 'import.meta.env': '{}', __APP_VERSION__: '"test"' },
     stdin: { resolveDir: process.cwd(), contents: `
+      import { movieRows } from './src/api/tmdb';
+      import { proxyConfig, saveProxy } from './src/proxy';
+      import { setPoster } from './src/proxyImages';
       import { openSection } from './src/screens/sections';
       import { openDetails } from './src/screens/details';
       import { openAll } from './src/screens/all';
@@ -143,7 +146,45 @@ app.whenReady().then(async () => {
         openAll({ title: 'All', load: async () => { pages++; return [cards[0]]; } }, [cards[0]]);
         back();
         await tick();
-        return { results, subscribed, listeners, pages };
+        let attempts = 0;
+        movieRows.splice(0, movieRows.length, ...Array.from({ length: 5 }, (_, i) => ({
+          title: 'Row ' + i,
+          load: async () => {
+            if (i === 0 && !attempts++) throw new Error('offline');
+            return i === 0 || i === 4 ? [cards[i]] : [];
+          },
+        })));
+        openSection('movies');
+        await tick();
+        const rows = current().el.querySelector('.rows');
+        const later = rows.querySelector('.card-title')?.textContent;
+        rows.querySelector('.row-failed button')?.click();
+        await tick();
+        const recovered = [...rows.querySelectorAll('.card:not(.card-all) .card-title')].map(el => el.textContent);
+        movieRows[4].load = async () => [];
+        attempts = 0;
+        openSection('movies');
+        await tick();
+        const errors = current().el.querySelectorAll('.rows .error').length;
+
+        // Replace lazy posters on the same screen, including after the queue empties.
+        saveProxy({ ...proxyConfig(), enabled: true, catalog: true });
+        const observed = new Set();
+        window.IntersectionObserver = class {
+          observe(image) { observed.add(image); }
+          unobserve(image) { observed.delete(image); }
+        };
+        const posters = document.createElement('div');
+        document.body.append(posters);
+        const pending = [];
+        for (const id of [1, 2, null, 3, null]) {
+          const image = new Image();
+          image.loading = 'lazy';
+          posters.replaceChildren(...(id ? [setPoster(image, String(id))] : []));
+          await tick();
+          pending.push(observed.size);
+        }
+        return { results, subscribed, listeners, pages, later, recovered, errors, pending };
       };
     ` },
   }).outputFiles[0].text;
@@ -165,5 +206,9 @@ app.whenReady().then(async () => {
   assert.equal(report.subscribed, 1);
   assert.equal(report.listeners, 0);
   assert.equal(report.pages, 1);
+  assert.equal(report.later, 'Film 5');
+  assert.deepEqual(report.recovered, ['Film 1', 'Film 5']);
+  assert.equal(report.errors, 1);
+  assert.deepEqual(report.pending, [1, 1, 0, 1, 0]);
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

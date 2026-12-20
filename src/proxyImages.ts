@@ -39,6 +39,13 @@ export function imageUrl(url: string) {
 
 let observer: IntersectionObserver | undefined;
 const waiting = new Map<HTMLImageElement, string>();
+let removals: MutationObserver;
+
+function stopWaiting(image: HTMLImageElement) {
+  observer!.unobserve(image);
+  waiting.delete(image);
+  if (!waiting.size) removals.disconnect();
+}
 
 function load(el: HTMLImageElement, url: string) {
   imageUrl(url).then(src => el.src = src, () => el.dispatchEvent(new Event('error')));
@@ -53,20 +60,20 @@ export function setPoster(el: HTMLImageElement, url: string) {
         for (const entry of entries) {
           const image = entry.target as HTMLImageElement;
           const source = waiting.get(image);
-          if (!entry.isIntersecting || !source) continue;
-          observer!.unobserve(image);
-          waiting.delete(image);
-          load(image, source);
+          if (!source || (!entry.isIntersecting && image.isConnected)) continue;
+          stopWaiting(image);
+          if (image.isConnected) load(image, source);
         }
       }, { rootMargin: '350px' });
-      document.addEventListener('lumo:nav', () => {
+      // Search results and refreshed rows can disappear without navigation.
+      removals = new MutationObserver(records => {
+        if (!records.some(r => Array.from(r.removedNodes).some(node => node.nodeType === Node.ELEMENT_NODE))) return;
         for (const image of waiting.keys()) {
-          if (image.isConnected) continue;
-          observer!.unobserve(image);
-          waiting.delete(image);
+          if (!image.isConnected) stopWaiting(image);
         }
       });
     }
+    if (!waiting.size) removals.observe(document, { childList: true, subtree: true });
     waiting.set(el, url);
     observer.observe(el);
   } else load(el, url);
