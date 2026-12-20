@@ -6,8 +6,8 @@ import { installDeepLinks } from './deeplink';
 
 installLogCapture();
 installDebug();
-installStats();
-import { Capacitor } from '@capacitor/core';
+
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { App } from '@capacitor/app';
 import { move, focusFirst, mark, type Dir } from './nav';
 import { grabbed, okDown, okRepeats, okUp, cancelHold } from './input';
@@ -15,7 +15,8 @@ import { back, current, depth } from './router';
 import { openSection, currentSection } from './screens/sections';
 import { toast, h, loader } from './ui/dom';
 import { refreshRemote, remoteUpdatedAt } from './remote';
-import { isDesktop } from './platform';
+import { tmdbReady } from './api/tmdb';
+import { isAndroid, isDesktop } from './platform';
 import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
@@ -179,18 +180,17 @@ async function syncRemote(notify: boolean) {
 // Built-in TorrServer (Mac): start it in the background so the first torrent opens fast
 if (isLocal()) startLocal().catch(() => {});
 
-// Start. With a remote config cached from an earlier run, show the UI at once and
-// apply the fresh one in the background; on the very first run wait for it (≤ 3 s).
+// Android can also open Home from local TMDB settings before the first config fetch.
 (async () => {
   let uiShown = false;
   const first = syncRemote(false).then((r) => {
     // arrived after the UI was shown → rebuild Home only if the user is still on it
     if (uiShown && r?.changed.length) {
       toast(t('Налаштування оновлено віддалено'));
-      if (depth() === 1 && currentSection() === 'home') openSection('home');
+      if (depth() === 1 && currentSection() === 'home' && !current()?.touched) openSection('home');
     }
   });
-  if (!remoteUpdatedAt()) {
+  if (!remoteUpdatedAt() && !(isAndroid && tmdbReady())) {
     const wait = loader(t('Завантажую налаштування…'));
     document.getElementById('app')!.appendChild(wait);
     await Promise.race([first, new Promise((res) => setTimeout(res, 3000))]);
@@ -207,7 +207,6 @@ if (isLocal()) startLocal().catch(() => {});
     if (depth() === 1 && currentSection() === 'home') openSection('home');
   });
   installFollows();
-  syncNow().catch(() => {});
   // another device changed something: rebuild the section on screen if the user hasn't started moving there
   document.addEventListener('lumo:synced', (e) => {
     const keys = (e as CustomEvent<string[]>).detail;
@@ -216,5 +215,16 @@ if (isLocal()) startLocal().catch(() => {});
     if (shows && depth() === 1 && !current()?.touched) openSection(sec);
   });
   installDeepLinks();
-  startUpdates();
+  const background = () => {
+    installStats();
+    syncNow().catch(() => {});
+    startUpdates();
+  };
+  if (isAndroid) {
+    const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
+    requestAnimationFrame(() => {
+      void launch.rendered().catch(() => {});
+      setTimeout(background, 0);
+    });
+  } else background();
 })();

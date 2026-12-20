@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: { androidScheme: 'http', cleartext: true },
   // Capacitor logs plugin arguments in debug builds, including proxy credentials.
-  android: { allowMixedContent: true, loggingBehavior: 'none' },
+  android: { backgroundColor: '#0f1115', allowMixedContent: true, loggingBehavior: 'none' },
   // Native fetch: no CORS problems with Jackett/Prowlarr/TorrServer on the LAN
   plugins: { CapacitorHttp: { enabled: true } },
 };
