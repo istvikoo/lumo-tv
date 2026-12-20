@@ -333,13 +333,15 @@ async function flush() {
       (data) =>
         jobs.forEach((j, n) => {
           const list = onePerShow((data[`p${n}`]?.media || []).filter(isOut).map(toCard));
-          lists.set(`${j.args}|${j.page}`, { at: Date.now(), list });
+          const key = `${j.args}|${j.page}`;
+          lists.delete(key);
+          lists.set(key, { at: Date.now(), list });
+          if (lists.size > 80) lists.delete(lists.keys().next().value!);
           j.ok(list);
         }),
       (e) => jobs.forEach((j) => j.fail(e)),
     );
   }
-  if (lists.size > 80) lists.clear();
 }
 
 function listPage(args: string, page: number): Promise<Card[]> {

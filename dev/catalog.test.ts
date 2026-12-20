@@ -1,6 +1,6 @@
 import { proxyConfig, parseProxyUrl, saveProxy, type ProxyRequest } from '../src/proxy';
 import { imageUrl } from '../src/proxyImages';
-import { aniSearch, checkAniList } from '../src/api/anilist';
+import { animeRows, aniSearch, checkAniList } from '../src/api/anilist';
 import { searchOne, testSource, type Source } from '../src/api/parser';
 import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
@@ -201,7 +201,31 @@ async function requests() {
   eq('cancel parser check', await pending.catch(e => e.name), 'AbortError');
   eq('cancel correct request', stopped, calls[calls.length - 1].id);
 }
-requests().then(() => {
+async function animeListCache() {
+  let calls = 0;
+  window.lumo!.fetch = async () => {
+    calls++;
+    return { status: 200, text: '{"data":{}}' };
+  };
+  const row = animeRows()[0];
+  const now = Date.now;
+  try {
+    // Start in a fresh rate-limit window. Each GraphQL request batches up to six pages.
+    Date.now = () => now() + 1200000;
+    await Promise.all(Array.from({ length: 81 }, (_, i) => row.load(i + 1)));
+    const batches = calls;
+    await row.load(2);
+    eq('AniList: page 2 remains at capacity', calls, batches);
+    await row.load(1);
+    eq('AniList: oldest page is fetched again', calls, batches + 1);
+    await row.load(81);
+    await row.load(1);
+    eq('AniList: newest and reloaded pages stay cached', calls, batches + 1);
+  } finally {
+    Date.now = now;
+  }
+}
+requests().then(animeListCache).then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 });
