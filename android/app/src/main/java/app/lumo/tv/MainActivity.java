@@ -36,13 +36,21 @@ public class MainActivity extends BridgeActivity {
                 hideSplash();
                 return;
             }
-            pulse = ObjectAnimator.ofFloat(provider.getIconView(), View.ALPHA, 1f, 0.72f);
-            pulse.setDuration(600);
-            pulse.setRepeatMode(ObjectAnimator.REVERSE);
-            pulse.setRepeatCount(ObjectAnimator.INFINITE);
-            pulse.start();
+            // Android 12+ can hand off an iconless splash. AndroidX 1.0.1
+            // asserts a non-null icon, so read the nullable platform view directly.
+            View view = provider.getView();
+            View icon = Build.VERSION.SDK_INT >= 31
+                ? ((android.window.SplashScreenView) view).getIconView()
+                : provider.getIconView();
+            if (icon != null) {
+                pulse = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, 0.72f);
+                pulse.setDuration(600);
+                pulse.setRepeatMode(ObjectAnimator.REVERSE);
+                pulse.setRepeatCount(ObjectAnimator.INFINITE);
+                pulse.start();
+            }
             // Always reveal WebView, even if the JS bundle fails to start.
-            provider.getView().postDelayed(timeout, 6000);
+            view.postDelayed(timeout, 6000);
         });
     }
 
