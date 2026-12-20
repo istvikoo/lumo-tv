@@ -184,7 +184,8 @@ async function playItem(s: Screen, r: Ready, x: FileItem) {
   const { card, torrent, items, opts } = r;
   const wkey = keyOf(r, x);
   const place = getPosition(wkey);
-  const from = !canResume() ? undefined : opts.fresh ? 0 : place ? startAt(place) : undefined;
+  const fresh = opts.fresh || (card.type === 'movie' && isWatched(torrent.hash, x.file.id, wkey));
+  const from = canResume() ? startAt(place, fresh) : undefined;
   const p: Play = {
     card,
     hash: torrent.hash,

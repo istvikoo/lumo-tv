@@ -34,7 +34,10 @@ export function afterPlay(r: PlayResult | null, watched: boolean, from: number |
 }
 
 /** Where to start, ms. */
-export const startAt = (x: Position): number => Math.max(0, x.p - REWIND) * 1000;
+export function startAt(x: Position | null, fresh: boolean): number | undefined {
+  if (fresh) return 0; // override the external player's own resume point
+  return x ? Math.max(0, x.p - REWIND) * 1000 : undefined;
+}
 
 /** 2050 → "34:10", 5025 → "1:23:45" */
 export function clock(sec: number): string {

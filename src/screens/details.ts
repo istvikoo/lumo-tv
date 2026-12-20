@@ -180,6 +180,7 @@ async function load(s: Screen, c: Card, resume = false) {
     const ready = st?.kind === 'ready' && st.ep !== go ? st : null;
     const main = ready ? 'ready' : prog ? 'prog' : autoMovie ? 'auto' : 'find';
     /** `hold`: what holding OK ticks (null = the film, undefined = nothing) */
+    const watchedFilm = film && isTicked(card, null);
     const place = prog && (film || go) ? placeOf(film ? null : go) : null;
     const start = (fresh: boolean) => (go ? playEpisode(s, card, prog!, d, go, fresh) : replay(s, card, prog!, fresh));
     if (prog) continuePlay = () => start(false);
@@ -196,7 +197,7 @@ async function load(s: Screen, c: Card, resume = false) {
       prog
         ? button(
             'prog',
-            !prog.label || go ? t('▶ Продовжити') + (go || prog.label ? ' · ' + epName(go || prog.label) : '') + (place ? ' · ' + clock(place.p) : '') : t('↺ Ще раз · ') + epName(prog.label),
+            watchedFilm ? t('Спочатку') : !prog.label || go ? t('▶ Продовжити') + (go || prog.label ? ' · ' + epName(go || prog.label) : '') + (place ? ' · ' + clock(place.p) : '') : t('↺ Ще раз · ') + epName(prog.label),
             () => start(false),
             film ? null : go || prog.label || undefined,
           )
@@ -214,7 +215,7 @@ async function load(s: Screen, c: Card, resume = false) {
     buttons.innerHTML = '';
     for (const x of list) if (x) buttons.appendChild(x);
     nextNote.textContent = next.note || '';
-    seenMark.textContent = film && isTicked(card, null) ? t('✓ Переглянуто') : '';
+    seenMark.textContent = watchedFilm ? t('✓ Переглянуто') : '';
     if (focused === null) return;
     const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
     if (same) focusEl(same);

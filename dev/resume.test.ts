@@ -14,7 +14,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 
 (async () => {
   const { afterPlay, startAt, clock } = await import('../src/resume');
-  const { getPosition, setPosition, setKeyWatched, moveTitle, filmPart } = await import('../src/store');
+  const { getPosition, isWatched, setPosition, setKeyWatched, moveTitle, filmPart } = await import('../src/store');
   const min = 60000;
   const r = (position: number, duration = 50 * min, more = {}) => ({ code: -1, position, duration, ...more });
   const at = (p: number, d = 3000) => ({ p, d, t: 7 });
@@ -33,7 +33,9 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('Vimu: completed', afterPlay({ code: 1, player: 'net.gtvbox.videoplayer' }, true, undefined, 7), null);
   eq('silent player, ticked by time', afterPlay({ code: 0 }, true, undefined, 7), undefined);
 
-  eq('a few seconds earlier', startAt(at(1200)), 1195000);
+  eq('a few seconds earlier', startAt(at(1200), false), 1195000);
+  eq('unknown position leaves player default', startAt(null, false), undefined);
+  eq('explicit restart overrides position', startAt(at(1200), true), 0);
   eq('clock', [clock(65), clock(2050), clock(5025), clock(3600)], ['1:05', '34:10', '1:23:45', '1:00:00']);
 
   const ep = 'tv:1:S01E02';
@@ -44,6 +46,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('unfinished film strip', filmPart(5), 0.88);
   setKeyWatched(ep, true);
   setKeyWatched('movie:5', true);
+  eq('watched film overrides player resume across releases', startAt(getPosition('movie:5'), isWatched('other', 0, 'movie:5')), 0);
   eq('ticked: both start over', [getPosition(ep), getPosition('movie:5')], [null, null]);
   eq('no strip for watched or unstarted films', [filmPart(5), (setKeyWatched('movie:6', true), filmPart(6)), filmPart(7)], [0, 0, 0]);
   setKeyWatched(ep, false);
