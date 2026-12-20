@@ -56,13 +56,18 @@ export function chosenPlayer(): string {
 }
 
 /** Mac / Windows: the players that are open now, by the id the main process gave them. */
-const open = new Map<number, { progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
+export interface PlayerLoading {
+  signal: AbortSignal;
+  update(ready: boolean, percent: number): void;
+}
+const open = new Map<number, { loading?: PlayerLoading; progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
 /** An end that came before the opening was answered. */
 const early = new Map<number, PlayResult | null>();
 
 function listen() {
-  window.lumo!.onPlay?.(({ id, progress, result }) => {
+  window.lumo!.onPlay?.(({ id, loading, progress, result }) => {
     const p = open.get(id);
+    if (loading) p?.loading?.update(loading.ready, loading.percent);
     if (progress) p?.progress?.(progress);
     if (result === undefined) return;
     if (p) p.done(result);
@@ -77,18 +82,26 @@ if (platform === 'desktop') listen();
  * Mac / Windows: the same with IINA, VLC and mpv (`progress` is called once a second meanwhile); the
  * others don't answer: resolves at once with null. Browser: null.
  */
-export async function playExternal(url: string, title: string, from?: number, progress?: (p: Place) => void): Promise<PlayResult | null> {
+export async function playExternal(url: string, title: string, from?: number, progress?: (p: Place) => void, loading?: PlayerLoading): Promise<PlayResult | null> {
   if (platform === 'desktop') {
     const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer, from);
     if (!r.ok) {
       toast(tNative(r.error || '') || t('Не вдалося відкрити плеєр'), 6000);
       throw new Error(r.error);
     }
-    toast(t('Відкриваю в ') + (r.used || t('плеєрі')) + '…', 2500);
+    if (!r.embedded) {
+      loading?.update(true, -1);
+      toast(t('Відкриваю в ') + (r.used || t('плеєрі')) + '…', 2500);
+    }
     const id = r.watch;
     if (!id) return null;
     if (early.has(id)) return early.get(id)!;
-    return new Promise((done) => open.set(id, { progress, done }));
+    if (loading && r.embedded) {
+      const cancel = () => window.lumo!.cancelPlayer?.(id);
+      if (loading.signal.aborted) cancel();
+      else loading.signal.addEventListener('abort', cancel, { once: true });
+    }
+    return new Promise((done) => open.set(id, { progress, done, loading }));
   }
   if (platform === 'android') {
     try {

@@ -55,6 +55,8 @@ const findMpv = () => (findApp('mpv') ? inApp('mpv', 'mpv') : MPV_BINS.find((p) 
 const openUrl = (url) => new Promise((resolve, reject) => execFile('/usr/bin/open', [url], (err) => (err ? reject(err) : resolve())));
 
 const MAC_PLAYERS = {
+  // Opt in only. Keep the existing automatic selection order.
+  ...(process.platform === 'darwin' ? { lumo: require('./mac-player.cjs') } : {}),
   iina: {
     name: 'IINA',
     installed: () => !!findApp('IINA'),

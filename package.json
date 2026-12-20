@@ -7,6 +7,7 @@
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
+    "mac:player": "bash scripts/mac-player.sh --app",
     "mac:dev": "npm run build && electron .",
     "mac": "npm run build && electron-builder --mac",
     "win": "npm run build && electron-builder --win --x64",

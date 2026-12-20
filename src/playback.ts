@@ -6,7 +6,7 @@
 
 import { App } from '@capacitor/app';
 import { settings, read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
-import { playExternal } from './player';
+import { playExternal, type PlayerLoading } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
 import { afterPlay } from './resume';
@@ -46,7 +46,7 @@ const sessions = new Map<string, number>();
 const forget = (p: Play) => void (read<Play | null>('playing', null)?.at === p.at && write('playing', null));
 
 /** Resolves when playback is over (at once if the player never answers: Infuse, PotPlayer…, a browser). Throws if no player opened. */
-export async function play(p: Play, url: string, title: string) {
+export async function play(p: Play, url: string, title: string, loading?: PlayerLoading) {
   const session = ++latest;
   const video = p.wkey || p.hash + ':' + p.file;
   sessions.set(video, session);
@@ -64,8 +64,9 @@ export async function play(p: Play, url: string, title: string) {
     write('playing', { ...p, last });
   };
   try {
-    const result = await playExternal(url, title, p.from, progress);
+    const result = await playExternal(url, title, p.from, progress, loading);
     if (sessions.get(video) === session) finish(p, playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent)), result);
+    return result;
   } finally {
     if (session === latest) forget(p);
     if (sessions.get(video) === session) sessions.delete(video);

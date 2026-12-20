@@ -154,6 +154,10 @@ ipcMain.handle('lumo:players', () =>
  * { progress } while it plays and { result } once at the end.
  */
 let plays = 0;
+const embedded = new Map();
+ipcMain.on('lumo:cancelPlayer', (e, id) => {
+  if (e.sender === win?.webContents) embedded.get(id)?.();
+});
 ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };
   let id = wanted && PLAYERS[wanted] && PLAYERS[wanted].installed() ? wanted : null;
@@ -168,9 +172,14 @@ ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from) => {
     const watch = ++plays;
     const tell = (msg) => !e.sender.isDestroyed() && e.sender.send('lumo:play', { id: watch, ...msg });
     const start = Number.isFinite(from) && from >= 0 ? from : undefined;
-    const { done } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }));
+    const { done, stop } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }), win,
+      (loading) => tell({ loading }));
+    if (stop) {
+      embedded.set(watch, stop);
+      done.then(() => embedded.delete(watch));
+    }
     if (done) done.then((result) => tell({ result }), () => tell({ result: null }));
-    return { ok: true, used: PLAYERS[id].name, ...(done ? { watch } : {}) };
+    return { ok: true, embedded: !!stop, used: PLAYERS[id].name, ...(done ? { watch } : {}) };
   } catch (err) {
     return { ok: false, error: 'Не вдалося запустити ' + PLAYERS[id].name + ': ' + (err && err.message) };
   }
