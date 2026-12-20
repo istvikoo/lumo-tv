@@ -34,6 +34,7 @@
     "test:persistence": "electron dev/persistence.test.cjs",
     "test:poster": "electron dev/poster.test.cjs",
     "test:instance": "node dev/instance.test.cjs",
+    "test:search": "electron dev/searchFallback.test.cjs",
     "test:update": "electron dev/download.test.cjs && electron dev/updatePrompt.test.cjs",
     "test:proxy": "node dev/proxy.test.cjs"
   },

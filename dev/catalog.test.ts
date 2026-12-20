@@ -94,6 +94,9 @@ async function animeSearch() {
   }
   movies = [];
   shows = [{ genre_ids: [16], original_language: 'ja', original_name: '明日', first_air_date: day(0) }];
+  media = [];
+  eq('TMDB offline: try Cyrillic directly', await aniSearch('Серіал', true), []);
+  eq('direct query contains the original text', queries.at(-1)?.includes('Серіал'), true);
   media = [{ ...movie, id: 21, format: 'TV', status: 'HIATUS' }];
   eq('Cyrillic: shows on hiatus stay searchable', await ids('Серіал'), [-21]);
 }

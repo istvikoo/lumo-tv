@@ -383,12 +383,15 @@ const found = new Map<string, { at: number; list: Card[] }>();
  * Search. AniList doesn't know Ukrainian names, so for Cyrillic letters TMDB is asked only
  * what the anime is called in Japanese; what is shown comes from AniList.
  */
-export async function aniSearch(query: string): Promise<Card[]> {
+export async function aniSearch(query: string, tmdbUnavailable = false): Promise<Card[]> {
   const key = query.trim().toLowerCase();
   const old = found.get(key);
   if (old && Date.now() - old.at < FRESH) return old.list;
   let list: Card[] = [];
   if (/[а-яёіїєґ]/i.test(key)) {
+    // A direct match is still possible. Keep it out of the translated search cache
+    // so a retry can resolve the original Japanese title when TMDB recovers.
+    if (tmdbUnavailable) return listPage(`search:${JSON.stringify(query.trim())},${SEARCH}`, 1);
     const hits = (await animeHits(query)).slice(0, 5);
     if (hits.length) {
       const body = hits.map(

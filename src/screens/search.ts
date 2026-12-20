@@ -163,8 +163,8 @@ export function searchScreen(): Screen {
         errors.set(i, error);
         return [];
       })));
-      if (errors.size === rows.length) throw errors.get(0);
       if (my !== runId) return; // a newer search is running
+      const tmdbUnavailable = errors.size === rows.length;
       // hints from both groups in turn: the best film, the best series, the next film…
       const names: string[] = [];
       for (let i = 0; i < HINTS * 2; i++)
@@ -173,7 +173,8 @@ export function searchScreen(): Screen {
       draw(() => {
         if (names.length) hints.appendChild(h('div', { class: 'chips' }, names.slice(0, HINTS).map((x) => chip(x, () => choose(x)))));
         groups.forEach((g, i) => {
-          if (errors.has(i)) results.appendChild(errorBox(errors.get(i), () => run(true)));
+          if (errors.has(i) && (!tmdbUnavailable || i === 0))
+            results.appendChild(errorBox(errors.get(i), () => run(true)));
           if (g.length) results.appendChild(rowEl(rows[i].title, g, rows[i]));
         });
         if (!results.firstChild) results.appendChild(loader(t('Шукаю серед аніме…')));
@@ -189,7 +190,7 @@ export function searchScreen(): Screen {
           ),
         );
       }, jump);
-      anime(my, q, jump, errors.size > 0 || groups.some((g) => g.length));
+      anime(my, q, jump, errors.size > 0 || groups.some((g) => g.length), tmdbUnavailable);
     } catch (e) {
       if (my !== runId) return;
       draw(() => results.appendChild(errorBox(e, () => run(true))));
@@ -198,13 +199,13 @@ export function searchScreen(): Screen {
   }
 
   /** «Аніме» comes last and a little later, below what is already there. */
-  async function anime(my: number, q: string, jump: boolean, other: boolean) {
+  async function anime(my: number, q: string, jump: boolean, other: boolean, tmdbUnavailable: boolean) {
     if (!jump) await new Promise((r) => setTimeout(r, ANIME_WAIT - WAIT));
     if (my !== runId) return;
     let list: Card[] = [];
     let text = t('У каталозі нічого не знайдено. Спробуй інакше або пошукай торренти.');
     try {
-      list = await aniSearch(q);
+      list = await aniSearch(q, tmdbUnavailable);
     } catch (e: any) {
       text = e?.message || String(e);
     }
