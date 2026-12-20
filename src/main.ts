@@ -19,7 +19,7 @@ import { isDesktop } from './platform';
 import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
-import { autoCheck } from './update';
+import { startUpdates, remindUpdate } from './ui/updatePrompt';
 import { installSync, syncNow } from './sync';
 import { installTint } from './tint';
 import { t } from './i18n';
@@ -144,11 +144,11 @@ if (isDesktop) {
   });
   let lastSync = Date.now();
   window.addEventListener('focus', () => {
+    remindUpdate();
     if (Date.now() - lastSync < 5 * 60 * 1000) return;
     lastSync = Date.now();
     syncRemote(true);
     checkFollows();
-    autoCheck();
     syncNow().catch(() => {});
   });
 }
@@ -158,7 +158,7 @@ if (Capacitor.isNativePlatform()) {
   App.addListener('resume', () => {
     syncRemote(true);
     checkFollows();
-    autoCheck();
+    remindUpdate();
     syncNow().catch(() => {});
   });
 }
@@ -216,5 +216,5 @@ if (isLocal()) startLocal().catch(() => {});
     if (shows && depth() === 1 && !current()?.touched) openSection(sec);
   });
   installDeepLinks();
-  setTimeout(autoCheck, 8000); // after the first rows, not competing with them
+  startUpdates();
 })();

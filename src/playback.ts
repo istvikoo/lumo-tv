@@ -133,3 +133,5 @@ function saveProgress(p: Play) {
     ...(p.rel ? { rel: p.rel } : {}),
   });
 }
+
+export const isPlaying = () => sessions.size > 0;

@@ -871,3 +871,10 @@ html:not(.m-touch):not(.economy) .card.focused,
 @media (prefers-reduced-motion: reduce) {
   .screen, .catalog-skeleton .poster.pending::before, .card, .poster img { animation: none; transition: none; }
 }
+
+.update-prompt { align-items: center; padding-top: 0; }
+.update-prompt .modal { width: 42rem; max-height: 92vh; overflow-y: auto; overflow-wrap: anywhere; }
+.update-prompt .modal-title { margin-bottom: 0.5rem; }
+.update-prompt .update-notes { white-space: pre-line; max-height: 34vh; overflow-y: auto; font-size: 1.2rem; }
+.update-prompt .modal-buttons:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0.8rem; }
+.update-prompt .btn { flex: auto; margin: 0; }

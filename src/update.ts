@@ -1,7 +1,6 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { request, HttpError } from './api/http';
 import { isAndroid, isDesktop, isWindows } from './platform';
-import { toast } from './ui/dom';
 import { log } from './log';
 import { t, tNative } from './i18n';
 
@@ -13,7 +12,7 @@ import { t, tNative } from './i18n';
 export const REPO = 'istvikoo/lumo-tv';
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
 const KEY = 'update';
-const EVERY = 6 * 3600 * 1000;
+export const UPDATE_INTERVAL = 30 * 60 * 1000;
 
 export interface Release {
   version: string;
@@ -21,10 +20,6 @@ export interface Release {
   /** asset for this platform; '' = the release has none */
   url: string;
   at: number;
-}
-
-interface Stored extends Release {
-  told?: string; // version the toast was shown for
 }
 
 interface UpdaterPlugin {
@@ -47,7 +42,7 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-function stored(): Stored | null {
+function stored(): Release | null {
   try {
     return JSON.parse(localStorage.getItem(KEY) || 'null');
   } catch {
@@ -75,30 +70,24 @@ export async function checkUpdate(): Promise<Release | null> {
     r = { tag_name: __APP_VERSION__, assets: [] }; // no releases yet
   }
   const asset = (r.assets || []).find((a: any) => a.name === ASSET);
-  const rel: Stored = {
+  const rel: Release = {
     version: String(r.tag_name || '').replace(/^v/, ''),
     notes: String(r.body || '').trim(),
     url: asset?.browser_download_url || '',
     at: Date.now(),
-    told: stored()?.told,
   };
   localStorage.setItem(KEY, JSON.stringify(rel));
   return available();
 }
 
-/** On start / resume: at most every 6 h, one toast per new version. */
-export async function autoCheck() {
-  if (!canUpdate || Date.now() - lastCheck() < EVERY) return;
-  try {
-    const rel = await checkUpdate();
-    const s = stored()!;
-    if (rel && s.told !== rel.version) {
-      toast(t('Доступна нова версія {0} — Налаштування → Оновлення', rel.version), 7000);
-      localStorage.setItem(KEY, JSON.stringify({ ...s, told: rel.version }));
-    }
-  } catch (e: any) {
+let checking: Promise<Release | null> | undefined;
+
+export function autoCheck() {
+  if (!canUpdate || Date.now() - lastCheck() < UPDATE_INTERVAL) return Promise.resolve(available());
+  return checking ??= checkUpdate().catch((e) => {
     log('warn', 'update check failed', e?.message || String(e));
-  }
+    return available();
+  }).finally(() => { checking = undefined; });
 }
 
 /**

@@ -136,3 +136,5 @@ export function grabbed(k: Key): boolean {
   grab(k);
   return true;
 }
+
+export const keysTaken = () => grab !== null;
