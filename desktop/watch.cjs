@@ -95,15 +95,17 @@ function watchMpv(sock, progress, gone = () => false) {
           if (m.request_id === 1) {
             const now = m.error === 'success' ? m.data : null;
             if (file && now !== file) return finish(false); // closed, or something else was opened there
-            if (!file && now) {
-              file = now;
-              // these were meant for this video only
+            if (!file && now) file = now;
+          }
+          if (m.request_id === 2) pos = m.error === 'success' && Number.isFinite(m.data) ? m.data : -1;
+          if (m.request_id === 3 && m.error === 'success' && pos >= 0 && m.data > 0) {
+            // IINA exposes path while the stream is still loading. Clearing start then cancels the seek.
+            if (file && !s.last.duration) {
               for (const [k, v] of [['start', 'none'], ['resume-playback', 'yes']])
                 c.write(JSON.stringify({ command: ['set_property', k, v], request_id: 9 }) + '\n');
             }
+            s.at(pos, m.data);
           }
-          if (m.request_id === 2) pos = m.error === 'success' ? m.data : -1;
-          if (m.request_id === 3 && m.error === 'success') s.at(pos, m.data);
           if (m.request_id === 4 && m.data === true && s.last.duration) return finish(true); // it stays open on the last frame
         }
       });
