@@ -449,7 +449,6 @@ export interface PlayResult {
   endBy?: string; // MX Player: "user" / "playback_completion"
 }
 
-const WATCHED_AT = 0.85;
 const CANCELED = 0; // Android's RESULT_CANCELED
 const VIMU_ERROR = 4;
 /** A player that says nothing: watched only after this long (like a lost answer, playback.ts). */
@@ -474,10 +473,10 @@ export function notStarted(r: PlayResult | null, elapsedMs: number): boolean {
 const VIMU = 'net.gtvbox.videoplayer';
 
 /**
- * ≥ 85 % played → watched. A player that answers nothing can't be judged: watched if it was
+ * Use the selected threshold when the player reports a position. A player that answers nothing can't be judged: watched if it was
  * open for 20 minutes (the tick can be set or removed by hand). No answer at all (Mac): watched.
  */
-export function playedEnough(r: PlayResult | null, elapsedMs: number): boolean {
+export function playedEnough(r: PlayResult | null, elapsedMs: number, percent = 85): boolean {
   if (!r) return true;
   if (notStarted(r, elapsedMs)) return false;
   if (r.endBy === 'playback_completion') return true;
@@ -489,5 +488,6 @@ export function playedEnough(r: PlayResult | null, elapsedMs: number): boolean {
   const pos = r.position || 0;
   // position 0: either closed at once or finished (some players reset it) — time decides
   if (pos <= 0) return elapsedMs >= r.duration * 0.6;
-  return pos / r.duration >= WATCHED_AT;
+  const threshold = percent >= 50 && percent <= 100 ? percent : 85;
+  return pos * 100 >= r.duration * threshold;
 }

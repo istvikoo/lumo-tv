@@ -270,6 +270,11 @@ export function settingsScreen(): Screen {
     } else if (isAndroid) {
       out.push(playerRow());
     }
+    out.push(
+      choiceRow(t('Вважати переглянутим після'), 'watchedPercent',
+        [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].map((n) => ({ id: String(n), label: `${n} %` })),
+      ),
+    );
     out.push(sub(t('Автопідбір роздачі')));
     out.push(toggleRow(t('Шукати роздачу одразу'), 'autoPick'));
     if (settings().autoPick === '1') {

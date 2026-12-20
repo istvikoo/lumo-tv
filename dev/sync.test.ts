@@ -42,9 +42,9 @@ const m = (id: number) => ({ id, type: 'movie', title: 'm' + id });
   // records: ticks; settings only the shared ones
   eq('ticks', diff('watched', { a: 1 }, { b: 2 }, 5, {}).map((o) => [o.id, o.del ?? false]), [['b', false], ['a', true]]);
   eq('settings: only shared keys', diff('user-settings', {}, { pickQuality: '4K', playerPkg: 'x', lang: 'en-US' }, 5, {}).map((o) => o.id), ['pickQuality']);
-  const prefs = { homeLayout: 'popular,history|cinema', homeLimit: '10', performanceMode: 'eco' };
+  const prefs = { homeLayout: 'popular,history|cinema', homeLimit: '10', watchedPercent: '90', performanceMode: 'eco' };
   const opsHome = diff('user-settings', {}, prefs, 20, {});
-  eq('sync home layout but keep performance local', apply('user-settings', {}, opsHome, {}), { homeLayout: prefs.homeLayout, homeLimit: '10' });
+  eq('sync home layout but keep performance local', apply('user-settings', {}, opsHome, {}), { homeLayout: prefs.homeLayout, homeLimit: '10', watchedPercent: '90' });
   eq('settings applied without device keys', apply('user-settings', { playerPkg: 'vlc' }, [{ c: 'setting', id: 'playerPkg', v: 'mx', t: 1 }, { c: 'setting', id: 'pickCodec', v: 'avc', t: 1 }], {}), { playerPkg: 'vlc', pickCodec: 'avc' });
 
   // sets of numbers stay numbers

@@ -34,6 +34,7 @@ export interface Settings {
   posterTint: string;
   homeLayout: string;
   homeLimit: string;
+  watchedPercent: string;
   performanceMode: string;
   /** Find a release by itself when a title is opened: '1' / '0' */
   autoPick: string;
@@ -331,8 +332,7 @@ function positionsNow(): Record<string, Position> {
 export function getPosition(wkey: string | null): Position | null {
   if (!wkey) return null;
   const x = positionsNow()[wkey];
-  // an episode that is ticked starts from the beginning; a film is ticked before its end
-  return x && x.p > 0 && (wkey.startsWith('movie:') || !isKeyWatched(wkey)) ? x : null;
+  return x && x.p > 0 && !isKeyWatched(wkey) ? x : null;
 }
 
 export function setPosition(wkey: string | null, x: Position | null) {
@@ -347,12 +347,12 @@ export function setPosition(wkey: string | null, x: Position | null) {
   write('positions', all);
 }
 
-/** How much of a film was watched, 0…1: the place it was stopped at, or 1 if it is ticked. */
+/** Poster progress for unfinished films only. */
 export function filmPart(id: number): number {
   const wkey = `movie:${id}`;
   const x = getPosition(wkey);
   if (x && x.d) return Math.min(1, x.p / x.d);
-  return isKeyWatched(wkey) ? 1 : 0;
+  return 0;
 }
 
 /* ---------- last torrent query per title ---------- */

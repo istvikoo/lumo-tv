@@ -19,19 +19,19 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   const r = (position: number, duration = 50 * min, more = {}) => ({ code: -1, position, duration, ...more });
   const at = (p: number, d = 3000) => ({ p, d, t: 7 });
 
-  eq('stopped in the middle', afterPlay(r(20 * min), false, false, undefined, 7), at(1200));
-  eq('moved on from the remembered place', afterPlay(r(30 * min), false, false, 20 * min, 7), at(1800));
-  eq('no answer: left as it is', afterPlay(null, true, false, undefined, 7), undefined);
-  eq('closed in the first minute: left as it is', afterPlay(r(5000), false, false, 20 * min, 7), undefined);
-  eq('started over and closed at once: forgotten', afterPlay(r(5000), false, false, 0, 7), null);
-  eq('started over, the player said nothing', afterPlay({ code: 0 }, false, false, 0, 7), undefined);
-  eq('episode watched', afterPlay(r(45 * min), true, false, undefined, 7), null);
-  eq('film at 88 %: ticked, but the place stays', afterPlay(r(44 * min), true, true, undefined, 7), at(2640));
-  eq('film at 96 %', afterPlay(r(48 * min), true, true, undefined, 7), null);
-  eq('film to the end (VLC answers 0)', afterPlay(r(0), true, true, undefined, 7), null);
-  eq('MX: completed, no position', afterPlay({ code: -1, endBy: 'playback_completion' }, true, true, undefined, 7), null);
-  eq('Vimu: completed', afterPlay({ code: 1, player: 'net.gtvbox.videoplayer' }, true, false, undefined, 7), null);
-  eq('silent player, ticked by time', afterPlay({ code: 0 }, true, true, undefined, 7), undefined);
+  eq('stopped in the middle', afterPlay(r(20 * min), false, undefined, 7), at(1200));
+  eq('moved on from the remembered place', afterPlay(r(30 * min), false, 20 * min, 7), at(1800));
+  eq('no answer: left as it is', afterPlay(null, true, undefined, 7), undefined);
+  eq('closed in the first minute: left as it is', afterPlay(r(5000), false, 20 * min, 7), undefined);
+  eq('started over and closed at once: forgotten', afterPlay(r(5000), false, 0, 7), null);
+  eq('started over, the player said nothing', afterPlay({ code: 0 }, false, 0, 7), undefined);
+  eq('episode watched', afterPlay(r(45 * min), true, undefined, 7), null);
+  eq('film at 85 %', afterPlay(r(42.5 * min), true, undefined, 7), null);
+  eq('film at 96 %', afterPlay(r(48 * min), true, undefined, 7), null);
+  eq('film to the end (VLC answers 0)', afterPlay(r(0), true, undefined, 7), null);
+  eq('MX: completed, no position', afterPlay({ code: -1, endBy: 'playback_completion' }, true, undefined, 7), null);
+  eq('Vimu: completed', afterPlay({ code: 1, player: 'net.gtvbox.videoplayer' }, true, undefined, 7), null);
+  eq('silent player, ticked by time', afterPlay({ code: 0 }, true, undefined, 7), undefined);
 
   eq('a few seconds earlier', startAt(at(1200)), 1195000);
   eq('clock', [clock(65), clock(2050), clock(5025), clock(3600)], ['1:05', '34:10', '1:23:45', '1:00:00']);
@@ -41,11 +41,13 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   setPosition('movie:5', at(2640));
   setPosition(null, at(1));
   eq('kept', [getPosition(ep)?.p, getPosition('tv:1:S01E03'), getPosition(null)], [1200, null, null]);
+  eq('unfinished film strip', filmPart(5), 0.88);
   setKeyWatched(ep, true);
   setKeyWatched('movie:5', true);
-  eq('ticked: an episode starts over, a film goes on', [getPosition(ep), getPosition('movie:5')?.p], [null, 2640]);
-  eq('strip: stopped although ticked, ticked, nothing', [filmPart(5), (setKeyWatched('movie:6', true), filmPart(6)), filmPart(7)], [0.88, 1, 0]);
+  eq('ticked: both start over', [getPosition(ep), getPosition('movie:5')], [null, null]);
+  eq('no strip for watched or unstarted films', [filmPart(5), (setKeyWatched('movie:6', true), filmPart(6)), filmPart(7)], [0, 0, 0]);
   setKeyWatched(ep, false);
+  setKeyWatched('movie:5', false);
   const c = (id: number) => ({ id, type: 'tv', title: 'x', year: '', poster: null }) as any;
   moveTitle(c(1), c(-9), (x) => x.replace('S01E02', 'S02E01'));
   eq('moved to AniList', [getPosition(ep), getPosition('tv:-9:S02E01')?.p, getPosition('movie:5')?.p], [null, 1200, 2640]);

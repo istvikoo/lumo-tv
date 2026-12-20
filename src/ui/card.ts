@@ -28,7 +28,7 @@ function paintStrip(poster: HTMLElement) {
   poster.querySelector('.strip')?.remove();
   if (part)
     poster.appendChild(
-      h('div', { class: 'strip' + (part === 1 ? ' full' : '') }, h('i', { style: `width:${Math.max(3, Math.round(part * 100))}%` })),
+      h('div', { class: 'strip' }, h('i', { style: `width:${Math.max(3, Math.round(part * 100))}%` })),
     );
 }
 

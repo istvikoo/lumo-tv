@@ -12,8 +12,6 @@ export interface Position {
 
 /** Stopped in the first minute: nothing worth remembering. */
 const TOO_EARLY = 60;
-/** A film is ticked at 85 %, but the rest of it may be 15 minutes: the place is kept until here. */
-const FILM_END = 0.95;
 /** Start a little earlier, to remember the scene. */
 const REWIND = 5;
 
@@ -21,13 +19,12 @@ const REWIND = 5;
  * What to do with the remembered place: a new one, null = forget it, undefined = leave it as it is.
  * `from` = where this playback was started (ms; 0 = from the beginning on purpose, undefined = not told).
  */
-export function afterPlay(r: PlayResult | null, watched: boolean, film: boolean, from: number | undefined, now: number): Position | null | undefined {
+export function afterPlay(r: PlayResult | null, watched: boolean, from: number | undefined, now: number): Position | null | undefined {
   if (!r) return undefined; // Mac, or the answer is lost
   const p = Math.round((r.position || 0) / 1000);
   const d = Math.round((r.duration || 0) / 1000);
   const place = { p, d, t: now };
   if (watched) {
-    if (film && d && p >= TOO_EARLY && p / d < FILM_END) return place;
     // a player that says nothing is ticked by time alone: nothing is known about the place
     return d || r.code === 1 || r.endBy === 'playback_completion' ? null : undefined;
   }

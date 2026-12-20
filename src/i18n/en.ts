@@ -264,6 +264,7 @@ export const EN: Record<string, string> = {
   'Невірна відповідь парсера. Перевір адресу та ключ API.': 'Invalid parser response. Check the URL and API key.',
   'Перевірити парсер': 'Check the parser',
   'Перевіряю…': 'Checking…',
+  'Вважати переглянутим після': 'Mark as watched after',
   'Перегляд': 'Watching',
   'Перезапускаю…': 'Restarting…',
   'Перезапустити': 'Restart',

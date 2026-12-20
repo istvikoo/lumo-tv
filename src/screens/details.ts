@@ -171,7 +171,7 @@ async function load(s: Screen, c: Card, resume = false) {
   const drawButtons = () => {
     const active = document.activeElement;
     const focused = active && buttons.contains(active) ? active.getAttribute('data-b') : null;
-    // what «Продовжити» starts: the last episode if it is not finished (85 %), else the next one
+    // what «Продовжити» starts: the last episode if it is not finished, else the next one
     const next: Next = prog && !film ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
     const go = next.label;
     // followed show with a new episode found: its own button, unless it is exactly the next one

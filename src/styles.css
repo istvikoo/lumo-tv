@@ -128,7 +128,6 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .badge-q.q-tc, .badge-q.q-ts, .badge-q.q-cam { background: #d63a2f; }
 .strip { position: absolute; left: 0.5rem; right: 0.5rem; bottom: 0.5rem; height: 0.45rem; border-radius: 0.25rem; background: rgba(0,0,0,0.65); overflow: hidden; }
 .strip i { display: block; height: 100%; border-radius: 0.25rem; background: var(--accent); }
-.strip.full i { background: var(--good); }
 .card-title { font-size: 1.2rem; margin-top: 0.6rem; line-height: 1.25; max-height: 3rem; overflow: hidden; }
 .card-year { font-size: 1.05rem; color: var(--muted); margin-top: 0.2rem; }
 .card.focused {

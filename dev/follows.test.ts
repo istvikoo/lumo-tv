@@ -138,6 +138,9 @@ const play = (r: any, min = 1) => playedEnough(r && { code: -1, ...r }, min * MI
 eq('no answer at all (Mac)', play(null), true);
 eq('a silent player: by time', [play({}, 5), play({}, 25)], [false, true]);
 eq('opened by mistake', play({ position: 30000, duration: 50 * MIN }), false);
+const atThreshold = (position: number, percent: number) => playedEnough({ code: -1, position, duration: 100 }, MIN, percent);
+eq('custom watched threshold', [atThreshold(74, 75), atThreshold(75, 75), atThreshold(85, 95), atThreshold(100, 100)], [false, true, false, true]);
+eq('invalid threshold uses 85 %', [atThreshold(84, 0), atThreshold(85, NaN)], [false, true]);
 eq('84 % / 85 %', [play({ position: 84, duration: 100 }), play({ position: 85, duration: 100 })], [false, true]);
 eq('MX: completed', play({ endBy: 'playback_completion' }), true);
 eq('position 0: closed at once / finished', [play({ position: 0, duration: 50 * MIN }, 1), play({ position: 0, duration: 50 * MIN }, 45)], [false, true]);

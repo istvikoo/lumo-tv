@@ -17,7 +17,7 @@ type Kind =
 const card = (x: any) => (x && x.type ? x.type + ':' + x.id : '');
 
 /** Settings that belong to the person, not to the device (players, input, language stay on it). */
-export const SYNC_SETTINGS = ['autoPick', 'pickQuality', 'pickTracker', 'pickCodec', 'posterQuality', 'homeLayout', 'homeLimit'] as const;
+export const SYNC_SETTINGS = ['autoPick', 'pickQuality', 'pickTracker', 'pickCodec', 'posterQuality', 'homeLayout', 'homeLimit', 'watchedPercent'] as const;
 
 /** localStorage key → collection */
 export const SYNCED: Record<string, { c: string } & Kind> = {

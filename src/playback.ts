@@ -5,7 +5,7 @@
 // the place is written down every few seconds and judged at the next start.
 
 import { App } from '@capacitor/app';
-import { read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
+import { settings, read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
 import { playExternal } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
@@ -65,7 +65,7 @@ export async function play(p: Play, url: string, title: string) {
   };
   try {
     const result = await playExternal(url, title, p.from, progress);
-    if (sessions.get(video) === session) finish(p, playedEnough(result, Date.now() - p.at), result);
+    if (sessions.get(video) === session) finish(p, playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent)), result);
   } finally {
     if (session === latest) forget(p);
     if (sessions.get(video) === session) sessions.delete(video);
@@ -75,7 +75,7 @@ export async function play(p: Play, url: string, title: string) {
 function finish(p: Play, watched: boolean, result: PlayResult | null) {
   if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
-  const place = afterPlay(result, watched, p.card.type === 'movie', p.from, Date.now());
+  const place = afterPlay(result, watched, p.from, Date.now());
   if (place !== undefined) setPosition(p.wkey, place);
   if (watched) markWatched(p.hash, p.file, p.wkey);
   else if (result?.duration)
@@ -96,7 +96,7 @@ export function recoverPlay(done: () => void) {
   if (isDesktop && p) {
     const r: PlayResult | null = p.last ? { code: -1, ...p.last } : null;
     forget(p);
-    if (r) finish(p, playedEnough(r, Date.now() - p.at), r);
+    if (r) finish(p, playedEnough(r, Date.now() - p.at, Number(settings().watchedPercent)), r);
     if (r) done();
     return;
   }
@@ -112,7 +112,7 @@ export function recoverPlay(done: () => void) {
   App.addListener('appRestoredResult', (r) => {
     if (r.pluginId !== 'ExternalPlayer') return;
     const result = r.success ? (r.data as PlayResult) : null;
-    end(result ? playedEnough(result, Date.now() - p.at) : false, result);
+    end(result ? playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent)) : false, result);
   });
   setTimeout(() => end(Date.now() - p.at > 20 * 60000, null), 4000);
 }
