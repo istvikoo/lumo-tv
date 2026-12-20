@@ -109,9 +109,17 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const found = (text, s) =>
   s.length >= 8 ? text.includes(s) : new RegExp(`["'\`:/@=]${esc(s)}["'\`:@&]`).test(text);
 function check(file) {
+  // The unpacked universal Mac app exceeds V8's maximum string length.
+  const step = 32 * 1024 * 1024;
+  const overlap = Math.max(0, ...secrets.map(s => s.length)) + 2;
   for (const chunk of contents(file)) {
-    const text = chunk.toString('latin1').replaceAll(reportUrl, '');
-    for (const s of secrets) if (found(text, s)) die(`У ${file} знайдено приватне значення (${s.length} символів). Нічого не опубліковано.`);
+    // Mask the allowed URL before splitting, even if it straddles a boundary.
+    for (let i = chunk.indexOf(reportUrl); i >= 0; i = chunk.indexOf(reportUrl, i + reportUrl.length))
+      chunk.fill(0, i, i + reportUrl.length);
+    for (let start = 0; start < chunk.length; start += step) {
+      const text = chunk.toString('latin1', start, start + step + overlap);
+      for (const s of secrets) if (found(text, s)) die(`У ${file} знайдено приватне значення (${s.length} символів). Нічого не опубліковано.`);
+    }
   }
 }
 const walk = (dir) =>
@@ -137,9 +145,9 @@ console.log('✓ Lumo.apk без приватних значень');
 const files = [apk];
 if (!androidOnly) {
   if (process.platform !== 'darwin') die('Mac збирається лише на Mac: --android-only');
-  sh('npx', ['electron-builder', '--mac', '--arm64'], { env });
+  sh('npx', ['electron-builder', '--mac'], { env });
   const zip = path.join(assets, 'Lumo-mac.zip');
-  fs.copyFileSync(path.join('release', `Lumo-${version}-arm64-mac.zip`), zip);
+  fs.copyFileSync(path.join('release', `Lumo-${version}-universal-mac.zip`), zip);
   check(zip);
   console.log('✓ Lumo-mac.zip без приватних значень');
   files.push(zip);

@@ -283,7 +283,7 @@ template `.env.example`), read in `src/defaults.ts` via `import.meta.env` — ne
 ```bash
 npm run dev          # vite on 5173 (preview tool may start it from an OLD folder — run `npx vite --port 5174` manually)
 npm run apk          # → android/app/build/outputs/apk/debug/app-debug.apk ; copy to ./LumoTV-debug.apk
-npm run mac          # → release/Lumo-<ver>-arm64.dmg ; copy to ./Lumo-mac.dmg
+npm run mac          # → release/Lumo-<ver>-universal.dmg ; copy to ./Lumo-mac.dmg
 npx tsc --noEmit     # type-check
 ```
 
@@ -295,7 +295,7 @@ Java 17 (JBR) + Android SDK 34 present; Capacitor 6 (needs Java 17, not 21). Ele
 `capacitor.build.gradle` / `capacitor.settings.gradle`: don't commit them. Updates need the Mac's debug key:
 `lumo.debugKeystore=<path>` in `android/local.properties` (gitignored). Never uninstall Lumo to get around a signature error.
 
-Install Mac app: `pkill -x Lumo; rm -rf /Applications/Lumo.app && ditto release/mac-arm64/Lumo.app /Applications/Lumo.app && open /Applications/Lumo.app`
+Install Mac app: `pkill -x Lumo; rm -rf /Applications/Lumo.app && ditto release/mac-universal/Lumo.app /Applications/Lumo.app && open /Applications/Lumo.app`
 (Electron testing: launch with `--remote-debugging-port=9333` and drive via CDP.)
 
 ## Devices (adb)

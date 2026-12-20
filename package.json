@@ -1,14 +1,14 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.38.10",
+  "version": "0.38.11",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
     "build": "tsc --noEmit && vite build",
     "apk": "npm run build && npx cap sync android && cd android && ./gradlew assembleDebug",
     "mac:dev": "npm run build && electron .",
-    "mac": "npm run build && electron-builder --mac --arm64",
+    "mac": "npm run build && electron-builder --mac",
     "win": "npm run build && electron-builder --win --x64",
     "release": "node scripts/release.mjs",
     "icons": "electron scripts/make-icons.cjs",
@@ -75,17 +75,18 @@
       "category": "public.app-category.entertainment",
       "icon": "build/icon.png",
       "identity": null,
+      "mergeASARs": false,
       "target": [
         {
           "target": "dmg",
           "arch": [
-            "arm64"
+            "universal"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "arm64"
+            "universal"
           ]
         }
       ],

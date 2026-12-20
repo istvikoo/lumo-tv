@@ -303,8 +303,10 @@ async function perDevice(name, dev, cmd, args) {
   // commands that don't need the app's JS
   if (cmd === 'install') {
     if (dev.type === 'mac') {
-      await run('bash', ['-c', `pkill -x Lumo; sleep 1; rm -rf /Applications/Lumo.app && ditto "${ROOT}/release/mac-arm64/Lumo.app" /Applications/Lumo.app`]);
-      return console.log(c.green(`✓ ${name}: встановлено з release/mac-arm64`));
+      const app = path.join(ROOT, 'release/mac-universal/Lumo.app');
+      if (!existsSync(path.join(app, 'Contents/MacOS/Lumo'))) die('Немає універсальної збірки. Запусти npm run mac.');
+      await run('bash', ['-c', 'pkill -x Lumo; sleep 1; rm -rf /Applications/Lumo.app && ditto "$1" /Applications/Lumo.app', 'install', app]);
+      return console.log(c.green(`✓ ${name}: встановлено з release/mac-universal`));
     }
     const apk = args[0] || path.join(ROOT, 'LumoTV-debug.apk');
     const serial = await ensureAndroid(name, dev);
