@@ -22,9 +22,8 @@ static NSProgressIndicator *spinner;
 static mpv_handle *player;
 static mpv_render_context *renderer;
 static NSWindow *window;
-static NSSlider *timeline;
-static NSTextField *clockLabel;
-static NSButton *pauseButton;
+static id movementMonitor;
+static BOOL acceptedMoves;
 
 static void *lookup(void *ctx, const char *name) { return dlsym(RTLD_DEFAULT, name); }
 static void redraw(void *ctx) {
@@ -37,7 +36,12 @@ static NSString *timestamp(int seconds) {
     return [NSString stringWithFormat:@"%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60];
 }
 
+#include "Controls.h"
+
 @interface LumoVideo : NSOpenGLView
+@property double swipe, lastKey;
+@property NSInteger axis, repeats;
+@property unsigned short lastCode;
 @end
 
 @implementation LumoVideo
@@ -58,33 +62,70 @@ static NSString *timestamp(int seconds) {
     [self.openGLContext flushBuffer];
     if (info.flags & MPV_RENDER_FRAME_INFO_PRESENT) presented = YES;
 }
-- (void)toggle:(id)sender { mpv_command_string(player, "cycle pause"); }
-- (void)full:(id)sender { [window toggleFullScreen:nil]; }
-- (void)seek:(NSSlider *)slider {
-    double pos = slider.doubleValue;
-    mpv_set_property_async(player, 0, "time-pos", MPV_FORMAT_DOUBLE, &pos);
-    [window makeFirstResponder:self];
+- (void)click {
+    if (self == video) [controls toggle:nil];
 }
 - (void)mouseDown:(NSEvent *)event {
-    if (event.clickCount == 2) [self full:nil];
+    [controls wake];
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    if (event.clickCount == 2) [controls full:nil];
+    else if (event.clickCount == 1) [self performSelector:@selector(click) withObject:nil afterDelay:NSEvent.doubleClickInterval];
 }
 - (void)keyDown:(NSEvent *)event {
+    if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
+        return [super keyDown:event];
+    if (event.isARepeat && (event.keyCode < 123 || event.keyCode > 126)) return;
+    if (event.isARepeat && event.keyCode == _lastCode) {
+        if (event.timestamp - _lastKey < 0.18) return;
+        _repeats++;
+    } else _repeats = 0;
+    _lastCode = event.keyCode;
+    _lastKey = event.timestamp;
+    double step = (event.modifierFlags & NSEventModifierFlagShift) || _repeats >= 8 ? 60 : _repeats >= 4 ? 30 : 10;
     switch (event.keyCode) {
-        case 49: [self toggle:nil]; break;
-        case 123: mpv_command_string(player, "seek -10 relative+exact"); break;
-        case 124: mpv_command_string(player, "seek 10 relative+exact"); break;
-        case 3: [self full:nil]; break;
+        case 49: [controls toggle:nil]; break;
+        case 123: [controls skip:-step]; break;
+        case 124: [controls skip:step]; break;
+        case 125: [controls adjustVolume:controls.volume-5]; break;
+        case 126: [controls adjustVolume:controls.volume+5]; break;
+        case 46: [controls mute:nil]; break;
+        case 3: [controls full:nil]; break;
         case 53:
-            if (window.styleMask & NSWindowStyleMaskFullScreen) [self full:nil];
-            else [self back:nil];
+            if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
+            else [controls back:nil];
             break;
         default: [super keyDown:event];
     }
 }
-- (void)back:(id)sender { stopped = YES; }
+- (void)scrollWheel:(NSEvent *)event {
+    // Lock each gesture to one axis and issue just one seek when the fingers lift.
+    if (event.momentumPhase != NSEventPhaseNone) return;
+    double dx = event.scrollingDeltaX, dy = event.scrollingDeltaY;
+    if (event.phase == NSEventPhaseCancelled) { _axis = 0; return; }
+    if (event.phase == NSEventPhaseBegan || event.phase == NSEventPhaseNone) _axis = 0;
+    if (!_axis && (dx || dy)) {
+        _axis = fabs(dx) > fabs(dy) ? 1 : 2;
+        _swipe = controls.position;
+    }
+    if (_axis == 1 && controls.duration > 0) {
+        _swipe = MIN(controls.duration, MAX(0, _swipe - dx*(event.hasPreciseScrollingDeltas ? 0.15 : 5)));
+        [controls feedback:timestamp(_swipe)];
+        if (event.phase == NSEventPhaseEnded || event.phase == NSEventPhaseNone) [controls seekTo:_swipe];
+    } else if (_axis == 2 && dy) {
+        [controls adjustVolume:controls.volume + dy*(event.hasPreciseScrollingDeltas ? 0.15 : 5)];
+    }
+    if (event.phase == NSEventPhaseEnded) _axis = 0;
+}
 @end
 
 static void cleanup(void) {
+    if (movementMonitor) {
+        [NSEvent removeMonitor:movementMonitor];
+        movementMonitor = nil;
+        window.acceptsMouseMovedEvents = acceptedMoves;
+        [NSCursor setHiddenUntilMouseMoves:NO];
+    }
+    if (video) [NSObject cancelPreviousPerformRequestsWithTarget:video];
     if (renderer) {
         [video.openGLContext makeCurrentContext];
         mpv_render_context_set_update_callback(renderer, NULL, NULL);
@@ -100,9 +141,7 @@ static void cleanup(void) {
     window = nil;
     video = nil;
     overlay = nil;
-    timeline = nil;
-    pauseButton = nil;
-    clockLabel = nil;
+    controls = nil;
     if (player) {
         mpv_handle *old = player;
         player = NULL;
@@ -123,6 +162,7 @@ static int pollPlayer(void) {
     }
     if (!revealed && presented && restarted) {
         revealed = YES;
+        [controls wake];
         [window makeFirstResponder:video];
         [NSAnimationContext runAnimationGroup:^(NSAnimationContext *ctx) {
             ctx.duration = 0.35;
@@ -135,19 +175,16 @@ static int pollPlayer(void) {
     else [spinner stopAnimation:nil];
     if (!revealed) return 0;
     double position, duration;
-    int paused = 0;
-    mpv_get_property(player, "pause", MPV_FORMAT_FLAG, &paused);
-    pauseButton.title = paused ? @"▶" : @"Ⅱ";
-    if (mpv_get_property(player, "time-pos", MPV_FORMAT_DOUBLE, &position) < 0 ||
-        mpv_get_property(player, "duration", MPV_FORMAT_DOUBLE, &duration) < 0 || duration <= 0) return 0;
-    timeline.enabled = YES;
-    timeline.maxValue = duration;
-    timeline.doubleValue = position;
-    clockLabel.stringValue = [NSString stringWithFormat:@"%@ / %@", timestamp(position), timestamp(duration)];
+    if (mpv_get_property(player, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0 &&
+        mpv_get_property(player, "duration", MPV_FORMAT_DOUBLE, &duration) >= 0 && duration > 0) {
+        controls.position = position;
+        controls.duration = duration;
+    }
+    [controls tick];
     return 0;
 }
 
-static BOOL start(NSView *host, const char *url, double from) {
+static BOOL start(NSView *host, const char *url, double from, NSDictionary *config) {
     stopped = presented = restarted = revealed = NO;
     window = host.window;
     if (!window) return NO;
@@ -172,7 +209,7 @@ static BOOL start(NSView *host, const char *url, double from) {
     CGFloat width = overlay.bounds.size.width;
     NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAAccelerated, NSOpenGLPFADoubleBuffer,
         NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core, 0};
-    video = [[LumoVideo alloc] initWithFrame:NSMakeRect(0,44,width,overlay.bounds.size.height-44)
+    video = [[LumoVideo alloc] initWithFrame:overlay.bounds
         pixelFormat:[[NSOpenGLPixelFormat alloc] initWithAttributes:attrs]];
     video.wantsBestResolutionOpenGLSurface = YES;
     video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -191,35 +228,28 @@ static BOOL start(NSView *host, const char *url, double from) {
     spinner.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
     [overlay addSubview:spinner];
 
-    NSButton *back = [NSButton buttonWithTitle:@"←" target:video action:@selector(back:)];
-    back.frame = NSMakeRect(8,6,48,30);
-    pauseButton = [NSButton buttonWithTitle:@"Ⅱ" target:video action:@selector(toggle:)];
-    pauseButton.frame = NSMakeRect(60,6,48,30);
-    timeline = [NSSlider sliderWithTarget:video action:@selector(seek:)];
-    timeline.frame = NSMakeRect(116,12,width-362,20);
-    timeline.autoresizingMask = NSViewWidthSizable;
-    timeline.enabled = NO;
-    timeline.continuous = NO;
-    clockLabel = [NSTextField labelWithString:@"…"];
-    clockLabel.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular];
-    clockLabel.frame = NSMakeRect(width-230,12,170,20);
-    clockLabel.autoresizingMask = NSViewMinXMargin;
-    NSButton *full = [NSButton buttonWithTitle:@"⛶" target:video action:@selector(full:)];
-    full.frame = NSMakeRect(width-56,6,48,30);
-    full.autoresizingMask = NSViewMinXMargin;
-    for (NSView *v in @[back, pauseButton, timeline, clockLabel, full]) [overlay addSubview:v];
+    controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
+    controls.title = config[@"title"] ?: @"Lumo";
+    [overlay addSubview:controls];
+    acceptedMoves = window.acceptsMouseMovedEvents;
+    window.acceptsMouseMovedEvents = YES;
+    movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^NSEvent *(NSEvent *event) {
+        if (revealed && event.window == window)
+            [controls point:[controls convertPoint:event.locationInWindow fromView:nil]];
+        return event;
+    }];
     const char *load[] = {"loadfile", url, NULL};
     return mpv_command_async(player, 0, load) >= 0;
 }
 
 // Electron supplies the NSView pointer in a pointer-sized Buffer.
 static napi_value openPlayer(napi_env env, napi_callback_info info) {
-    size_t count = 3, size = 0, length = 0;
-    napi_value args[3];
+    size_t count = 4, size = 0, length = 0;
+    napi_value args[4];
     void *bytes = NULL;
     double from;
     napi_get_cb_info(env, info, &count, args, NULL, NULL);
-    if (player || count != 3 || napi_get_buffer_info(env, args[0], &bytes, &size) != napi_ok ||
+    if (player || count != 4 || napi_get_buffer_info(env, args[0], &bytes, &size) != napi_ok ||
         size != sizeof(void *) || napi_get_value_double(env, args[2], &from) != napi_ok ||
         napi_get_value_string_utf8(env, args[1], NULL, 0, &length) != napi_ok) {
         napi_throw_error(env, NULL, "Invalid player session");
@@ -227,7 +257,13 @@ static napi_value openPlayer(napi_env env, napi_callback_info info) {
     }
     char *url = malloc(length+1);
     napi_get_value_string_utf8(env, args[1], url, length+1, &length);
-    BOOL ok = start((__bridge NSView *)*(void **)bytes, url, from);
+    size_t sizeJSON = 0;
+    napi_get_value_string_utf8(env, args[3], NULL, 0, &sizeJSON);
+    NSMutableData *data = [NSMutableData dataWithLength:sizeJSON+1];
+    napi_get_value_string_utf8(env, args[3], data.mutableBytes, data.length, NULL);
+    data.length = sizeJSON;
+    NSDictionary *config = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    BOOL ok = [config isKindOfClass:NSDictionary.class] && start((__bridge NSView *)*(void **)bytes, url, from, config);
     free(url);
     if (!ok) {
         cleanup();
@@ -241,7 +277,7 @@ static napi_value poll(napi_env env, napi_callback_info info) {
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
     if (!status && !revealed) mpv_get_property(player, "cache-buffering-state", MPV_FORMAT_INT64, &percent);
-    double fields[] = {status, timeline.doubleValue * 1000, timeline.enabled ? timeline.maxValue * 1000 : 0,
+    double fields[] = {status, controls.position * 1000, controls.duration * 1000,
                        revealed, percent};
     if (status) cleanup();
     napi_create_array_with_length(env, 5, &result);
