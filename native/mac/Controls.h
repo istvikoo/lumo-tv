@@ -73,7 +73,7 @@ static LumoControls *controls;
         button.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
     _infoButton = [self button:@"info.circle" size:19 action:@selector(info:) x:frame.size.width-230 y:18];
     _infoButton.autoresizingMask = NSViewMinXMargin;
-    _stats = [[LumoStats alloc] initWithFrame:NSMakeRect(frame.size.width-386,frame.size.height-477,360,385)];
+    _stats = [[LumoStats alloc] initWithFrame:NSZeroRect];
     [self addSubview:_stats];
     _audioButton = [self button:@"waveform" size:20 action:@selector(audio:) x:frame.size.width-176 y:18];
     _subsButton = [self button:@"captions.bubble" size:20 action:@selector(subs:) x:frame.size.width-122 y:18];
@@ -91,17 +91,24 @@ static LumoControls *controls;
     _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
 }
 
+- (void)hideStats {
+    _stats.hidden = YES;
+    _infoButton.contentTintColor = NSColor.whiteColor;
+    [self wake];
+}
 - (void)info:(id)sender {
     [self wake];
     [_panel removeFromSuperview];
-    _stats.hidden = !_stats.hidden;
-    _stats.nextRefresh = 0;
-    _stats.speed = _stats.peers = -1;
-    _infoButton.contentTintColor = _stats.hidden ? NSColor.whiteColor : accent();
+    if (!_stats.hidden) return [self hideStats];
+    [_stats resetHistory];
+    _stats.hidden = NO;
+    _infoButton.contentTintColor = accent();
+    [_stats fit];
     [_stats sample];
+    [_stats setNeedsDisplay:YES];
 }
 - (void)showTracks:(BOOL)subs {
-    if (!_stats.hidden) [self info:nil];
+    if (!_stats.hidden) [self hideStats];
     [self wake];
     BOOL close = _panel && _panel.subs == subs;
     [_panel removeFromSuperview];

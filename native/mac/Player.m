@@ -222,7 +222,7 @@ static NSString *timestamp(int seconds) {
                 controls.previewingKey = NO;
                 controls.notice = nil;
                 [controls setNeedsDisplay:YES];
-            } else if (!controls.stats.hidden) [controls info:nil];
+            } else if (!controls.stats.hidden) [controls hideStats];
             else if (controls.panel) [controls.panel removeFromSuperview];
             else if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
             else [controls back:nil];
@@ -515,13 +515,21 @@ static napi_value openPlayer(napi_env env, napi_callback_info info) {
 
 static napi_value poll(napi_env env, napi_callback_info info) {
     napi_value result, value;
-    size_t count = 2;
-    napi_value args[2];
+    size_t count = 6;
+    napi_value args[6];
     napi_get_cb_info(env, info, &count, args, NULL, NULL);
-    if (count == 2 && !controls.stats.hidden) {
-        double speed, peers;
-        if (napi_get_value_double(env, args[0], &speed) == napi_ok) controls.stats.speed = speed;
-        if (napi_get_value_double(env, args[1], &peers) == napi_ok) controls.stats.peers = peers;
+    if (!controls.stats.hidden) {
+        double fields[6] = {-1,-1,-1,-1,-1,-1};
+        for (size_t i = 0; i < count && i < 6; i++)
+            napi_get_value_double(env, args[i], &fields[i]);
+        LumoStats *stats = controls.stats;
+        stats.speed = fields[0];
+        stats.peers = fields[1];
+        stats.upload = fields[2];
+        stats.seeders = fields[3];
+        stats.loaded = fields[4];
+        stats.total = fields[5];
+        stats.expanded = cacheState.expanded;
     }
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
