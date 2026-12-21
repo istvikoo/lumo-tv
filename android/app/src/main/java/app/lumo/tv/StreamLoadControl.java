@@ -16,8 +16,8 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile double readBps;
     private volatile int startMs = 1500;
     private volatile boolean seeking;
-    private volatile int seekGeneration;
-    private int measuredGeneration;
+    private volatile long seekStartedMs;
+    private long measuredSeekMs;
     private long firstDataMs, firstBufferMs;
     private volatile boolean preventive;
     private boolean expanded, resting, constrained;
@@ -46,7 +46,7 @@ final class StreamLoadControl extends DefaultLoadControl {
     }
 
     void seeking(boolean value) {
-        if (value) seekGeneration++;
+        if (value) seekStartedMs = android.os.SystemClock.elapsedRealtime();
         seeking = value;
     }
     int startMs() { return startMs; }
@@ -83,10 +83,12 @@ final class StreamLoadControl extends DefaultLoadControl {
 
     // Judge the new range on its own. The pre-seek read average can describe a full,
     // idle buffer or the wrong part of the torrent.
-    static int seekThreshold(int fallback, long elapsedMs, long gainedMs, boolean heavy) {
-        if (elapsedMs < 250 || gainedMs <= 0) return fallback;
+    static int seekThreshold(int fallback, long firstDelayMs, long elapsedMs, long gainedMs, boolean heavy) {
+        // A delayed range may arrive in a fast burst followed by another gap.
+        if (firstDelayMs >= 1000) return 4500;
+        if (elapsedMs < 250) return fallback;
         if (gainedMs >= elapsedMs * 2.5) return heavy ? 1400 : 750;
-        if (gainedMs < elapsedMs * 1.25) return 2500;
+        if (gainedMs < elapsedMs * 1.25) return 4500;
         return heavy ? 1800 : 900;
     }
 
@@ -95,14 +97,14 @@ final class StreamLoadControl extends DefaultLoadControl {
         if (seeking && p.bufferedDurationUs > 0) {
             long now = android.os.SystemClock.elapsedRealtime();
             long ahead = (long)(p.bufferedDurationUs / (1000.0 * p.playbackSpeed));
-            int generation = seekGeneration;
-            if (generation != measuredGeneration) {
-                measuredGeneration = generation;
+            long started = seekStartedMs;
+            if (started != measuredSeekMs) {
+                measuredSeekMs = started;
                 firstDataMs = now;
                 firstBufferMs = ahead;
             }
             double rate = demand(p.playbackSpeed);
-            target = seekThreshold(target, now - firstDataMs, ahead - firstBufferMs,
+            target = seekThreshold(target, firstDataMs - started, now - firstDataMs, ahead - firstBufferMs,
                 rate <= 0 || rate >= 16_000_000);
         }
         startMs = target;

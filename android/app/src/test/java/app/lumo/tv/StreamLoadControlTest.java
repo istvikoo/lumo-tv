@@ -24,10 +24,13 @@ public class StreamLoadControlTest {
     }
 
     @Test public void freshSeekThroughput() {
-        assertEquals(2500, StreamLoadControl.seekThreshold(2500, 100, 800, true));
-        assertEquals(1400, StreamLoadControl.seekThreshold(2500, 400, 1200, true));
-        assertEquals(750, StreamLoadControl.seekThreshold(1500, 300, 900, false));
-        assertEquals(2500, StreamLoadControl.seekThreshold(900, 600, 400, false));
+        assertEquals(2500, StreamLoadControl.seekThreshold(2500, 100, 100, 800, true));
+        assertEquals(1400, StreamLoadControl.seekThreshold(2500, 100, 400, 1200, true));
+        assertEquals(750, StreamLoadControl.seekThreshold(1500, 100, 300, 900, false));
+        assertEquals(4500, StreamLoadControl.seekThreshold(900, 100, 600, 400, false));
+        assertEquals(4500, StreamLoadControl.seekThreshold(900, 100, 600, 0, false));
+        assertEquals(4500, StreamLoadControl.seekThreshold(900, 1700, 0, 0, false));
+        assertEquals(4500, StreamLoadControl.seekThreshold(900, 1700, 300, 900, true));
     }
 
     @Test public void adaptiveBackBuffer() {
