@@ -7,7 +7,8 @@ import { t, tNative, locale } from './i18n';
 
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
-  addListener(event: 'progress', callback: (p: Place & { session: string }) => void): Promise<PluginListenerHandle>;
+  updateEpisodes(opts: { session: string; episodes: EpisodeMenu }): Promise<void>;
+  addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
 
@@ -58,15 +59,24 @@ export function chosenPlayer(): string {
   return pkg && installed && !installed.some((p) => p.pkg === pkg) ? '' : pkg;
 }
 
-/** Mac / Windows: the players that are open now, by the id the main process gave them. */
+export interface EpisodeMenu {
+  labels: string[];
+  seasons: number[];
+  index: number;
+  autoNext: boolean;
+  searching: boolean;
+}
+
 export interface PlayerLoading {
   signal: AbortSignal;
   artwork?(): string;
   fileBytes?: number;
-  episodes?: { labels: string[]; index: number; autoNext: boolean };
+  episodes?: EpisodeMenu;
+  scanEpisodes?(menuOpened: boolean, playing: boolean, send: (menu: EpisodeMenu) => void): void;
   requestStats?(id: number): void;
   update(ready: boolean, percent: number): void;
 }
+/** Desktop players by the id the main process gave them. */
 const open = new Map<number, { loading?: PlayerLoading; progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
 /** An end that came before the opening was answered. */
 const early = new Map<number, PlayResult | null>();
@@ -139,8 +149,12 @@ export async function playExternal(url: string, title: string, from?: number, pr
       const opts = { url, title, package: pkg, ...(from === undefined ? {} : { position: from }) };
       if (pkg !== EMBEDDED_PLAYER) return await ExternalPlayer.open(opts);
       const session = String(++androidSession);
+      const scan = loading?.scanEpisodes;
       const listener = await ExternalPlayer.addListener('progress', (p) => {
         if (p.session !== session) return;
+        scan?.(!!p.menuOpened, !!p.playing, episodes => {
+          void ExternalPlayer.updateEpisodes({ session, episodes }).catch(() => {});
+        });
         if (loading) {
           loading.update(true, -1);
           loading = undefined;

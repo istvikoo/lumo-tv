@@ -131,6 +131,46 @@ public class ExternalPlayerPlugin extends Plugin {
         }
     }
 
+    // The activity supplies a return channel when it starts. Keep the latest
+    // snapshot for recreation, and reject results from a previous playback.
+    private String episodeSession;
+    private ResultReceiver episodeReceiver;
+    private Bundle latestEpisodes;
+
+    static Bundle episodeData(PluginCall call) {
+        var menu = call.getData().optJSONObject("episodes");
+        if (menu == null) return null;
+        var labels = menu.optJSONArray("labels");
+        var seasons = menu.optJSONArray("seasons");
+        int index = menu.optInt("index", -1);
+        if (labels == null || index < 0 || index >= labels.length()) return null;
+        String[] names = new String[labels.length()];
+        int[] numbers = new int[names.length];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = labels.optString(i);
+            numbers[i] = seasons == null ? 1 : seasons.optInt(i, 1);
+        }
+        Bundle data = new Bundle();
+        data.putStringArray("episodes", names);
+        data.putIntArray("seasons", numbers);
+        data.putInt("episodeIndex", index);
+        data.putBoolean("autoNext", menu.optBoolean("autoNext"));
+        data.putBoolean("searching", menu.optBoolean("searching"));
+        return data;
+    }
+
+    @PluginMethod
+    public void updateEpisodes(PluginCall call) {
+        Bundle data = episodeData(call);
+        getActivity().runOnUiThread(() -> {
+            if (data != null && call.getString("session", "").equals(episodeSession)) {
+                latestEpisodes = data;
+                if (episodeReceiver != null) episodeReceiver.send(0, data);
+            }
+            call.resolve();
+        });
+    }
+
     private void openEmbedded(PluginCall call, String url, String title) {
         Intent intent = new Intent(getContext(), LumoPlayerActivity.class);
         intent.setData(Uri.parse(url));
@@ -139,17 +179,8 @@ public class ExternalPlayerPlugin extends Plugin {
         intent.putExtra("position", position instanceof Number ? ((Number) position).longValue() : 0L);
         int series = call.getInt("series", 0);
         intent.putExtra("series", series);
-        var episodes = call.getData().optJSONObject("episodes");
-        if (episodes != null) {
-            var labels = episodes.optJSONArray("labels");
-            int index = episodes.optInt("index", -1);
-            if (labels != null && labels.length() > 1 && index >= 0 && index < labels.length()) {
-                String[] names = new String[labels.length()];
-                for (int i = 0; i < names.length; i++) names[i] = labels.optString(i);
-                intent.putExtra("episodes", names).putExtra("episodeIndex", index)
-                    .putExtra("autoNext", episodes.optBoolean("autoNext"));
-            }
-        }
+        Bundle episodes = episodeData(call);
+        if (episodes != null) intent.putExtras(episodes);
         intent.putExtra("locale", call.getString("locale", "uk-UA"));
         call.getData().put("player", LUMO);
         String session = call.getString("session", "");
@@ -165,7 +196,16 @@ public class ExternalPlayerPlugin extends Plugin {
             @Override
             protected void onReceiveResult(int code, Bundle data) {
                 if (data == null) return;
+                if (code == 1) {
+                    if (!session.equals(episodeSession)) latestEpisodes = null;
+                    episodeSession = session;
+                    episodeReceiver = data.getParcelable("episodeReceiver");
+                    if (episodeReceiver != null && latestEpisodes != null) episodeReceiver.send(0, latestEpisodes);
+                    return;
+                }
                 JSObject progress = new JSObject();
+                progress.put("menuOpened", data.getBoolean("menuOpened"));
+                progress.put("playing", data.getBoolean("playing"));
                 progress.put("session", session);
                 putNumber(progress, "position", data, "position");
                 putNumber(progress, "duration", data, "duration");
@@ -227,6 +267,12 @@ public class ExternalPlayerPlugin extends Plugin {
         Intent data = result.getData();
         Bundle ex = data != null ? data.getExtras() : null;
         if (LUMO.equals(call.getString("player", ""))) {
+            if (call.getString("session", "").equals(episodeSession)) {
+                episodeSession = null;
+                latestEpisodes = null;
+                episodeReceiver = null;
+            }
+            if (ex != null && ex.containsKey("episodeName")) ret.put("episodeName", ex.getString("episodeName"));
             if (ex != null && ex.containsKey("episodeIndex")) ret.put("episodeIndex", ex.getInt("episodeIndex"));
             ret.put("started", ex != null && ex.getBoolean("started"));
             if (ex != null && ex.getBoolean("error")) ret.put("endBy", "error");

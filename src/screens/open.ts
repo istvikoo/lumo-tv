@@ -13,10 +13,12 @@ import { animeOf } from '../api/anilist';
 import { play, type Play } from '../playback';
 import { startAt } from '../resume';
 import { canResume, platform } from '../platform';
-import { reportMissing } from '../follows';
+import { reportBroken, reportMissing } from '../follows';
+import { forgetSiblings } from '../siblings';
 import { skipPick } from '../picks';
-import { parseEp, trimRelease, type Release } from '../releases';
-import { episodeQueue, episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
+import { parseEp, trimRelease, type Offer, type Release } from '../releases';
+import { playerSeasons } from '../playerSeasons';
+import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
 import { chooseFile, type FileItem } from './files';
 import { t } from '../i18n';
 import { buffering, embeddedPlayer } from '../ui/buffering';
@@ -107,6 +109,14 @@ async function retryPlayback(s: Screen, card: Card, episode: string | undefined,
   if (current() !== s) return false;
   if (choice === 'other' && !s.el.querySelector('.tlist')) openTorrents(card, undefined, { episode });
   return choice === 'retry';
+}
+
+/** Start the found release; it never changes who is followed. */
+export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer, fresh = false) {
+  if (await openRelease(s, card, offer, { target: ep, exact: offer.sure, fresh })) return;
+  reportBroken(card, offer.link);
+  forgetSiblings(card);
+  skipPick(offer.link);
 }
 
 /** Add a found release to TorrServer and start it. false = this release can't be used. */
@@ -245,11 +255,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const controller = new AbortController();
   let fade: number | undefined;
   let pendingStats = false;
-  const queue = preview && platform === 'android' && card.type === 'tv' ? episodeQueue(items, x) : undefined;
+  const queue = preview && platform === 'android'
+    ? playerSeasons(card, items, x, torrent.link, opts.rel, controller.signal) : undefined;
   const loading: PlayerLoading = {
-    episodes: queue && {
-      labels: queue.list.map(item => epName(item.label)), index: queue.index, autoNext: queue.autoNext,
-    },
+    episodes: queue?.episodes,
+    scanEpisodes: queue?.scanEpisodes,
     artwork: preview?.artwork,
     fileBytes: x.file.length,
     async requestStats(id) {
@@ -278,20 +288,27 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       return true;
     };
   }
-  let selected: FileItem | undefined;
+  let selected: ReturnType<NonNullable<typeof queue>['select']>;
   let failed = false;
   try {
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
-    if (!failed && result?.episodeIndex !== undefined) selected = queue?.list[result.episodeIndex];
+    if (!failed) selected = queue?.select(result?.episodeName, result?.episodeIndex);
   } catch {
     return; // no player: already told
   } finally {
+    controller.abort();
     clearTimeout(fade);
     dismiss();
   }
   if (selected && selected !== x && current() === s) {
+    if ('offer' in selected) {
+      const { offer, label } = selected;
+      await playOffer(s, card, label, offer);
+      if (current() === s) s.onShow?.();
+      return;
+    }
     return playItem(s, { ...r, preview: undefined, opts: { ...opts, fresh: false } }, selected);
   }
   if (failed && current() === s && await retryPlayback(s, card, x.label, t('Не вдалося відтворити відео'))) {

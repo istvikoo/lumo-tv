@@ -35,6 +35,11 @@ const every = (t: string, n: number, s = 1) => Array.from({ length: n }, (_, i) 
 
 const hevc = 'Tulsa.King.S01.1080p.WEB-DL.H.265.HUN.ENG-PTHD';
 const avc = 'Tulsa.King.S01.1080p.WEB-DL.H.264.HUN.ENG-CAKES';
+const prior = rel(avc.replace('S01', 'S00'));
+eq('player prefers current release group over extra seeds',
+  pickSeason([rel(hevc, 'nCore', 500), rel(avc)], 1, show, P, undefined, prior).get('S01E01')?.offer.title, avc);
+eq('do not offer missing episodes from the playing torrent',
+  pickSeason([rel(avc)], 1, show, P, undefined, rel(avc)).size, 0);
 eq('nCore + H.265 beats seeders', titles([rel(avc, 'nCore', 500), rel(hevc), rel(hevc, 'RuTor', 900)], 1), every(hevc, 4));
 eq('nCore H.264 before H.265 elsewhere', titles([rel(avc), rel(hevc, 'RuTor', 900)], 1), every(avc, 4));
 eq('other tracker when nCore has nothing', titles([rel(avc, 'RuTor', 900), rel(hevc, 'RuTor')], 1), every(hevc, 4));

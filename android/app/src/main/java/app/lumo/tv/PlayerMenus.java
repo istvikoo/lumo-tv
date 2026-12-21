@@ -16,6 +16,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.CheckedTextView;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,8 +29,10 @@ import androidx.media3.common.Tracks;
 import androidx.media3.exoplayer.ExoPlayer;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
 
 final class PlayerMenus {
     private static final float[] SPEEDS = {0.5f, 0.75f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f};
@@ -51,6 +54,7 @@ final class PlayerMenus {
     private static final int[] DEFAULT = {};
 
     private Dialog active;
+    private SeasonMenu seasonMenu;
 
     void dismiss() {
         if (active != null) active.dismiss();
@@ -159,6 +163,229 @@ final class PlayerMenus {
 
     void episodes(String[] labels, int current, Choice choice) {
         showMenu(R.string.playback_episodes, labels, current, choice);
+    }
+
+    void seasons(String[] labels, int[] seasons, int current, boolean searching, Choice choice) {
+        dismiss();
+        seasonMenu = new SeasonMenu(choice);
+        seasonMenu.update(labels, seasons, current, searching);
+        seasonMenu.show();
+    }
+
+    void updateSeasons(String[] labels, int[] seasons, int current, boolean searching) {
+        if (seasonMenu != null && active == seasonMenu.dialog) {
+            seasonMenu.update(labels, seasons, current, searching);
+        }
+    }
+
+    private final class SeasonMenu {
+        final Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
+        final LinearLayout panel = new LinearLayout(activity);
+        final LinearLayout tabs = new LinearLayout(activity);
+        final LinearLayout rows = new LinearLayout(activity);
+        final HorizontalScrollView tabScroll = new HorizontalScrollView(activity);
+        final ScrollView scroll = new ScrollView(activity);
+        final TextView status = new TextView(activity);
+        final TextView cancel = new TextView(activity);
+        final Choice choice;
+        String[] labels = new String[0];
+        int[] numbers = new int[0];
+        int current = -1;
+        int selectedSeason = Integer.MIN_VALUE;
+
+        SeasonMenu(Choice choice) {
+            this.choice = choice;
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            dialog.setCanceledOnTouchOutside(true);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(16), dp(16), dp(16), dp(12));
+            panel.setBackground(rounded(PANEL, 22));
+
+            TextView heading = new TextView(activity);
+            heading.setText(R.string.playback_episodes);
+            heading.setTextColor(TEXT);
+            heading.setTextSize(22);
+            heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            heading.setPadding(dp(12), dp(4), dp(12), dp(8));
+            panel.addView(heading);
+
+            tabScroll.setHorizontalScrollBarEnabled(false);
+            tabScroll.setFocusable(false);
+            tabs.setOrientation(LinearLayout.HORIZONTAL);
+            tabScroll.addView(tabs);
+            panel.addView(tabScroll);
+
+            status.setText(R.string.playback_season_searching);
+            status.setTextSize(14);
+            status.setTextColor(0xffaeb2bb);
+            status.setPadding(dp(12), dp(6), dp(12), dp(6));
+            panel.addView(status);
+
+            rows.setOrientation(LinearLayout.VERTICAL);
+            scroll.setFocusable(false);
+            scroll.addView(rows);
+            panel.addView(scroll);
+
+            cancel.setId(View.generateViewId());
+            cancel.setText(android.R.string.cancel);
+            styleChoice(cancel);
+            cancel.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+            cancelParams.topMargin = dp(8);
+            panel.addView(cancel, cancelParams);
+            cancel.setOnClickListener(v -> dialog.cancel());
+
+            dialog.setContentView(panel);
+            dialog.setOnDismissListener(ignored -> {
+                if (active == dialog) active = null;
+                if (seasonMenu == this) seasonMenu = null;
+            });
+        }
+
+        void update(String[] labels, int[] numbers, int current, boolean searching) {
+            status.setVisibility(searching ? View.VISIBLE : View.GONE);
+            if (Arrays.equals(this.labels, labels) && Arrays.equals(this.numbers, numbers)
+                    && this.current == current && rows.getChildCount() > 0) return;
+
+            View focused = dialog.getCurrentFocus();
+            Integer focusedSeason = focused != null && focused.getParent() == tabs
+                    ? (Integer) focused.getTag() : null;
+            Integer focusedIndex = focused != null && focused.getParent() == rows && focused.getTag() != null
+                    ? (Integer) focused.getTag() : null;
+            String focusedLabel = focusedIndex == null ? null : this.labels[focusedIndex];
+            int scrollY = scroll.getScrollY();
+            this.labels = labels.clone();
+            this.numbers = numbers.clone();
+            this.current = current;
+            TreeSet<Integer> available = new TreeSet<>();
+            for (int number : numbers) available.add(number);
+            if (!available.contains(selectedSeason)) {
+                selectedSeason = current >= 0 && current < numbers.length ? numbers[current]
+                        : available.isEmpty() ? Integer.MIN_VALUE : available.first();
+            }
+            renderTabs(available);
+            View preferred = renderRows(focusedLabel);
+            View target = preferred;
+            if (focused == cancel) target = cancel;
+            if (focusedSeason != null) {
+                View tab = tabs.findViewWithTag(focusedSeason);
+                if (tab != null) target = tab;
+            }
+            if (dialog.isShowing()) restoreFocus(target, scrollY);
+        }
+
+        private void renderTabs(TreeSet<Integer> available) {
+            tabs.removeAllViews();
+            for (int number : available) {
+                CheckedTextView tab = new CheckedTextView(activity);
+                tab.setId(View.generateViewId());
+                tab.setTag(number);
+                tab.setText(number == 0 ? activity.getString(R.string.playback_specials)
+                        : activity.getString(R.string.playback_season, number));
+                tab.setChecked(number == selectedSeason);
+                styleChoice(tab);
+                tab.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+                params.rightMargin = dp(4);
+                tabs.addView(tab, params);
+                tab.setOnClickListener(v -> {
+                    if (selectedSeason == number) return;
+                    selectedSeason = number;
+                    for (int i = 0; i < tabs.getChildCount(); i++) {
+                        CheckedTextView item = (CheckedTextView) tabs.getChildAt(i);
+                        item.setChecked((Integer) item.getTag() == number);
+                    }
+                    renderRows(null);
+                    scroll.scrollTo(0, 0);
+                });
+            }
+        }
+
+        private View renderRows(String preferredLabel) {
+            rows.removeAllViews();
+            View preferred = null;
+            View currentRow = null;
+            View first = null;
+            int rowHeight = dp(58);
+            View activeTab = tabs.findViewWithTag(selectedSeason);
+            for (int i = 0; i < labels.length; i++) {
+                if (numbers[i] != selectedSeason) continue;
+                CheckedTextView row = new CheckedTextView(activity);
+                row.setId(View.generateViewId());
+                row.setTag(i);
+                row.setText(labels[i]);
+                row.setMaxLines(2);
+                row.setEllipsize(TextUtils.TruncateAt.END);
+                row.setChecked(i == current);
+                StateListDrawable mark = new StateListDrawable();
+                mark.addState(CHECKED, activity.getDrawable(R.drawable.player_menu_check).mutate());
+                mark.addState(DEFAULT, new ColorDrawable(Color.TRANSPARENT));
+                row.setCheckMarkDrawable(mark);
+                row.setCheckMarkTintList(new ColorStateList(new int[][] {FOCUSED, PRESSED, DEFAULT},
+                        new int[] {DARK_TEXT, DARK_TEXT, ACCENT}));
+                styleChoice(row);
+                rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
+                int index = i;
+                row.setOnClickListener(v -> {
+                    choice.select(index);
+                    dialog.dismiss();
+                });
+                if (first == null) first = row;
+                if (i == current) currentRow = row;
+                if (labels[i].equals(preferredLabel)) preferred = row;
+            }
+            if (first == null) {
+                TextView empty = new TextView(activity);
+                empty.setText(R.string.playback_no_episodes);
+                empty.setTextColor(0xffaeb2bb);
+                empty.setTextSize(16);
+                empty.setPadding(dp(12), dp(8), dp(12), dp(16));
+                rows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
+            } else {
+                if (activeTab != null) first.setNextFocusUpId(activeTab.getId());
+                rows.getChildAt(rows.getChildCount() - 1).setNextFocusDownId(cancel.getId());
+            }
+            int height = dp(Math.max(100, activity.getResources().getConfiguration().screenHeightDp - 224));
+            scroll.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.min(rows.getChildCount() * rowHeight, height)));
+            View target = preferred != null ? preferred : currentRow != null ? currentRow : first != null ? first : cancel;
+            for (int i = 0; i < tabs.getChildCount(); i++) {
+                tabs.getChildAt(i).setNextFocusDownId((currentRow != null ? currentRow : first != null ? first : cancel).getId());
+            }
+            cancel.setNextFocusUpId(first == null ? View.NO_ID : rows.getChildAt(rows.getChildCount() - 1).getId());
+            return target;
+        }
+
+        void show() {
+            active = dialog;
+            dialog.show();
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(.65f);
+                int width = Math.min(440, activity.getResources().getConfiguration().screenWidthDp - 32);
+                window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            View target = rows.findViewWithTag(current);
+            if (target == null) target = rows.getChildAt(0).isFocusable() ? rows.getChildAt(0) : cancel;
+            restoreFocus(target, -1);
+        }
+
+        private void restoreFocus(View target, int scrollY) {
+            View tab = tabs.findViewWithTag(selectedSeason);
+            panel.post(() -> {
+                if (active != dialog || target.getParent() == null) return;
+                if (tab != null && tab.getParent() == tabs) {
+                    tabScroll.scrollTo(Math.max(0, tab.getLeft() - (tabScroll.getWidth() - tab.getWidth()) / 2), 0);
+                }
+                if (!target.isInTouchMode()) target.requestFocus();
+                else if (scrollY >= 0) scroll.scrollTo(0, scrollY);
+                else if (target.getParent() == rows) scroll.scrollTo(0, target.getTop());
+            });
+        }
     }
 
     void nextEpisode(String label, Runnable play, Runnable cancel) {

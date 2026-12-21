@@ -1,24 +1,49 @@
 // Which file of a torrent to start, so that nobody has to be asked. Pure.
 // Tests: npm run test:pickfile
 
-import { epCompare, parseEp } from './releases';
+import { epCompare, parseEp, hasAired, type ShowState, type Ep } from './releases';
 
 /** Keep the playing copy if the pack has multiple encodes of one episode. */
-export function episodeQueue<T extends { label: string }>(items: T[], current: T) {
+export function episodeQueue<T extends { label: string }>(items: T[], current: T, single = false, show?: ShowState) {
   const here = parseEp(current.label);
   if (!here) return;
   const unique = new Map<string, T>();
   for (const item of items) {
     if (parseEp(item.label) && !unique.has(item.label)) unique.set(item.label, item);
   }
-  if (unique.size < 2 || !unique.has(current.label)) return;
+  if ((!single && unique.size < 2) || !unique.has(current.label)) return;
   unique.set(current.label, current);
   const list = [...unique.values()].sort((a, b) => epCompare(parseEp(a.label)!, parseEp(b.label)!));
   const index = list.indexOf(current);
   const next = parseEp(list[index + 1]?.label);
-  // A pack alone cannot establish that the current season is complete.
-  const autoNext = here.s > 0 && next?.s === here.s && next.e === here.e + 1;
+  // Never infer a season boundary just because a torrent runs out of files.
+  const boundary = show && show.counts[here.s] === here.e && next?.s === here.s + 1
+    && next.e === 1 && hasAired(next, show);
+  const autoNext = here.s > 0 && (!!boundary || (next?.s === here.s && next.e === here.e + 1));
   return { list, index, autoNext };
+}
+
+/** Prioritize the next playable episode. Skip fully covered and unaired seasons. */
+export function seasonsToSearch(show: ShowState, current: Ep, labels: string[]) {
+  const available = new Map<number, Set<number>>();
+  for (const label of labels) {
+    const ep = parseEp(label);
+    if (!ep || ep.e < 1) continue;
+    if (!available.has(ep.s)) available.set(ep.s, new Set());
+    available.get(ep.s)!.add(ep.e);
+  }
+  const needed = Object.keys(show.counts).map(Number).filter(s => {
+    if (s <= 0 || !hasAired({ s, e: 1 }, show)) return false;
+    const count = show.aired?.s === s ? show.aired.e : show.counts[s];
+    const have = available.get(s);
+    for (let e = 1; e <= count; e++) if (!have?.has(e)) return true;
+    return false;
+  });
+  const upcoming = needed.filter(s => s >= current.s);
+  const earlier = needed.filter(s => s < current.s).reverse();
+  if (show.counts[current.s] === current.e && upcoming[0] === current.s && upcoming[1] === current.s + 1)
+    upcoming.unshift(upcoming.splice(1, 1)[0]);
+  return upcoming.concat(earlier);
 }
 
 interface Video {

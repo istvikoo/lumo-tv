@@ -7,7 +7,7 @@ import { tmdb } from './api/tmdb';
 import { dedupe, searchOne, sources, type Source, type TorrentResult } from './api/parser';
 import { loadShow } from './follows';
 import { pickMovie, pickSeason, sameMovie, type Picked, type Prefs } from './autopick';
-import { foundEnough, queryName, searchText, type Offer } from './releases';
+import { foundEnough, queryName, searchText, type Release, type ShowState, type Offer } from './releases';
 import { animeQueries, sourceQuery } from './anime';
 import { animeOf, isAni, releaseNames } from './api/anilist';
 import { log } from './log';
@@ -120,15 +120,19 @@ export async function findSeason(
   d: any,
   season: number,
   again: boolean,
-): Promise<{ found: Map<string, Picked>; failed: string[] }> {
-  const show = await loadShow(card, d);
+) {
+  return findShowSeason(await loadShow(card, d), season, again);
+}
+
+export async function findShowSeason(show: ShowState, season: number, again: boolean, playing?: Release)
+  : Promise<{ found: Map<string, Picked>; failed: string[] }> {
   const what = 'S' + (season < 10 ? '0' : '') + season;
   const { results, failed } = await search(
     (src) => [searchText(show, '', src.type, what), searchText(show, '', src.type, what, 1)],
     (list) => foundEnough(list, show),
     again ? 0 : TTL,
   );
-  return { found: pickSeason(results, season, show, prefs(), skipped), failed };
+  return { found: pickSeason(results, season, show, prefs(), skipped, playing), failed };
 }
 
 export async function findMovie(card: Card, again: boolean): Promise<{ offer: Offer | null; failed: string[] }> {

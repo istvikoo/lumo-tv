@@ -1,5 +1,5 @@
 // Run: npm run test:pickfile
-import { episodeQueue, episodeInPack, mainFilm, withoutSamples } from '../src/pickfile';
+import { seasonsToSearch, episodeQueue, episodeInPack, mainFilm, withoutSamples } from '../src/pickfile';
 
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -18,6 +18,16 @@ eq('stop at season boundary', episodeQueue(episodePack, episodePack[0])?.autoNex
 eq('stop at end', episodeQueue(episodePack, episodePack[4])?.autoNext, false);
 eq('no menu for extras without labels', episodeQueue(episodePack, episodePack[1]), undefined);
 eq('no menu for duplicate encodes alone', episodeQueue(episodePack.slice(2, 4), episodePack[2]), undefined);
+
+const show = { names: [], counts: { 1: 100, 2: 2, 3: 4, 4: 6 },
+  aired: { s: 3, e: 1, date: '2026-01-01' }, next: null, ended: false };
+eq('confirmed season finale', episodeQueue(episodePack, episodePack[0], true, show)?.autoNext, true);
+eq('incomplete pack', episodeQueue(episodePack, episodePack[0], true, { ...show, counts: { 1: 101 } })?.autoNext, false);
+eq('unaired season', episodeQueue(episodePack, episodePack[0], true, { ...show, aired: null })?.autoNext, false);
+eq('finale prioritizes the next season, not unreleased or covered episodes',
+  seasonsToSearch(show, { s: 1, e: 100 }, ['S01E100', 'S03E01']), [2, 1]);
+eq('defer older seasons', seasonsToSearch(show, { s: 2, e: 1 }, ['S02E01']), [2, 3, 1]);
+eq('nothing to scan without air dates', seasonsToSearch({ ...show, aired: null }, { s: 2, e: 1 }, []), []);
 
 const GB = 1024 ** 3;
 const f = (path: string, gb: number) => ({ path, length: gb * GB });

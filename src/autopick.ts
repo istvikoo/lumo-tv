@@ -75,6 +75,7 @@ export function pickSeason(
   show: ShowState,
   p: Prefs,
   skipped: (link: string, label: string) => boolean = () => false,
+  playing?: Release,
 ): Map<string, Picked> {
   const out = new Map<string, Picked>();
   const last = Math.max(show.counts[season] || 0, show.aired && show.aired.s === season ? show.aired.e : 0);
@@ -82,8 +83,9 @@ export function pickSeason(
   for (let e = 1; e <= last && hasAired({ s: season, e }, show); e++) eps.push({ s: season, e });
   if (!eps.length) return out;
 
+  const voices = playing ? authorsOf(playing.title, playing.trackers) : [];
   const all = results
-    .filter((r) => suits(r, p) && isShow(r.title, show))
+    .filter((r) => suits(r, p) && isShow(r.title, show) && r.link !== playing?.link)
     .map((r) => {
       const own = new Map<string, boolean>(); // episode → surely there
       for (const x of eps) {
@@ -93,9 +95,13 @@ export function pickSeason(
       }
       const tracker = onTracker(r, p);
       const codec = hasCodec(r, p);
-      const author = authorsOf(r.title, r.trackers)[0];
+      const authors = authorsOf(r.title, r.trackers);
+      const author = authors[0];
+      const sameVoice = authors.some(a => voices.some(v => v.toLowerCase() === a.toLowerCase()));
+      const sameTracker = playing && r.trackers.some(t => playing.trackers.includes(t));
+      const match = +sameVoice * 4 + Number(!!playing?.quality && playing.quality === r.quality) * 2 + Number(!!sameTracker);
       const source = author ? [tracker || r.trackers[0], codec, author.toLowerCase()].join('|') : r.link;
-      return { r, own, tracker, codec, source };
+      return { r, own, tracker, codec, source, match };
     })
     .filter((x) => x.own.size);
 
@@ -106,6 +112,7 @@ export function pickSeason(
 
   all.sort(
     (a, b) =>
+      b.match - a.match ||
       (trackerFirst ? +b.tracker - +a.tracker : 0) ||
       reach.get(b.source)! - reach.get(a.source)! ||
       +b.tracker - +a.tracker ||

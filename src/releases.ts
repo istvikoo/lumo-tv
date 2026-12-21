@@ -446,7 +446,8 @@ export interface PlayResult {
   player?: string;
   position?: number; // ms
   duration?: number; // ms
-  episodeIndex?: number; // selection in the current Android episode queue
+  episodeIndex?: number;
+  episodeName?: string; // stable across background updates to the Android menu
   started?: boolean; // embedded Android player
   endBy?: string; // MX Player: "user" / "playback_completion"
 }
