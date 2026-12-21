@@ -92,7 +92,7 @@ static NSString *measure(double value, int precision, NSString *unit) {
     NSString *decoder = [hw isEqual:@"no"] ? @"CPU" : hw.length ? hw : @"—";
     double videoRate = metric("video-bitrate");
     double audioRate = metric("audio-bitrate");
-    double total = videoRate + (isfinite(audioRate) ? audioRate : 0);
+    double total = (videoRate + (isfinite(audioRate) ? audioRate : 0)) * metric("speed");
     double dropped = metric("frame-drop-count") + metric("decoder-frame-drop-count");
     double duration = _stalled + (_stallStart ? now - _stallStart : 0);
     NSString *sec = s[@"seconds"];

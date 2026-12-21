@@ -319,7 +319,7 @@ static void adaptForwardCache(void) {
     double speed = metric("cache-speed");
     // A low read rate is expected when paused, seeking, near EOF or already full.
     if (controls.paused || controls.stats.seekStart || controls.duration - controls.position < 36 ||
-        !(buffer >= 0 && buffer < 8 && speed >= 0 && speed < cacheState.bytesPerSecond * 1.25)) {
+        !(buffer >= 0 && buffer < 8 && speed >= 0 && speed < cacheState.bytesPerSecond * controls.playbackRate * 1.25)) {
         cacheState.slowSamples = 0;
         return;
     }
