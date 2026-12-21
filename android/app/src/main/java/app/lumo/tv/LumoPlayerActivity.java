@@ -68,13 +68,14 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private ImageButton toggle;
     private DefaultTimeBar timeline;
     private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
-    private static final int TAP_DELAY_MS = 180;
+    private static final int SEEK_DELAY_MS = 500;
+    private View previousAction;
     private long seekOrigin;
-    private boolean held, waitingForSeek;
+    private boolean waitingForSeek;
     private View diagnostics;
     private StreamChart chart;
     private String[] chartLabels;
-    private boolean started, autoplay = true, navigating, scrubbing;
+    private boolean started, autoplay = true, scrubbing;
     private long position, duration, preview = -1;
 
     @Override public void onCreate(Bundle state) {
@@ -118,6 +119,12 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (getResources().getConfiguration().screenHeightDp < 420 || width < 670) info.setTextSize(12);
         seekStatus = findViewById(R.id.seek_status);
         timeline = findViewById(R.id.timeline);
+        // DefaultTimeBar enables focus in its constructor. Only Up should enter it.
+        timeline.setFocusable(false);
+        timeline.setOnFocusChangeListener((view, focused) -> {
+            timeline.setScrubberColor(focused ? 0xffffffff : 0xffffb400);
+            timeline.setUnplayedColor(focused ? 0x90ffffff : 0x50ffffff);
+        });
         ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
         LinearLayout row = findViewById(R.id.actions);
         icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
@@ -469,18 +476,16 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             seekOrigin = player.getCurrentPosition();
             preview = seekOrigin;
         }
-        held |= repeats > 0;
         long distance = repeats > 12 ? 30000 : 10000;
         preview = Math.max(0, Math.min(player.getDuration(), preview + (forward ? distance : -distance)));
         showPanel();
         displayPosition(preview);
-        if (tap) handler.postDelayed(commitPreview, TAP_DELAY_MS);
+        if (tap) handler.postDelayed(commitPreview, SEEK_DELAY_MS);
     }
 
     private void cancelPreview() {
         handler.removeCallbacks(commitPreview);
         preview = -1;
-        held = false;
     }
 
     private final Runnable commitPreview = () -> {
@@ -511,8 +516,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private boolean visible() { return panel.getVisibility() == View.VISIBLE; }
     private final Runnable hide = () -> {
-        navigating = false;
         panel.setVisibility(View.GONE);
+        timeline.setFocusable(false);
+        previousAction = null;
     };
 
     private void showPanel() {
@@ -611,18 +617,27 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (first) {
-                    if (key == KeyEvent.KEYCODE_DPAD_UP && navigating) hide.run();
-                    else {
-                        navigating = true;
-                        showPanel();
-                        toggle.requestFocus();
+                    showPanel();
+                    if (key == KeyEvent.KEYCODE_DPAD_UP) {
+                        if (!timeline.hasFocus() && player.isCurrentMediaItemSeekable()) {
+                            previousAction = panel.findFocus();
+                            timeline.setFocusable(true);
+                            timeline.requestFocus();
+                        }
+                    } else {
+                        (previousAction != null ? previousAction : toggle).requestFocus();
+                        timeline.setFocusable(false);
+                        previousAction = null;
                     }
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (navigating) { showPanel(); break; }
-                // Fall through: directional and dedicated remote buttons share a target.
+                if (!timeline.hasFocus()) {
+                    if (down) showPanel();
+                    break;
+                }
+                // On the timeline use our preview, not DefaultTimeBar's own key handling.
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
             case KeyEvent.KEYCODE_MEDIA_REWIND:
                 if (down) {
@@ -633,13 +648,12 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                         cancelPreview();
                         displayPosition(player.getCurrentPosition());
                         showPanel();
-                    } else if (held) commitPreview.run();
-                    else handler.postDelayed(commitPreview, TAP_DELAY_MS);
+                    } else handler.postDelayed(commitPreview, SEEK_DELAY_MS);
                 }
                 return true;
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_DPAD_CENTER:
-                if (navigating) break;
+                if (visible() && !timeline.hasFocus() && panel.hasFocus()) break;
                 if (first) togglePlay();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:

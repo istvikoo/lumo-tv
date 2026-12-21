@@ -121,12 +121,27 @@ public class LumoPlayerTest {
             }
             scenario.onActivity(activity -> activity.onBackPressed());
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            Thread.sleep(650);
+            scenario.onActivity(activity -> {
+                android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
+                assertTrue("Right moves to audio", actions.getChildAt(3).hasFocus());
+                androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
+                assertTrue(video.getPlayer().getCurrentPosition() < first.getLong("position") + 5000);
+            });
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            scenario.onActivity(activity -> assertTrue(activity.findViewById(R.id.timeline).hasFocus()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            Thread.sleep(650);
             queue.clear();
             Bundle next = queue.poll(4, TimeUnit.SECONDS);
             assertNotNull(next);
             assertTrue(next.getLong("position") >= first.getLong("position") + 9500);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
-            for (int i = 0; i < 3; i++)
+            scenario.onActivity(activity -> {
+                android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
+                assertTrue("Down restores audio focus", actions.getChildAt(3).hasFocus());
+            });
+            for (int i = 0; i < 2; i++)
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
             awaitPlayerFocus(scenario, false);

@@ -166,6 +166,8 @@ public class StreamBenchTest {
             AtomicInteger beforeDebounce = new AtomicInteger();
             scenario.onActivity(activity -> {
                 Handler handler = new Handler(activity.getMainLooper());
+                tap(activity, KeyEvent.KEYCODE_DPAD_UP);
+                assertTrue(activity.findViewById(R.id.timeline).hasFocus());
                 base.set(player(activity).getCurrentPosition());
                 tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
                 handler.postDelayed(() -> tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT), 80);
@@ -178,6 +180,8 @@ public class StreamBenchTest {
             });
             assertTrue("D-pad taps timed out", taps.await(timeout, TimeUnit.MILLISECONDS));
             assertEquals("Fast taps must defer seeking", 0, beforeDebounce.get());
+            SystemClock.sleep(400);
+            assertEquals("Wait after the final tap", 0, seeks.get());
             awaitSeeks(seeks, 1, timeout);
             long target = base.get() + 20000;
             assertEquals("Burst seek target", target, destination.get(), 1000);
@@ -189,7 +193,7 @@ public class StreamBenchTest {
                 tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
                 tap(activity, KeyEvent.KEYCODE_BACK);
             });
-            SystemClock.sleep(350);
+            SystemClock.sleep(650);
             assertEquals("Back must cancel a pending seek", 1, seeks.get());
             Sample canceled = sample(scenario);
             assertTrue("Playback must continue after Back", canceled.playWhenReady);
@@ -216,6 +220,8 @@ public class StreamBenchTest {
             scenario.onActivity(activity -> activity.dispatchKeyEvent(new KeyEvent(
                 downTime.get(), SystemClock.uptimeMillis(), KeyEvent.ACTION_UP,
                 KeyEvent.KEYCODE_DPAD_RIGHT, 0)));
+            SystemClock.sleep(400);
+            assertEquals("Wait after key-up", 1, seeks.get());
             awaitSeeks(seeks, 2, timeout);
             assertEquals("Held seek target", base.get() + 30000, destination.get(), 1000);
             SystemClock.sleep(350);
