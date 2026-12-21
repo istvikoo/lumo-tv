@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="stats_video">Video: %1$s</string>
+    <string name="stats_hw">hardware</string>
+    <string name="stats_sw">software</string>
+    <string name="stats_display_hdr">Display HDR support: %1$s</string>
+    <string name="stats_hdr_none">none reported</string>
     <string name="stats_audio">Audio: %1$s</string>
     <string name="stats_video_decoder">Video decoder: %1$s</string>
     <string name="stats_audio_decoder">Audio decoder: %1$s</string>

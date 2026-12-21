@@ -1,7 +1,16 @@
 package app.lumo.tv;
 
 import android.content.Context;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaFormat;
+import android.os.Build;
 import android.os.SystemClock;
+import android.view.Display;
+import android.view.WindowManager;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
 
 import androidx.media3.common.C;
 import androidx.media3.common.ColorInfo;
@@ -26,6 +35,9 @@ final class PlayerStats implements AnalyticsListener {
     private final ReadRate readRate = new ReadRate();
     public final TransferListener transfer = readRate;
     private String videoDecoder = UNKNOWN, audioDecoder = UNKNOWN;
+    private String videoKind = "", audioKind = "";
+    private volatile Format hdrPlusFormat;
+    private Format lastInput;
     private long firstFrame = -1, stallStart = -1, stallMs;
     private long seekStart = -1, lastSeekMs = -1;
     private int stalls, seeks;
@@ -59,22 +71,82 @@ final class PlayerStats implements AnalyticsListener {
         this.player = player;
         this.fileBytes = fileBytes;
         player.addAnalyticsListener(this);
+        // Playback thread. Do not retain codec-owned buffers or update UI here.
+        player.setVideoFrameMetadataListener((pts, release, input, output) -> {
+            if (lastInput != input) {
+                lastInput = input;
+                hdrPlusFormat = null;
+            }
+            if (hdrPlusFormat == null && hasHdrPlus(output)) hdrPlusFormat = input;
+        });
+    }
+
+    private static boolean hasHdrPlus(MediaFormat output) {
+        if (Build.VERSION.SDK_INT < 29 || output == null
+                || !output.containsKey(MediaFormat.KEY_HDR10_PLUS_INFO)) return false;
+        try {
+            ByteBuffer data = output.getByteBuffer(MediaFormat.KEY_HDR10_PLUS_INFO);
+            return data != null && data.hasRemaining();
+        } catch (ClassCastException ignored) {
+            return false;
+        }
+    }
+
+    private String decoderKind(String name) {
+        if (Build.VERSION.SDK_INT < 29) return "";
+        try {
+            for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.ALL_CODECS).getCodecInfos()) {
+                if (info.isEncoder() || !name.equals(info.getName())) continue;
+                if (info.isHardwareAccelerated()) return " · " + context.getString(R.string.stats_hw);
+                if (info.isSoftwareOnly()) return " · " + context.getString(R.string.stats_sw);
+                break;
+            }
+        } catch (RuntimeException ignored) {
+            // A vendor codec query must not interrupt playback.
+        }
+        return "";
+    }
+
+    private String displayHdr() {
+        if (Build.VERSION.SDK_INT < 24) return UNKNOWN;
+        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) return UNKNOWN;
+        Display display = wm.getDefaultDisplay();
+        if (display == null || !display.isValid()) return UNKNOWN;
+        ArrayList<String> types = new ArrayList<>();
+        for (int type : display.getHdrCapabilities().getSupportedHdrTypes()) {
+            switch (type) {
+                case Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION: types.add("Dolby Vision"); break;
+                case Display.HdrCapabilities.HDR_TYPE_HDR10: types.add("HDR10"); break;
+                case Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS: types.add("HDR10+"); break;
+                case Display.HdrCapabilities.HDR_TYPE_HLG: types.add("HLG"); break;
+            }
+        }
+        return types.isEmpty() ? context.getString(R.string.stats_hdr_none) : android.text.TextUtils.join(", ", types);
     }
 
     @Override public void onVideoDecoderInitialized(EventTime event, String decoder, long timestamp, long duration) {
         videoDecoder = decoder;
+        videoKind = decoderKind(decoder);
     }
 
     @Override public void onVideoDecoderReleased(EventTime event, String decoder) {
-        if (videoDecoder.equals(decoder)) videoDecoder = UNKNOWN;
+        if (videoDecoder.equals(decoder)) {
+            videoDecoder = UNKNOWN;
+            videoKind = "";
+        }
     }
 
     @Override public void onAudioDecoderInitialized(EventTime event, String decoder, long timestamp, long duration) {
         audioDecoder = decoder;
+        audioKind = decoderKind(decoder);
     }
 
     @Override public void onAudioDecoderReleased(EventTime event, String decoder) {
-        if (audioDecoder.equals(decoder)) audioDecoder = UNKNOWN;
+        if (audioDecoder.equals(decoder)) {
+            audioDecoder = UNKNOWN;
+            audioKind = "";
+        }
     }
 
     @Override public void onRenderedFirstFrame(EventTime event, Object output, long renderTimeMs) {
@@ -135,8 +207,9 @@ final class PlayerStats implements AnalyticsListener {
         }
         return context.getString(R.string.stats_video, video == null ? UNKNOWN : videoDetails(video))
             + "\n" + context.getString(R.string.stats_audio, audio == null ? UNKNOWN : audioDetails(audio))
-            + "\n" + context.getString(R.string.stats_video_decoder, videoDecoder)
-            + "\n" + context.getString(R.string.stats_audio_decoder, audioDecoder)
+            + "\n" + context.getString(R.string.stats_video_decoder, videoDecoder + videoKind)
+            + "\n" + context.getString(R.string.stats_audio_decoder, audioDecoder + audioKind)
+            + "\n" + context.getString(R.string.stats_display_hdr, displayHdr())
             + "\n" + context.getString(R.string.stats_frames, frames)
             + "\n" + context.getString(R.string.stats_rates, totalRate, rate(readRate.bitsPerSecond()))
             + "\n" + context.getString(R.string.stats_buffer_speed, seconds(player.getTotalBufferedDuration()),
@@ -148,7 +221,9 @@ final class PlayerStats implements AnalyticsListener {
     private String videoDetails(Format video) {
         String resolution = video.width > 0 && video.height > 0 ? video.width + "×" + video.height : UNKNOWN;
         String fps = video.frameRate > 0 ? context.getString(R.string.stats_fps, video.frameRate) : UNKNOWN;
-        return codec(video) + " · " + resolution + " · " + fps + " · " + dynamicRange(video)
+        String range = dynamicRange(video, video.equals(hdrPlusFormat));
+        String details = resolution + " · " + fps + " · " + range;
+        return (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType) ? details : codec(video) + " · " + details)
             + (video.averageBitrate > 0 ? " · " + rate(video.averageBitrate) : "");
     }
 
@@ -178,19 +253,26 @@ final class PlayerStats implements AnalyticsListener {
         }
     }
 
-    private static String dynamicRange(Format video) {
-        if (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)) return "Dolby Vision";
+    static String dynamicRange(Format video, boolean plus) {
         ColorInfo color = video.colorInfo;
-        if (color == null) return UNKNOWN;
         String range;
-        switch (color.colorTransfer) {
-            case C.COLOR_TRANSFER_ST2084: range = "HDR (PQ)"; break;
+        if (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)) {
+            range = "Dolby Vision" + (video.codecs == null ? "" : " (" + video.codecs + ")");
+        } else if (plus) {
+            range = "HDR10+";
+        } else if (color == null) {
+            return UNKNOWN;
+        } else switch (color.colorTransfer) {
+            case C.COLOR_TRANSFER_ST2084:
+                range = color.colorSpace == C.COLOR_SPACE_BT2020 && color.lumaBitdepth == 10
+                    ? "HDR10 (PQ)" : "HDR (PQ)";
+                break;
             case C.COLOR_TRANSFER_HLG: range = "HDR (HLG)"; break;
             case C.COLOR_TRANSFER_SDR:
             case C.COLOR_TRANSFER_SRGB: range = "SDR"; break;
             default: range = UNKNOWN;
         }
-        return color.lumaBitdepth > 0 ? range + " " + color.lumaBitdepth + "-bit" : range;
+        return color != null && color.lumaBitdepth > 0 ? range + " " + color.lumaBitdepth + "-bit" : range;
     }
 
     private String rate(double bitsPerSecond) {

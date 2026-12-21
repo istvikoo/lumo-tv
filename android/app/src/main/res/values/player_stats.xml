@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="stats_video">Відео: %1$s</string>
+    <string name="stats_hw">апаратний</string>
+    <string name="stats_sw">програмний</string>
+    <string name="stats_display_hdr">Підтримка HDR екраном: %1$s</string>
+    <string name="stats_hdr_none">не заявлено</string>
     <string name="stats_audio">Аудіо: %1$s</string>
     <string name="stats_video_decoder">Відеодекодер: %1$s</string>
     <string name="stats_audio_decoder">Аудіодекодер: %1$s</string>
