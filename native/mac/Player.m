@@ -411,6 +411,11 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
+    // A track switch can make mpv demux the same MKV clusters again. Keep the
+    // original bytes behind the demuxer (up to 192 MiB ahead plus seek margin).
+    NSString *extension = [NSURL URLWithString:@(url)].pathExtension.lowercaseString;
+    if ([extension isEqual:@"mkv"] && ![config[@"baseline"] boolValue])
+        mpv_set_option_string(player, "stream-buffer-size", "256MiB");
     // Bound speculative reads until FILE_LOADED supplies the average bitrate.
     if (![config[@"baseline"] boolValue]) mpv_set_option_string(player, "demuxer-max-bytes", "32MiB");
     // Let the first frame establish the display color space before advancing the clock.
