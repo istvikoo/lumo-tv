@@ -58,6 +58,7 @@ export function chosenPlayer(): string {
 /** Mac / Windows: the players that are open now, by the id the main process gave them. */
 export interface PlayerLoading {
   signal: AbortSignal;
+  requestStats?(id: number): void;
   update(ready: boolean, percent: number): void;
 }
 const open = new Map<number, { loading?: PlayerLoading; progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
@@ -65,8 +66,9 @@ const open = new Map<number, { loading?: PlayerLoading; progress?: (p: Place) =>
 const early = new Map<number, PlayResult | null>();
 
 function listen() {
-  window.lumo!.onPlay?.(({ id, loading, progress, result }) => {
+  window.lumo!.onPlay?.(({ id, loading, progress, result, requestStats }) => {
     const p = open.get(id);
+    if (requestStats) p?.loading?.requestStats?.(id);
     if (loading) p?.loading?.update(loading.ready, loading.percent);
     if (progress) p?.progress?.(progress);
     if (result === undefined) return;
@@ -86,6 +88,12 @@ export async function playExternal(url: string, title: string, from?: number, pr
   if (platform === 'desktop') {
     const wanted = settings().desktopPlayer;
     const tracks = wanted === 'lumo' ? {
+      info: t('Статистика потоку'), fps: t('Частота кадрів'), decoder: t('Декодер'),
+      drops: t('Пропущені кадри'), bitrate: t('Бітрейт відео'), stream: t('Відео й аудіо'),
+      read: t('Читання плеєра'), buffer: t('Буфер наперед'), cache: t('Кеш наперед'),
+      peers: t('Активні піри'), first: t('Перший кадр'), stalls: t('Зупинки · разом'),
+      seeks: t('Перемотки · остання'), seconds: t('с'), speedUnit: t('МБ/с'),
+      rateUnit: t('Мбіт/с'), mb: t('МБ'),
       series, locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
       empty: t('Немає доріжок'), delay: t('Затримка'), ms: t('{0} мс', '').trim(), size: t('Розмір'),
       color: t('Колір'), background: t('Фон'), white: t('Білий'), yellow: t('Жовтий'),

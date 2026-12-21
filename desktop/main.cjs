@@ -156,7 +156,10 @@ ipcMain.handle('lumo:players', () =>
 let plays = 0;
 const embedded = new Map();
 ipcMain.on('lumo:cancelPlayer', (e, id) => {
-  if (e.sender === win?.webContents) embedded.get(id)?.();
+  if (e.sender === win?.webContents) embedded.get(id)?.stop();
+});
+ipcMain.on('lumo:playerStats', (e, id, speed, peers) => {
+  if (e.sender === win?.webContents) embedded.get(id)?.stats(speed, peers);
 });
 ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from, tracks) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };
@@ -172,10 +175,10 @@ ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from, tracks) =>
     const watch = ++plays;
     const tell = (msg) => !e.sender.isDestroyed() && e.sender.send('lumo:play', { id: watch, ...msg });
     const start = Number.isFinite(from) && from >= 0 ? from : undefined;
-    const { done, stop } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }), win,
-      (loading) => tell({ loading }), tracks);
+    const { done, stop, stats } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }), win,
+      (loading) => tell({ loading }), tracks, () => tell({ requestStats: true }));
     if (stop) {
-      embedded.set(watch, stop);
+      embedded.set(watch, { stop, stats });
       done.then(() => embedded.delete(watch));
     }
     if (done) done.then((result) => tell({ result }), () => tell({ result: null }));

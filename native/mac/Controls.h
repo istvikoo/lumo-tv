@@ -25,12 +25,15 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 }
 
 #include "Tracks.h"
+#include "Stats.h"
 
 @interface LumoControls : NSView
 @property NSString *title, *resolution;
 @property (nonatomic, copy) NSDictionary *config;
 @property (weak) LumoTracks *panel;
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
+@property LumoStats *stats;
+@property NSButton *infoButton;
 @property double subtitlePosition;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
 @property BOOL muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
@@ -67,6 +70,10 @@ static LumoControls *controls;
     NSButton *forward = [self button:@"goforward.10" size:24 action:@selector(forward:) x:frame.size.width/2+44 y:18];
     for (NSButton *button in @[rewind, _pauseButton, forward])
         button.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
+    _infoButton = [self button:@"info.circle" size:19 action:@selector(info:) x:frame.size.width-230 y:18];
+    _infoButton.autoresizingMask = NSViewMinXMargin;
+    _stats = [[LumoStats alloc] initWithFrame:NSMakeRect(frame.size.width-386,frame.size.height-477,360,385)];
+    [self addSubview:_stats];
     _audioButton = [self button:@"waveform" size:20 action:@selector(audio:) x:frame.size.width-176 y:18];
     _subsButton = [self button:@"captions.bubble" size:20 action:@selector(subs:) x:frame.size.width-122 y:18];
     _audioButton.autoresizingMask = _subsButton.autoresizingMask = NSViewMinXMargin;
@@ -77,11 +84,23 @@ static LumoControls *controls;
 
 - (void)setConfig:(NSDictionary *)config {
     _config = config;
+    _stats.strings = config;
+    _infoButton.toolTip = [NSString stringWithFormat:@"%@ (I)", config[@"info"] ?: @"Info"];
     _audioButton.toolTip = [NSString stringWithFormat:@"%@ (A)", config[@"audio"] ?: @"♪"];
     _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
 }
 
+- (void)info:(id)sender {
+    [self wake];
+    [_panel removeFromSuperview];
+    _stats.hidden = !_stats.hidden;
+    _stats.nextRefresh = 0;
+    _stats.speed = _stats.peers = -1;
+    _infoButton.contentTintColor = _stats.hidden ? NSColor.whiteColor : accent();
+    [_stats sample];
+}
 - (void)showTracks:(BOOL)subs {
+    if (!_stats.hidden) [self info:nil];
     [self wake];
     BOOL close = _panel && _panel.subs == subs;
     [_panel removeFromSuperview];
@@ -158,7 +177,8 @@ static LumoControls *controls;
         _pauseButton.image = symbol(paused ? @"play.fill" : @"pause.fill", 25);
         [self wake];
     }
-    if (_panel) [self wake];
+    if (_panel || !_stats.hidden) [self wake];
+    [_stats sample];
     _audioButton.contentTintColor = _panel && !_panel.subs ? accent() : NSColor.whiteColor;
     _subsButton.contentTintColor = _panel.subs ? accent() : NSColor.whiteColor;
     if (!_paused && !_hiddenControls && !_draggingTime && !_draggingSound && now > _deadline) {
@@ -203,6 +223,7 @@ static LumoControls *controls;
 - (void)seekTo:(double)target {
     if (_duration <= 0) return;
     target = MIN(_duration, MAX(0, target));
+    [_stats beginSeek];
     mpv_set_property_async(player, 0, "time-pos", MPV_FORMAT_DOUBLE, &target);
     [self feedback:timestamp(target)];
 }

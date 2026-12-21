@@ -244,7 +244,15 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   }
   const controller = new AbortController();
   let fade: number | undefined;
+  let pendingStats = false;
   const loading: PlayerLoading = {
+    async requestStats(id) {
+      if (pendingStats) return;
+      pendingStats = true;
+      const tor = await ts.get(torrent.hash).catch(() => null);
+      pendingStats = false;
+      window.lumo?.playerStats?.(id, tor?.download_speed, tor?.active_peers);
+    },
     signal: controller.signal,
     update(ready, percent) {
       if (closed) return;

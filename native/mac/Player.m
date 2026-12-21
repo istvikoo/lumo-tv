@@ -60,7 +60,10 @@ static NSString *timestamp(int seconds) {
     mpv_render_context_get_info(renderer, (mpv_render_param){MPV_RENDER_PARAM_NEXT_FRAME_INFO, &info});
     mpv_render_context_render(renderer, params);
     [self.openGLContext flushBuffer];
-    if (info.flags & MPV_RENDER_FRAME_INFO_PRESENT) presented = YES;
+    if (!presented && (info.flags & MPV_RENDER_FRAME_INFO_PRESENT)) {
+        presented = YES;
+        controls.stats.firstFrame = uptime() - controls.stats.started;
+    }
 }
 - (void)click {
     if (self == video) [controls toggle:nil];
@@ -83,6 +86,7 @@ static NSString *timestamp(int seconds) {
     _lastKey = event.timestamp;
     double step = (event.modifierFlags & NSEventModifierFlagShift) || _repeats >= 8 ? 60 : _repeats >= 4 ? 30 : 10;
     switch (event.keyCode) {
+        case 34: [controls info:nil]; break;
         case 0: [controls showTracks:NO]; break;
         case 1: [controls showTracks:YES]; break;
         case 49: [controls toggle:nil]; break;
@@ -93,7 +97,8 @@ static NSString *timestamp(int seconds) {
         case 46: [controls mute:nil]; break;
         case 3: [controls full:nil]; break;
         case 53:
-            if (controls.panel) [controls.panel removeFromSuperview];
+            if (!controls.stats.hidden) [controls info:nil];
+            else if (controls.panel) [controls.panel removeFromSuperview];
             else if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
             else [controls back:nil];
             break;
@@ -157,7 +162,15 @@ static int pollPlayer(void) {
     mpv_event *event;
     while ((event = mpv_wait_event(player, 0))->event_id != MPV_EVENT_NONE) {
         if (event->event_id == MPV_EVENT_FILE_LOADED) restoreAudio(controls.config);
-        if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) restarted = YES;
+        if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
+            restarted = YES;
+            [controls.stats restart];
+        }
+        if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
+            mpv_event_property *change = event->data;
+            if (change->format == MPV_FORMAT_FLAG && change->data)
+                [controls.stats cachePaused:*(int *)change->data];
+        }
         if (event->event_id == MPV_EVENT_END_FILE) {
             mpv_event_end_file *end = event->data;
             if (end->reason == MPV_END_FILE_REASON_REDIRECT) continue;
@@ -173,9 +186,7 @@ static int pollPlayer(void) {
             overlay.animator.alphaValue = 1;
         } completionHandler:nil];
     }
-    int buffering = 0;
-    mpv_get_property(player, "paused-for-cache", MPV_FORMAT_FLAG, &buffering);
-    if (revealed && buffering) [spinner startAnimation:nil];
+    if (revealed && controls.stats.buffering) [spinner startAnimation:nil];
     else [spinner stopAnimation:nil];
     if (!revealed) return 0;
     double position, duration;
@@ -189,6 +200,7 @@ static int pollPlayer(void) {
 }
 
 static BOOL start(NSView *host, const char *url, double from, NSDictionary *config) {
+    double began = uptime();
     stopped = presented = restarted = revealed = NO;
     window = host.window;
     if (!window) return NO;
@@ -236,6 +248,8 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
     controls.config = config;
+    controls.stats.started = began;
+    mpv_observe_property(player, 1, "paused-for-cache", MPV_FORMAT_FLAG);
     controls.title = config[@"title"] ?: @"Lumo";
     [overlay addSubview:controls];
     acceptedMoves = window.acceptsMouseMovedEvents;
@@ -281,14 +295,22 @@ static napi_value openPlayer(napi_env env, napi_callback_info info) {
 
 static napi_value poll(napi_env env, napi_callback_info info) {
     napi_value result, value;
+    size_t count = 2;
+    napi_value args[2];
+    napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    if (count == 2 && !controls.stats.hidden) {
+        double speed, peers;
+        if (napi_get_value_double(env, args[0], &speed) == napi_ok) controls.stats.speed = speed;
+        if (napi_get_value_double(env, args[1], &peers) == napi_ok) controls.stats.peers = peers;
+    }
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
     if (!status && !revealed) mpv_get_property(player, "cache-buffering-state", MPV_FORMAT_INT64, &percent);
     double fields[] = {status, controls.position * 1000, controls.duration * 1000,
-                       revealed, percent};
+                       revealed, percent, !controls.stats.hidden};
     if (status) cleanup();
-    napi_create_array_with_length(env, 5, &result);
-    for (int i=0; i<5; i++) {
+    napi_create_array_with_length(env, 6, &result);
+    for (int i=0; i<6; i++) {
         napi_create_double(env, fields[i], &value);
         napi_set_element(env, result, i, value);
     }
