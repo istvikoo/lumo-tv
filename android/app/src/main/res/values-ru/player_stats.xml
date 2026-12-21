@@ -15,4 +15,20 @@
     <string name="stats_khz">%1$.1f кГц</string>
     <string name="stats_mbps">%1$.2f Мбит/с</string>
     <string name="stats_seconds">%1$.1f с</string>
+    <string name="chart_history">За последние 60 с</string>
+    <string name="chart_buffer">Запас видео</string>
+    <string name="chart_read">Чтение</string>
+    <string name="chart_download">Загрузка</string>
+    <string name="chart_sec">с</string>
+    <string name="chart_rate">Мбит/с</string>
+    <string name="chart_paused">Пауза</string>
+    <string name="chart_seeking">Перемотка</string>
+    <string name="chart_buffering">Буферизация</string>
+    <string name="chart_drops">Пропуски кадров</string>
+    <string name="chart_slow_torrent">Медленная раздача</string>
+    <string name="chart_slow_read">Медленное чтение</string>
+    <string name="chart_low">Малый запас видео</string>
+    <string name="chart_stable">Стабильно</string>
+    <string name="chart_waiting">Сбор данных</string>
+    <string name="chart_demand">Пунктир — нужно ≈ %1$.1f Мбит/с</string>
 </resources>

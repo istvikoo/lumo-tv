@@ -15,4 +15,20 @@
     <string name="stats_khz">%1$.1f кГц</string>
     <string name="stats_mbps">%1$.2f Мбіт/с</string>
     <string name="stats_seconds">%1$.1f с</string>
+    <string name="chart_history">За останні 60 с</string>
+    <string name="chart_buffer">Запас відео</string>
+    <string name="chart_read">Читання</string>
+    <string name="chart_download">Завантаження</string>
+    <string name="chart_sec">с</string>
+    <string name="chart_rate">Мбіт/с</string>
+    <string name="chart_paused">Пауза</string>
+    <string name="chart_seeking">Перемотування</string>
+    <string name="chart_buffering">Буферизація</string>
+    <string name="chart_drops">Пропуски кадрів</string>
+    <string name="chart_slow_torrent">Повільна роздача</string>
+    <string name="chart_slow_read">Повільне читання</string>
+    <string name="chart_low">Малий запас відео</string>
+    <string name="chart_stable">Стабільно</string>
+    <string name="chart_waiting">Збір даних</string>
+    <string name="chart_demand">Пунктир — потрібно ≈ %1$.1f Мбіт/с</string>
 </resources>

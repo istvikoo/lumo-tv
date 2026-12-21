@@ -110,7 +110,15 @@ public class LumoPlayerTest {
                 assertTrue(info.isShown());
                 assertTrue(info.getText().toString().split("\n").length >= (artwork == null ? 9 : 12));
             });
-            if (artwork != null) Thread.sleep(3000);
+            if (artwork != null) {
+                Thread.sleep(3000);
+                scenario.onActivity(activity -> {
+                    var chart = activity.findViewById(R.id.chart);
+                    assertTrue(chart.isShown() && chart.getWidth() > 0 && chart.getHeight() > 0);
+                    android.widget.TextView rate = activity.findViewById(R.id.chart_demand);
+                    assertFalse(rate.getText().toString().isEmpty());
+                });
+            }
             scenario.onActivity(activity -> activity.onBackPressed());
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             queue.clear();

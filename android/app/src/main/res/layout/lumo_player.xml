@@ -31,11 +31,26 @@
             android:layout_width="52dp" android:layout_height="48dp" android:focusable="false"
             android:textSize="22sp" android:textColor="#ffffff" android:background="@drawable/playback_focus"/>
     </FrameLayout>
-    <TextView android:id="@+id/stream_info"
+    <LinearLayout android:id="@+id/diagnostics"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_margin="16dp" android:padding="12dp" android:background="#e6101216"
-        android:textSize="14sp" android:lineSpacingExtra="2dp"
-        android:textColor="#ffffff" android:visibility="gone" />
+        android:layout_margin="12dp" android:padding="12dp" android:background="#e6101216"
+        android:orientation="horizontal" android:visibility="gone">
+        <ScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:focusable="false" android:descendantFocusability="blocksDescendants">
+            <TextView android:id="@+id/stream_info" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textSize="14sp"
+                android:lineSpacingExtra="2dp" android:textColor="#ffffff" />
+        </ScrollView>
+        <LinearLayout android:id="@+id/chart_column" android:orientation="vertical"
+            android:layout_width="256dp" android:layout_height="match_parent" android:layout_marginStart="12dp">
+            <TextView android:id="@+id/chart_status" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="#ffb400" android:textSize="13sp"/>
+            <app.lumo.tv.StreamChart android:id="@+id/chart" android:layout_width="match_parent"
+                android:layout_height="0dp" android:layout_weight="1"/>
+            <TextView android:id="@+id/chart_demand" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:textColor="#dddddd" android:textSize="12sp"/>
+        </LinearLayout>
+    </LinearLayout>
     <LinearLayout android:id="@+id/panel"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:layout_gravity="bottom"

@@ -29,6 +29,27 @@ final class PlayerStats implements AnalyticsListener {
     private long firstFrame = -1, stallStart = -1, stallMs;
     private long seekStart = -1, lastSeekMs = -1;
     private int stalls, seeks;
+    private boolean played;
+    final StreamHistory history = new StreamHistory();
+    private long lastSampleSeek = -1;
+
+    void sample(float downloadMbps) {
+        float speed = player.getPlaybackParameters().speed;
+        long duration = player.getDuration();
+        long buffered = player.getTotalBufferedDuration();
+        float demand = duration > 0 && fileBytes > 0 ? fileBytes * .008f * speed / duration : Float.NaN;
+        DecoderCounters counters = player.getVideoDecoderCounters();
+        if (counters != null) counters.ensureUpdated();
+        boolean seeking = seekStart >= 0 || (lastSampleSeek >= 0 && seeks != lastSampleSeek);
+        lastSampleSeek = seeks;
+        long second = SystemClock.elapsedRealtime() / 1000;
+        float ahead = buffered / (1000f * speed);
+        float read = (float)(readBitsPerSecond() / 1_000_000);
+        boolean nearEnd = duration > 0 && player.getBufferedPosition() >= duration - 250;
+        history.sample(second, ahead, read, downloadMbps, demand,
+            counters == null ? -1 : counters.droppedBufferCount, !player.getPlayWhenReady(), seeking,
+            player.getPlaybackState() == Player.STATE_BUFFERING, nearEnd);
+    }
 
     PlayerStats(Context localized, ExoPlayer player, long fileBytes) {
         this.context = localized;
@@ -72,7 +93,9 @@ final class PlayerStats implements AnalyticsListener {
             lastSeekMs = now - seekStart;
             seekStart = -1;
         }
-        if (firstFrame >= 0 && seekStart < 0 && state == Player.STATE_BUFFERING && current.getPlayWhenReady()) {
+        // A decoded frame can arrive before the startup buffer is ready.
+        if (current.isPlaying()) played = true;
+        if (played && firstFrame >= 0 && seekStart < 0 && state == Player.STATE_BUFFERING && current.getPlayWhenReady()) {
             if (stallStart < 0) {
                 stallStart = now;
                 stalls++;

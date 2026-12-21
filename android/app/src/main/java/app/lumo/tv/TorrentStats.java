@@ -76,7 +76,11 @@ final class TorrentStats {
     private synchronized void finish(Call call, JSONObject stats) {
         if (pending != call) return;
         pending = null;
-        if (!closed) latest = stats;
+        if (!closed) {
+            // Large season packs may include thousands of file entries.
+            if (stats != null) stats.remove("file_stats");
+            latest = stats;
+        }
     }
 
     synchronized void close() {
@@ -84,6 +88,12 @@ final class TorrentStats {
         latest = null;
         if (pending != null) pending.cancel();
         pending = null;
+    }
+
+    float downloadMbps() {
+        JSONObject stats = latest;
+        double bytes = stats == null ? -1 : stats.optDouble("download_speed", -1);
+        return bytes >= 0 ? (float)(bytes * 8 / 1_000_000) : Float.NaN;
     }
 
     String summary() {

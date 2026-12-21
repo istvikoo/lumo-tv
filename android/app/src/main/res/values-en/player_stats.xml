@@ -15,4 +15,20 @@
     <string name="stats_khz">%1$.1f kHz</string>
     <string name="stats_mbps">%1$.2f Mbps</string>
     <string name="stats_seconds">%1$.1f s</string>
+    <string name="chart_history">Last 60 s</string>
+    <string name="chart_buffer">Playback buffer</string>
+    <string name="chart_read">Read</string>
+    <string name="chart_download">Download</string>
+    <string name="chart_sec">s</string>
+    <string name="chart_rate">Mbps</string>
+    <string name="chart_paused">Paused</string>
+    <string name="chart_seeking">Seeking</string>
+    <string name="chart_buffering">Buffering</string>
+    <string name="chart_drops">Dropped frames</string>
+    <string name="chart_slow_torrent">Slow torrent</string>
+    <string name="chart_slow_read">Slow read</string>
+    <string name="chart_low">Low buffer</string>
+    <string name="chart_stable">Stable</string>
+    <string name="chart_waiting">Collecting data</string>
+    <string name="chart_demand">Dashed line — needs ≈ %1$.1f Mbps</string>
 </resources>

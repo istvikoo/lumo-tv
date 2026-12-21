@@ -62,7 +62,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private static final OkHttpClient client = new OkHttpClient();
     private Button toggle;
     private DefaultTimeBar timeline;
-    private TextView elapsed, length, info;
+    private TextView elapsed, length, info, chartStatus, chartDemand;
+    private View diagnostics;
+    private StreamChart chart;
+    private String[] chartLabels;
     private boolean started, autoplay = true, navigating, scrubbing;
     private long position, duration, preview = -1;
 
@@ -94,7 +97,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         elapsed = findViewById(R.id.elapsed);
         length = findViewById(R.id.length);
         info = findViewById(R.id.stream_info);
-        if (getResources().getConfiguration().screenHeightDp < 420) info.setTextSize(12);
+        chart = findViewById(R.id.chart);
+        chartStatus = findViewById(R.id.chart_status);
+        chartDemand = findViewById(R.id.chart_demand);
+        chartLabels = new String[]{localized.getString(R.string.chart_buffer),
+            localized.getString(R.string.chart_read), localized.getString(R.string.chart_download)};
+        diagnostics = findViewById(R.id.diagnostics);
+        float density = getResources().getDisplayMetrics().density;
+        int width = Math.min(780, getResources().getConfiguration().screenWidthDp - 24);
+        diagnostics.getLayoutParams().width = Math.round(width * density);
+        findViewById(R.id.chart_column).getLayoutParams().width = Math.round(width * .38f * density);
+        if (getResources().getConfiguration().screenHeightDp < 420 || width < 670) info.setTextSize(12);
         timeline = findViewById(R.id.timeline);
         ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
         button(R.string.playback_back, this::finish);
@@ -309,6 +322,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 return;
             }
             snapshot();
+            if (started) {
+                if (player.getPlayWhenReady() || diagnostics.isShown()) torrent.refresh();
+                stats.sample(torrent.downloadMbps());
+            }
             if (started && receiver != null) {
                 Bundle data = new Bundle();
                 data.putLong("position", position);
@@ -337,7 +354,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                     ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
                 }
             }
-            if (info.getVisibility() == View.VISIBLE) updateInfo();
+            if (diagnostics.getVisibility() == View.VISIBLE) updateInfo();
             handler.postDelayed(this, started ? 1000 : 250);
         }
     };
@@ -367,12 +384,30 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     private void updateInfo() {
-        torrent.refresh();
         String network = torrent.report();
         SpannableStringBuilder report = new SpannableStringBuilder();
         section(report, "Lumo Player", stats.report());
         if (!network.isEmpty()) section(report, "TorrServer", network);
         info.setText(report);
+        StreamHistory history = stats.history;
+        chart.update(chartLabels, history.samples, history.demand,
+            localized.getString(R.string.chart_sec), localized.getString(R.string.chart_rate));
+        chartStatus.setText(localized.getString(R.string.chart_history) + " · " + localized.getString(statusLabel(history.state)));
+        chartDemand.setText(Float.isNaN(history.demand) ? "" : localized.getString(R.string.chart_demand, history.demand));
+    }
+
+    private int statusLabel(StreamHistory.State state) {
+        switch (state) {
+            case PAUSED: return R.string.chart_paused;
+            case SEEKING: return R.string.chart_seeking;
+            case BUFFERING: return R.string.chart_buffering;
+            case DROPS: return R.string.chart_drops;
+            case SLOW_TORRENT: return R.string.chart_slow_torrent;
+            case SLOW_READ: return R.string.chart_slow_read;
+            case LOW: return R.string.chart_low;
+            case STABLE: return R.string.chart_stable;
+            default: return R.string.chart_waiting;
+        }
     }
 
     private void section(SpannableStringBuilder report, String heading, String body) {
@@ -384,16 +419,16 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     private void toggleInfo() {
-        if (info.getVisibility() == View.VISIBLE) info.setVisibility(View.GONE);
+        if (diagnostics.getVisibility() == View.VISIBLE) diagnostics.setVisibility(View.GONE);
         else {
             hide.run();
             updateInfo();
-            info.setVisibility(View.VISIBLE);
+            diagnostics.setVisibility(View.VISIBLE);
         }
     }
 
     @Override public void onBackPressed() {
-        if (info.getVisibility() == View.VISIBLE) toggleInfo();
+        if (diagnostics.getVisibility() == View.VISIBLE) toggleInfo();
         else if (visible()) hide.run();
         else finish();
     }
