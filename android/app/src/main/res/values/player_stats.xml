@@ -31,4 +31,7 @@
     <string name="chart_stable">Стабільно</string>
     <string name="chart_waiting">Збір даних</string>
     <string name="chart_demand">Пунктир — потрібно ≈ %1$.1f Мбіт/с</string>
+    <string name="chart_risk">Ризик зупинки через ≈ %1$d с</string>
+    <string name="chart_refill">Збільшений запас буфера</string>
+    <string name="chart_falling">Запас зменшується</string>
 </resources>

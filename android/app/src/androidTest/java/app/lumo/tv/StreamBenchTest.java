@@ -130,6 +130,28 @@ public class StreamBenchTest {
                 Sample first = awaitFirstFrame(scenario, started, timeout);
                 assertTrue("Stream must support seeking", first.seekable);
                 awaitProgress(scenario, "startup", first.position, first.time, timeout);
+                // Optional fixture: send ~11 s of video, pause HTTP for 7 s, then refill.
+                if (args.containsKey("forecast")) {
+                    scenario.onActivity(activity -> activity.dispatchKeyEvent(new android.view.KeyEvent(
+                        android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_INFO)));
+                    boolean warned = false;
+                    long until = SystemClock.elapsedRealtime() + 10000;
+                    while (SystemClock.elapsedRealtime() < until) {
+                        String[] caption = new String[1];
+                        scenario.onActivity(activity -> {
+                            android.widget.TextView label = activity.findViewById(R.id.chart_demand);
+                            caption[0] = label.getText().toString();
+                            assertTrue(player(activity).isPlaying());
+                        });
+                        if (caption[0].startsWith("Ризик")) warned = true;
+                        SystemClock.sleep(250);
+                    }
+                    assertTrue("No warning before refill", warned);
+                    Sample refill = sample(scenario);
+                    log("refilled", refill, 10000);
+                    assertTrue("Expected extra reserve beyond the local 24 s target", refill.buffered > 24000);
+                    scenario.onActivity(activity -> activity.onBackPressed());
+                }
                 SystemClock.sleep(holdMs);
                 Sample before = sample(scenario);
                 long forward = before.position + seekMs;

@@ -31,4 +31,7 @@
     <string name="chart_stable">Stable</string>
     <string name="chart_waiting">Collecting data</string>
     <string name="chart_demand">Dashed line — needs ≈ %1$.1f Mbps</string>
+    <string name="chart_risk">Possible stall in ≈ %1$d s</string>
+    <string name="chart_refill">Higher buffer target</string>
+    <string name="chart_falling">Buffer draining</string>
 </resources>

@@ -30,6 +30,7 @@ final class PlayerStats implements AnalyticsListener {
     private long seekStart = -1, lastSeekMs = -1;
     private int stalls, seeks;
     private boolean played;
+    final BufferForecast forecast = new BufferForecast();
     final StreamHistory history = new StreamHistory();
     private long lastSampleSeek = -1;
 
@@ -46,6 +47,8 @@ final class PlayerStats implements AnalyticsListener {
         float ahead = buffered / (1000f * speed);
         float read = (float)(readBitsPerSecond() / 1_000_000);
         boolean nearEnd = duration > 0 && player.getBufferedPosition() >= duration - 250;
+        forecast.sample(second, ahead, read, downloadMbps, demand, speed,
+            player.isPlaying() && !seeking && !nearEnd, player.isLoading());
         history.sample(second, ahead, read, downloadMbps, demand,
             counters == null ? -1 : counters.droppedBufferCount, !player.getPlayWhenReady(), seeking,
             player.getPlaybackState() == Player.STATE_BUFFERING, nearEnd);

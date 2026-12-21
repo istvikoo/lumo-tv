@@ -325,6 +325,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             if (started) {
                 if (player.getPlayWhenReady() || diagnostics.isShown()) torrent.refresh();
                 stats.sample(torrent.downloadMbps());
+                load.preventStall(stats.forecast.boosted());
             }
             if (started && receiver != null) {
                 Bundle data = new Bundle();
@@ -392,8 +393,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         StreamHistory history = stats.history;
         chart.update(chartLabels, history.samples, history.demand,
             localized.getString(R.string.chart_sec), localized.getString(R.string.chart_rate));
-        chartStatus.setText(localized.getString(R.string.chart_history) + " · " + localized.getString(statusLabel(history.state)));
-        chartDemand.setText(Float.isNaN(history.demand) ? "" : localized.getString(R.string.chart_demand, history.demand));
+        int eta = stats.forecast.etaSeconds();
+        int status = eta > 0 && history.state == StreamHistory.State.STABLE
+            ? R.string.chart_falling : statusLabel(history.state);
+        chartStatus.setText(localized.getString(R.string.chart_history) + " · " + localized.getString(status));
+        String caption = Float.isNaN(history.demand) ? "" : localized.getString(R.string.chart_demand, history.demand);
+        if (stats.forecast.boosted()) {
+            String warning = eta > 0 ? localized.getString(R.string.chart_risk, eta)
+                : localized.getString(R.string.chart_refill);
+            caption = warning + (caption.isEmpty() ? "" : "\n" + caption);
+        }
+        chartDemand.setText(caption);
     }
 
     private int statusLabel(StreamHistory.State state) {

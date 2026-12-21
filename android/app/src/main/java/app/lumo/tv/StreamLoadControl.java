@@ -16,7 +16,10 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile double readBps;
     private volatile int startMs = 1500;
     private volatile boolean seeking;
+    private volatile boolean preventive;
     private boolean expanded, resting;
+
+    void preventStall(boolean risk) { preventive = risk; }
 
     StreamLoadControl(long heapBytes, boolean local, long fileBytes) {
         this(budgetBytes(heapBytes), local, fileBytes);
@@ -72,6 +75,12 @@ final class StreamLoadControl extends DefaultLoadControl {
         // data when a local TorrServer already caches the stream. Expand after stalls.
         if (p.rebuffering && !seeking) expanded = true;
         boolean load = super.shouldContinueLoading(p);
+        // Refill immediately when the forecast warns, even if Media3 is waiting
+        // for its low-water mark. Never exceed the normal allocator or time limits.
+        if (preventive) {
+            resting = false;
+            return p.bufferedDurationUs < 36_000_000L && getAllocator().getTotalBytesAllocated() < budget;
+        }
         if (!load || !local || expanded) return load;
         double rate = demand(p.playbackSpeed);
         if (rate <= 0) return true;
