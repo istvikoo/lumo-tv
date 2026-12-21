@@ -149,7 +149,6 @@ static NSString *timestamp(int seconds) {
     [super drawInCGLContext:ctx pixelFormat:pf forLayerTime:time displayTime:ts];
     if (!presented && (info.flags & MPV_RENDER_FRAME_INFO_PRESENT)) {
         presented = YES;
-        controls.stats.firstFrame = uptime() - controls.stats.started;
     }
 }
 @end
@@ -288,7 +287,7 @@ static void cleanup(void) {
 // One stream per overlay. Keep extra headroom for the rest of an unstable
 // session so a full cache (idle reads) cannot cause oscillation.
 static struct {
-    double bytesPerSecond, nextSample;
+    double bytesPerSecond, nextSample, startupBegan;
     int slowSamples;
     BOOL expanded;
 } cacheState;
@@ -330,6 +329,24 @@ static void adaptForwardCache(void) {
     }
 }
 
+// Keep the cancellable loading screen up during a slow UHD start.
+// Use the actual queued duration, including after resuming partway through a file.
+static BOOL waitingForStartupBuffer(void) {
+    if (!cacheState.bytesPerSecond || [controls.config[@"immediate"] boolValue]) return NO;
+    double now = uptime();
+    if (!cacheState.startupBegan) {
+        if (!(metric("width") >= 3840 || metric("height") >= 2160)) return NO;
+        cacheState.startupBegan = now;
+    }
+    double elapsed = now - cacheState.startupBegan;
+    if (elapsed >= 5) return NO;
+    double queued = metric("demuxer-cache-duration");
+    if (!(queued >= 0 && queued < 3)) return NO;
+    if (metric("duration") - metric("time-pos") <= queued + 0.5) return NO;
+    if (elapsed >= 2.25 && queued >= 1.5) return NO;
+    return !(queued >= 1 && metric("cache-speed") >= 1.6 * cacheState.bytesPerSecond);
+}
+
 static int pollPlayer(void) {
     if (stopped || !overlay.window) return 1;
     mpv_event *event;
@@ -356,8 +373,9 @@ static int pollPlayer(void) {
         }
     }
     if (presented) [(LumoPicture *)video.layer updateColor];
-    if (!revealed && presented && restarted) {
+    if (!revealed && presented && restarted && !waitingForStartupBuffer()) {
         mpv_set_property_string(player, "pause", "no");
+        controls.stats.firstFrame = uptime() - controls.stats.started;
         revealed = YES;
         [controls wake];
         [window makeFirstResponder:video];

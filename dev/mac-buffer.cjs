@@ -6,9 +6,10 @@ const { createInterface } = require('node:readline');
 
 async function measure(win, url) {
   const baseline = process.argv.includes('--baseline');
+  const immediate = process.argv.includes('--immediate');
   const fixed = process.argv.includes('--fixed');
   const duration = Number(process.env.LUMO_TEST_SECONDS || 10) * 1000;
-  native.open(win.getNativeWindowHandle(), url, 0, JSON.stringify({ benchmark: true, baseline, fixed }));
+  native.open(win.getNativeWindowHandle(), url, 0, JSON.stringify({ benchmark: true, baseline, fixed, immediate }));
   let start, peak = 0;
   const deadline = Date.now() + 35000 + duration;
   while (Date.now() < deadline) {
@@ -20,7 +21,7 @@ async function measure(win, url) {
     peak = Math.max(peak, process.memoryUsage.rss());
     if (Date.now() - start >= duration) {
       native.stop();
-      console.log({ baseline, fixed, first, ms, buffer, stalls, stalled, expanded, peakRSSMiB: Math.round(peak / 1048576) });
+      console.log({ baseline, fixed, immediate, first, ms, buffer, stalls, stalled, expanded, peakRSSMiB: Math.round(peak / 1048576) });
       return;
     }
   }
