@@ -1,9 +1,24 @@
 package app.lumo.tv;
 
 import android.content.Context;
-import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.content.SharedPreferences;
 import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.CheckedTextView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
@@ -26,7 +41,16 @@ final class PlayerMenus {
     private final String audioKey;
     private final Locale locale;
     private boolean restoredAudio;
-    private AlertDialog active;
+    private static final int PANEL = 0xff191c22;
+    private static final int ACCENT = 0xffffb400;
+    private static final int TEXT = 0xfff5f6f7;
+    private static final int DARK_TEXT = 0xff17130a;
+    private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] PRESSED = {android.R.attr.state_pressed};
+    private static final int[] CHECKED = {android.R.attr.state_checked};
+    private static final int[] DEFAULT = {};
+
+    private Dialog active;
 
     void dismiss() {
         if (active != null) active.dismiss();
@@ -102,10 +126,128 @@ final class PlayerMenus {
     void audio() { showTracks(C.TRACK_TYPE_AUDIO, R.string.player_menu_audio); }
     void subtitles() { showTracks(C.TRACK_TYPE_TEXT, R.string.player_menu_subtitles); }
 
-    private AlertDialog.Builder dialog(int title) {
-        return new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle(title)
-                .setNegativeButton(android.R.string.cancel, null);
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable rounded(int color, int radius) {
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadius(dp(radius));
+        return background;
+    }
+
+    private void styleChoice(TextView row) {
+        StateListDrawable background = new StateListDrawable();
+        background.addState(FOCUSED, rounded(ACCENT, 10));
+        background.addState(PRESSED, rounded(ACCENT, 10));
+        background.addState(CHECKED, rounded(0xff30343b, 10));
+        background.addState(DEFAULT, rounded(Color.TRANSPARENT, 10));
+        row.setBackground(background);
+        row.setTextColor(new ColorStateList(new int[][] {FOCUSED, PRESSED, CHECKED, DEFAULT},
+                new int[] {DARK_TEXT, DARK_TEXT, ACCENT, TEXT}));
+        row.setPadding(dp(16), dp(8), dp(16), dp(8));
+        row.setTextSize(16);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setFocusable(true);
+        row.setClickable(true);
+    }
+
+    private interface Choice {
+        void select(int index);
+    }
+
+    private void showMenu(int title, String[] labels, int checked, Choice choice) {
+        dismiss();
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCanceledOnTouchOutside(true);
+        LinearLayout panel = new LinearLayout(activity);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(16), dp(16), dp(12));
+        panel.setBackground(rounded(PANEL, 22));
+
+        TextView heading = new TextView(activity);
+        heading.setText(title);
+        heading.setTextSize(22);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setTextColor(TEXT);
+        heading.setPadding(dp(12), dp(4), dp(12), dp(12));
+        panel.addView(heading);
+
+        View selectedRow = null;
+        ScrollView scroll = new ScrollView(activity);
+        if (labels.length == 0) {
+            TextView empty = new TextView(activity);
+            empty.setText(R.string.player_menu_empty);
+            empty.setTextSize(16);
+            empty.setTextColor(0xffaeb2bb);
+            empty.setPadding(dp(12), dp(8), dp(12), dp(16));
+            panel.addView(empty);
+        } else {
+            LinearLayout rows = new LinearLayout(activity);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            scroll.setVerticalScrollBarEnabled(true);
+            scroll.setFocusable(false);
+            scroll.addView(rows);
+            int rowHeight = dp(58);
+            int maxHeight = dp(Math.max(100, activity.getResources().getConfiguration().screenHeightDp - 160));
+            panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    Math.min(labels.length * rowHeight, maxHeight)));
+            for (int i = 0; i < labels.length; i++) {
+                CheckedTextView row = new CheckedTextView(activity);
+                row.setText(labels[i]);
+                row.setMaxLines(2);
+                row.setEllipsize(TextUtils.TruncateAt.END);
+                row.setChecked(i == checked);
+                StateListDrawable mark = new StateListDrawable();
+                mark.addState(CHECKED, activity.getDrawable(R.drawable.player_menu_check).mutate());
+                mark.addState(DEFAULT, new ColorDrawable(Color.TRANSPARENT));
+                row.setCheckMarkDrawable(mark);
+                row.setCheckMarkTintList(new ColorStateList(new int[][] {FOCUSED, PRESSED, DEFAULT},
+                        new int[] {DARK_TEXT, DARK_TEXT, ACCENT}));
+                styleChoice(row);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
+                rows.addView(row, params);
+                int index = i;
+                row.setOnClickListener(v -> {
+                    choice.select(index);
+                    dialog.dismiss();
+                });
+                if (i == checked || (checked < 0 && i == 0)) selectedRow = row;
+            }
+        }
+
+        TextView cancel = new TextView(activity);
+        cancel.setText(android.R.string.cancel);
+        styleChoice(cancel);
+        cancel.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        cancelParams.topMargin = dp(8);
+        panel.addView(cancel, cancelParams);
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        dialog.setContentView(panel);
+        dialog.setOnDismissListener(ignored -> {
+            if (active == dialog) active = null;
+        });
+        active = dialog;
+        View initial = selectedRow == null ? cancel : selectedRow;
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            window.setDimAmount(.65f);
+            int width = Math.min(440, activity.getResources().getConfiguration().screenWidthDp - 32);
+            window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        initial.post(() -> {
+            if (active != dialog) return;
+            if (!initial.isInTouchMode()) initial.requestFocus();
+            else if (initial != cancel) scroll.scrollTo(0, initial.getTop());
+        });
     }
 
     private void showTracks(int type, int title) {
@@ -113,7 +255,7 @@ final class PlayerMenus {
         boolean subtitles = type == C.TRACK_TYPE_TEXT;
         int offset = subtitles ? 1 : 0;
         if (tracks.isEmpty() && !subtitles) {
-            active = dialog(title).setMessage(R.string.player_menu_empty).show();
+            showMenu(title, new String[0], -1, null);
             return;
         }
         String[] labels = new String[tracks.size() + offset];
@@ -124,15 +266,13 @@ final class PlayerMenus {
             labels[i + offset] = trackName(track, i + 1);
             if (track.group.isTrackSelected(track.index)) checked = i + offset;
         }
-        active = dialog(title).setSingleChoiceItems(labels, checked, (dialog, selected) -> {
+        showMenu(title, labels, checked, selected -> {
             Track track = selected < offset ? null : tracks.get(selected - offset);
             selectTrack(type, track);
             if (!subtitles && track != null && audioKey != null) {
                 rememberAudio(tracks, selected);
             }
-            dialog.dismiss();
-        }).show();
-        focusChoice(checked);
+        });
     }
 
     private void selectTrack(int type, Track track) {
@@ -179,25 +319,14 @@ final class PlayerMenus {
         if (fallback != null) selectTrack(C.TRACK_TYPE_AUDIO, fallback);
     }
 
-    private void focusChoice(int checked) {
-        if (checked < 0) return;
-        android.widget.ListView list = active.getListView();
-        list.post(() -> {
-            list.requestFocus();
-            list.setSelection(checked);
-        });
-    }
-
     void speed() {
         int checked = -1;
         float speed = player.getPlaybackParameters().speed;
         for (int i = 0; i < SPEEDS.length; i++) {
             if (Math.abs(speed - SPEEDS[i]) < 0.001f) checked = i;
         }
-        active = dialog(R.string.player_menu_speed).setSingleChoiceItems(SPEED_LABELS, checked, (dialog, selected) -> {
+        showMenu(R.string.player_menu_speed, SPEED_LABELS, checked, selected -> {
             player.setPlaybackSpeed(SPEEDS[selected]);
-            dialog.dismiss();
-        }).show();
-        focusChoice(checked);
+        });
     }
 }

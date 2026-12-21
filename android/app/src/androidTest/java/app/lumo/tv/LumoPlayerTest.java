@@ -129,20 +129,15 @@ public class LumoPlayerTest {
             for (int i = 0; i < 3; i++)
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-            instrumentation.waitForIdleSync();
+            awaitPlayerFocus(scenario, false);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
             instrumentation.waitForIdleSync();
+            awaitPlayerFocus(scenario, true);
             scenario.onActivity(activity -> {
                 androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
                 assertEquals(1.1f, video.getPlayer().getPlaybackParameters().speed, .001f);
             });
-            var focused = new java.util.concurrent.atomic.AtomicBoolean();
-            for (int i = 0; i < 50 && !focused.get(); i++) {
-                Thread.sleep(50);
-                scenario.onActivity(activity -> focused.set(activity.hasWindowFocus()));
-            }
-            assertTrue(focused.get());
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             instrumentation.waitForIdleSync();
             scenario.onActivity(activity -> assertFalse(activity.findViewById(R.id.panel).isShown()));
@@ -157,5 +152,15 @@ public class LumoPlayerTest {
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }
+    }
+
+    private static void awaitPlayerFocus(ActivityScenario<LumoPlayerActivity> scenario, boolean expected)
+            throws InterruptedException {
+        var matched = new java.util.concurrent.atomic.AtomicBoolean();
+        for (int i = 0; i < 50 && !matched.get(); i++) {
+            Thread.sleep(50);
+            scenario.onActivity(activity -> matched.set(activity.hasWindowFocus() == expected));
+        }
+        assertTrue("Expected player window focus: " + expected, matched.get());
     }
 }
