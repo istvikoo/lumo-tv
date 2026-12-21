@@ -1,0 +1,9 @@
+<resources>
+    <string name="torrent_download_speed">↓ %1$.1f МБ/с</string>
+    <string name="torrent_upload_speed">↑ %1$.1f МБ/с</string>
+    <string name="torrent_peers">Пірів · %1$d</string>
+    <string name="torrent_seeds">Сідів · %1$d</string>
+    <string name="torrent_loaded_total">Завантажено · %1$.2f / %2$.2f ГБ</string>
+    <string name="torrent_loaded">Завантажено · %1$.2f ГБ</string>
+    <string name="torrent_total">Розмір · %1$.2f ГБ</string>
+</resources>

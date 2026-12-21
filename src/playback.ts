@@ -6,7 +6,7 @@
 
 import { App } from '@capacitor/app';
 import { settings, read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
-import { playExternal, type PlayerLoading } from './player';
+import { EMBEDDED_PLAYER, playExternal, type PlayerLoading } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
 import { afterPlay } from './resume';
@@ -33,7 +33,8 @@ export interface Play {
   /** where it was started, ms: 0 = from the beginning on purpose, none = the player was not told */
   from?: number;
   at: number;
-  /** Mac / Windows: the last place the open player told */
+  embedded?: boolean;
+  /** Last place the open player told */
   last?: Place;
 }
 
@@ -50,6 +51,7 @@ export async function play(p: Play, url: string, title: string, loading?: Player
   const session = ++latest;
   const video = p.wkey || p.hash + ':' + p.file;
   sessions.set(video, session);
+  if (isAndroid && settings().playerPkg.trim() === EMBEDDED_PLAYER) p.embedded = true;
   write('playing', p);
   let noted = 0;
   const progress = (last: Place) => {
@@ -102,6 +104,9 @@ export function recoverPlay(done: () => void) {
     return;
   }
   if (!isAndroid || !p) return;
+  const recoveredPlace: PlayResult | null = p.embedded
+    ? { code: 0, player: EMBEDDED_PLAYER, started: !!p.last, ...p.last }
+    : null;
   let handled = false;
   const end = (watched: boolean, r: PlayResult | null) => {
     if (handled) return;
@@ -113,9 +118,16 @@ export function recoverPlay(done: () => void) {
   App.addListener('appRestoredResult', (r) => {
     if (r.pluginId !== 'ExternalPlayer') return;
     const result = r.success ? (r.data as PlayResult) : null;
-    end(result ? playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent)) : false, result);
+    const recovered = result ?? recoveredPlace;
+    end(recovered ? playedEnough(recovered, Date.now() - p.at, Number(settings().watchedPercent)) : false, recovered);
   });
-  setTimeout(() => end(Date.now() - p.at > 20 * 60000, null), 4000);
+  setTimeout(() => {
+    if (recoveredPlace) {
+      end(playedEnough(recoveredPlace, Date.now() - p.at, Number(settings().watchedPercent)), recoveredPlace);
+    } else {
+      end(Date.now() - p.at > 20 * 60000, null);
+    }
+  }, 4000);
 }
 
 /** "Continue watching" needs the torrent even if the episode was not finished. */

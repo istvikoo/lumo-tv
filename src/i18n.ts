@@ -47,6 +47,7 @@ const DICT: Record<Lang, Record<string, string> | null> = { uk: null, en: EN, ru
 const native = (uk: string) => uk;
 const NATIVE = [
   native('Порожнє посилання'),
+  native('Не вдалося відкрити плеєр'),
   native('Не знайдено відеоплеєра. Встанови VLC або MX Player.'),
   native('Немає посилання на оновлення'),
   native('Дозволь Lumo встановлювати застосунки і натисни «Оновити» ще раз'),

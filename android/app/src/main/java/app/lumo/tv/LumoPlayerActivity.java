@@ -1,0 +1,466 @@
+package app.lumo.tv;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Color;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
+import android.view.ContextThemeWrapper;
+import android.view.GestureDetector;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import android.widget.ProgressBar;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import android.os.SystemClock;
+import java.util.concurrent.TimeUnit;
+import okhttp3.HttpUrl;
+import okhttp3.OkHttpClient;
+import okhttp3.Credentials;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.ui.DefaultTimeBar;
+import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.TimeBar;
+
+import java.util.Locale;
+
+@UnstableApi
+public final class LumoPlayerActivity extends Activity implements Player.Listener {
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private ContextThemeWrapper localized;
+    private ExoPlayer player;
+    private PlayerView video;
+    private PlayerMenus menus;
+    private ResultReceiver receiver;
+    private View panel, loading;
+    private PlayerBackdrop backdrop;
+    private PlayerStats stats;
+    private TorrentStats torrent;
+    private StreamLoadControl load;
+    private long stalledSince, highWater;
+    private boolean rendered;
+    private static final OkHttpClient client = new OkHttpClient();
+    private Button toggle;
+    private DefaultTimeBar timeline;
+    private TextView elapsed, length, info;
+    private boolean started, autoplay = true, navigating, scrubbing;
+    private long position, duration, preview = -1;
+
+    @Override public void onCreate(Bundle state) {
+        String locale = getIntent().getStringExtra("locale");
+        if (locale == null) locale = "uk-UA";
+        Configuration config = new Configuration();
+        config.setLocale(Locale.forLanguageTag(locale));
+        super.onCreate(state);
+        localized = new ContextThemeWrapper(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+        localized.applyOverrideConfiguration(config);
+        setContentView(R.layout.lumo_player);
+        receiver = getIntent().getParcelableExtra("receiver");
+        position = getIntent().getLongExtra("position", 0);
+        if (state != null) {
+            position = state.getLong("position");
+            duration = state.getLong("duration");
+            started = state.getBoolean("started");
+            autoplay = state.getBoolean("autoplay");
+        }
+        video = findViewById(R.id.video);
+        panel = findViewById(R.id.panel);
+        loading = findViewById(R.id.loading_screen);
+        panel.setVisibility(View.GONE);
+        ((TextView)findViewById(R.id.loading_title)).setText(getIntent().getStringExtra("title"));
+        ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
+        findViewById(R.id.loading_back).setOnClickListener(v -> finish());
+        backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"), client);
+        elapsed = findViewById(R.id.elapsed);
+        length = findViewById(R.id.length);
+        info = findViewById(R.id.stream_info);
+        if (getResources().getConfiguration().screenHeightDp < 420) info.setTextSize(12);
+        timeline = findViewById(R.id.timeline);
+        ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
+        button(R.string.playback_back, this::finish);
+        toggle = button(R.string.playback_pause, this::togglePlay);
+        button(R.string.playback_audio, () -> menus.audio());
+        button(R.string.playback_subs, () -> menus.subtitles());
+        button(R.string.playback_speed, () -> menus.speed());
+        button(R.string.playback_info, this::toggleInfo);
+        toggle.requestFocus();
+        timeline.addListener(new TimeBar.OnScrubListener() {
+            public void onScrubStart(TimeBar bar, long ms) {
+                scrubbing = true;
+                handler.removeCallbacks(hide);
+            }
+            public void onScrubMove(TimeBar bar, long ms) { elapsed.setText(time(ms)); }
+            public void onScrubStop(TimeBar bar, long ms, boolean canceled) {
+                scrubbing = false;
+                if (!canceled && player != null) player.seekTo(ms);
+                showPanel();
+            }
+        });
+        GestureDetector gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override public boolean onDown(MotionEvent e) { return true; }
+            @Override public boolean onSingleTapConfirmed(MotionEvent e) {
+                if (visible()) hide.run(); else showPanel();
+                return true;
+            }
+            @Override public boolean onDoubleTap(MotionEvent e) {
+                if (player == null) return true;
+                float x = e.getX() / video.getWidth();
+                if (x < .33f) player.seekBack();
+                else if (x > .67f) player.seekForward();
+                else togglePlay();
+                showPanel();
+                return true;
+            }
+        });
+        video.setOnTouchListener((v, event) -> gestures.onTouchEvent(event));
+    }
+
+    private Button button(int label, Runnable action) {
+        Button b = new Button(localized);
+        b.setText(label);
+        b.setAllCaps(false);
+        b.setTextSize(13);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundResource(R.drawable.playback_focus);
+        b.setPadding(0, 0, 0, 0);
+        b.setOnClickListener(v -> { showPanel(); action.run(); });
+        LinearLayout row = findViewById(R.id.actions);
+        row.addView(b, new LinearLayout.LayoutParams(0, Math.round(48 * getResources().getDisplayMetrics().density), 1));
+        return b;
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+                View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+            if (panel != null && visible()) showPanel();
+        }
+    }
+
+    @Override public void onStart() {
+        super.onStart();
+        // TorrServer URLs contain userinfo. Authenticate byte-range requests explicitly.
+        HttpUrl stream = HttpUrl.parse(getIntent().getDataString());
+        if (stream == null) {
+            complete(false, true);
+            return;
+        }
+        boolean local = stream.host().equals("127.0.0.1") || stream.host().equals("localhost") || stream.host().equals("::1");
+        load = new StreamLoadControl(Runtime.getRuntime().maxMemory(), local, getIntent().getLongExtra("fileBytes", 0));
+        OkHttpClient media = client.newBuilder()
+            .connectTimeout(local ? 3 : 8, TimeUnit.SECONDS)
+            .readTimeout(local ? 12 : 18, TimeUnit.SECONDS).build();
+        OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(media);
+        String auth = null;
+        if (!stream.username().isEmpty()) {
+            auth = Credentials.basic(stream.username(), stream.password(), StandardCharsets.UTF_8);
+            http.setDefaultRequestProperties(Collections.singletonMap("Authorization", auth));
+            stream = stream.newBuilder().username("").password("").build();
+        }
+        player = new ExoPlayer.Builder(this, new PlayerRenderers(this)).setLoadControl(load)
+            .setMediaSourceFactory(new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy()))
+            .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000)
+            .setAudioAttributes(AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build();
+        stats = new PlayerStats(localized, player, getIntent().getLongExtra("fileBytes", 0));
+        http.setTransferListener(stats.transfer);
+        torrent = new TorrentStats(localized, client, stream, auth);
+        menus = new PlayerMenus(localized, player, getIntent().getIntExtra("series", 0),
+            localized.getResources().getConfiguration().locale.toLanguageTag());
+        video.setPlayer(player);
+        toggle.setText(autoplay ? R.string.playback_pause : R.string.playback_play);
+        player.addListener(this);
+        player.setMediaItem(MediaItem.fromUri(stream.toString()), position);
+        player.setPlayWhenReady(autoplay);
+        rendered = false;
+        stalledSince = 0;
+        player.prepare();
+        handler.post(tick);
+    }
+
+    @Override public void onStop() {
+        if (player == null) { super.onStop(); return; }
+        snapshot();
+        autoplay = player.getPlayWhenReady();
+        handler.removeCallbacksAndMessages(null);
+        preview = -1;
+        torrent.close();
+        menus.dismiss();
+        video.setPlayer(null);
+        player.removeListener(this);
+        player.release();
+        player = null;
+        super.onStop();
+    }
+
+    @Override public void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        snapshot();
+        out.putLong("position", position);
+        out.putLong("duration", duration);
+        out.putBoolean("started", started);
+        out.putBoolean("autoplay", player == null ? autoplay : player.getPlayWhenReady());
+    }
+
+    private void snapshot() {
+        if (player == null || !started) return;
+        position = player.getCurrentPosition();
+        if (player.getDuration() > 0) duration = player.getDuration();
+    }
+
+    private void complete(boolean ended, boolean error) {
+        if (isFinishing()) return;
+        snapshot();
+        setResult(RESULT_OK, new Intent().putExtra("position", position).putExtra("duration", duration)
+            .putExtra("started", started).putExtra("ended", ended).putExtra("error", error));
+        super.finish();
+    }
+
+    @Override public void finish() { complete(false, false); }
+    @Override public void onDestroy() {
+        backdrop.close();
+        super.onDestroy();
+    }
+
+    @Override public void onRenderedFirstFrame() {
+        rendered = true;
+        revealVideo();
+    }
+
+    private void revealVideo() {
+        if (!rendered || player.getPlaybackState() != Player.STATE_READY) return;
+        started = true;
+        if (loading.getVisibility() == View.VISIBLE) {
+            loading.setVisibility(View.GONE);
+            backdrop.close();
+            showPanel();
+        }
+    }
+    @Override public void onPlayerError(PlaybackException e) { complete(false, true); }
+    @Override public void onPlaybackStateChanged(int state) {
+        if (state == Player.STATE_READY) {
+            load.seeking(false);
+            revealVideo();
+        }
+        if (state == Player.STATE_ENDED) complete(true, false);
+    }
+    @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
+        if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            stalledSince = 0;
+            load.seeking(player.getPlaybackState() != Player.STATE_READY);
+        }
+    }
+
+    @Override public void onTracksChanged(Tracks tracks) { menus.restoreAudio(); }
+    @Override public void onIsPlayingChanged(boolean playing) {
+        video.setKeepScreenOn(playing);
+        if (playing && visible()) showPanel();
+    }
+    @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
+        toggle.setText(ready ? R.string.playback_pause : R.string.playback_play);
+        if (!ready) showPanel();
+    }
+
+    private static String time(long ms) {
+        long s = Math.max(0, ms / 1000);
+        return String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
+    }
+
+    // Stop only a real stall. A paused stream or a growing buffer can wait indefinitely.
+    private boolean stalled() {
+        if (!player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) {
+            stalledSince = 0;
+            return false;
+        }
+        long now = SystemClock.elapsedRealtime();
+        long buffered = player.getBufferedPosition();
+        if (stalledSince == 0 || buffered > highWater) {
+            highWater = buffered;
+            stalledSince = now;
+        }
+        return now - stalledSince >= 60000;
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            load.sample(player.getDuration(), stats.readBitsPerSecond());
+            if (stalled()) {
+                complete(false, true);
+                return;
+            }
+            snapshot();
+            if (started && receiver != null) {
+                Bundle data = new Bundle();
+                data.putLong("position", position);
+                data.putLong("duration", duration);
+                receiver.send(0, data);
+            }
+            if (visible() && !scrubbing) {
+                timeline.setEnabled(player.isCurrentMediaItemSeekable());
+                timeline.setDuration(duration > 0 ? duration : C.TIME_UNSET);
+                timeline.setBufferedPosition(player.getBufferedPosition());
+                displayPosition(preview >= 0 ? preview : position);
+                length.setText(duration > 0 ? time(duration) : "–");
+            }
+            if (loading.getVisibility() == View.VISIBLE) {
+                torrent.refresh();
+                ((TextView)findViewById(R.id.loading_peers)).setText(torrent.summary());
+                ProgressBar bar = findViewById(R.id.loading_progress);
+                long buffered = player.getTotalBufferedDuration();
+                if (buffered > 0) {
+                    bar.setIndeterminate(false);
+                    int percent = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
+                    bar.setProgress(percent);
+                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait) + " " + percent + "%");
+                } else {
+                    bar.setIndeterminate(true);
+                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
+                }
+            }
+            if (info.getVisibility() == View.VISIBLE) updateInfo();
+            handler.postDelayed(this, started ? 1000 : 250);
+        }
+    };
+
+    private void displayPosition(long ms) {
+        elapsed.setText(time(ms));
+        timeline.setPosition(ms);
+    }
+
+    private boolean visible() { return panel.getVisibility() == View.VISIBLE; }
+    private final Runnable hide = () -> {
+        navigating = false;
+        panel.setVisibility(View.GONE);
+    };
+
+    private void showPanel() {
+        if (loading.getVisibility() == View.VISIBLE) return;
+        panel.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hide);
+        if (player != null && player.getPlayWhenReady() && preview < 0 && !scrubbing && hasWindowFocus())
+            handler.postDelayed(hide, 4000);
+    }
+
+    private void togglePlay() {
+        player.setPlayWhenReady(!player.getPlayWhenReady());
+        showPanel();
+    }
+
+    private void updateInfo() {
+        torrent.refresh();
+        String network = torrent.report();
+        SpannableStringBuilder report = new SpannableStringBuilder();
+        section(report, "Lumo Player", stats.report());
+        if (!network.isEmpty()) section(report, "TorrServer", network);
+        info.setText(report);
+    }
+
+    private void section(SpannableStringBuilder report, String heading, String body) {
+        if (report.length() > 0) report.append('\n');
+        int start = report.length();
+        report.append(heading);
+        report.setSpan(new ForegroundColorSpan(0xffffb400), start, report.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        report.append('\n').append(body);
+    }
+
+    private void toggleInfo() {
+        if (info.getVisibility() == View.VISIBLE) info.setVisibility(View.GONE);
+        else {
+            hide.run();
+            updateInfo();
+            info.setVisibility(View.VISIBLE);
+        }
+    }
+
+    @Override public void onBackPressed() {
+        if (info.getVisibility() == View.VISIBLE) toggleInfo();
+        else if (visible()) hide.run();
+        else finish();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (player == null) return super.dispatchKeyEvent(event);
+        int key = event.getKeyCode();
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        boolean first = down && event.getRepeatCount() == 0;
+        if (loading.getVisibility() == View.VISIBLE && key != KeyEvent.KEYCODE_BACK &&
+                key != KeyEvent.KEYCODE_INFO) return super.dispatchKeyEvent(event);
+        switch (key) {
+            case KeyEvent.KEYCODE_BACK:
+                if (!down && !event.isCanceled()) onBackPressed();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (first) player.setPlayWhenReady(key == KeyEvent.KEYCODE_MEDIA_PLAY);
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (first) {
+                    if (key == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) player.seekForward();
+                    else player.seekBack();
+                    showPanel();
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (first) {
+                    if (key == KeyEvent.KEYCODE_DPAD_UP && navigating) hide.run();
+                    else {
+                        navigating = true;
+                        showPanel();
+                        toggle.requestFocus();
+                    }
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (navigating) { showPanel(); break; }
+                if (down && player.isCurrentMediaItemSeekable() && player.getDuration() > 0) {
+                    long base = preview < 0 ? player.getCurrentPosition() : preview;
+                    long step = event.getRepeatCount() > 12 ? 30000 : 10000;
+                    preview = Math.max(0, Math.min(player.getDuration(), base +
+                        (key == KeyEvent.KEYCODE_DPAD_RIGHT ? step : -step)));
+                    showPanel();
+                    displayPosition(preview);
+                } else if (!down && preview >= 0) {
+                    if (!event.isCanceled()) player.seekTo(preview);
+                    preview = -1;
+                    showPanel();
+                }
+                return true;
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+                if (navigating) break;
+                if (first) togglePlay();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_SPACE:
+                if (first) togglePlay();
+                return true;
+            case KeyEvent.KEYCODE_INFO:
+                if (first) toggleInfo();
+                return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+}

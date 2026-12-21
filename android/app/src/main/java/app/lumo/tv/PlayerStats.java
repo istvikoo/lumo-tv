@@ -1,0 +1,213 @@
+package app.lumo.tv;
+
+import android.content.Context;
+import android.os.SystemClock;
+
+import androidx.media3.common.C;
+import androidx.media3.common.ColorInfo;
+import androidx.media3.common.Format;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.Player;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.datasource.DataSource;
+import androidx.media3.datasource.DataSpec;
+import androidx.media3.datasource.TransferListener;
+import androidx.media3.exoplayer.DecoderCounters;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
+
+@UnstableApi
+final class PlayerStats implements AnalyticsListener {
+    private static final String UNKNOWN = "—";
+    private final Context context;
+    private final ExoPlayer player;
+    private final long fileBytes;
+    private final long createdAt = SystemClock.elapsedRealtime();
+    private final ReadRate readRate = new ReadRate();
+    public final TransferListener transfer = readRate;
+    private String videoDecoder = UNKNOWN, audioDecoder = UNKNOWN;
+    private long firstFrame = -1, stallStart = -1, stallMs;
+    private long seekStart = -1, lastSeekMs = -1;
+    private int stalls, seeks;
+
+    PlayerStats(Context localized, ExoPlayer player, long fileBytes) {
+        this.context = localized;
+        this.player = player;
+        this.fileBytes = fileBytes;
+        player.addAnalyticsListener(this);
+    }
+
+    @Override public void onVideoDecoderInitialized(EventTime event, String decoder, long timestamp, long duration) {
+        videoDecoder = decoder;
+    }
+
+    @Override public void onVideoDecoderReleased(EventTime event, String decoder) {
+        if (videoDecoder.equals(decoder)) videoDecoder = UNKNOWN;
+    }
+
+    @Override public void onAudioDecoderInitialized(EventTime event, String decoder, long timestamp, long duration) {
+        audioDecoder = decoder;
+    }
+
+    @Override public void onAudioDecoderReleased(EventTime event, String decoder) {
+        if (audioDecoder.equals(decoder)) audioDecoder = UNKNOWN;
+    }
+
+    @Override public void onRenderedFirstFrame(EventTime event, Object output, long renderTimeMs) {
+        if (firstFrame < 0) firstFrame = Math.max(0, renderTimeMs - createdAt);
+    }
+
+    @Override public void onPositionDiscontinuity(EventTime event, Player.PositionInfo oldPosition,
+            Player.PositionInfo newPosition, int reason) {
+        if (reason != Player.DISCONTINUITY_REASON_SEEK) return;
+        stopStall(event.realtimeMs);
+        seeks++;
+        seekStart = event.realtimeMs;
+    }
+
+    @Override public void onEvents(Player current, Events events) {
+        long now = SystemClock.elapsedRealtime();
+        int state = current.getPlaybackState();
+        if (seekStart >= 0 && state == Player.STATE_READY) {
+            lastSeekMs = now - seekStart;
+            seekStart = -1;
+        }
+        if (firstFrame >= 0 && seekStart < 0 && state == Player.STATE_BUFFERING && current.getPlayWhenReady()) {
+            if (stallStart < 0) {
+                stallStart = now;
+                stalls++;
+            }
+        } else {
+            stopStall(now);
+        }
+    }
+
+    private void stopStall(long now) {
+        if (stallStart >= 0) {
+            stallMs += Math.max(0, now - stallStart);
+            stallStart = -1;
+        }
+    }
+
+    double readBitsPerSecond() { return readRate.bitsPerSecond(); }
+
+    String report() {
+        Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        DecoderCounters counters = player.getVideoDecoderCounters();
+        long now = SystemClock.elapsedRealtime();
+        long elapsedStall = stallMs + (stallStart < 0 ? 0 : now - stallStart);
+        long duration = player.getDuration();
+        String totalRate = fileBytes > 0 && duration > 0
+            ? "≈" + rate(fileBytes * 8000.0 / duration) : UNKNOWN;
+        String frames = UNKNOWN;
+        if (counters != null) {
+            counters.ensureUpdated();
+            frames = context.getString(R.string.stats_frame_counts, counters.renderedOutputBufferCount,
+                counters.droppedBufferCount);
+        }
+        return context.getString(R.string.stats_video, video == null ? UNKNOWN : videoDetails(video))
+            + "\n" + context.getString(R.string.stats_audio, audio == null ? UNKNOWN : audioDetails(audio))
+            + "\n" + context.getString(R.string.stats_video_decoder, videoDecoder)
+            + "\n" + context.getString(R.string.stats_audio_decoder, audioDecoder)
+            + "\n" + context.getString(R.string.stats_frames, frames)
+            + "\n" + context.getString(R.string.stats_rates, totalRate, rate(readRate.bitsPerSecond()))
+            + "\n" + context.getString(R.string.stats_buffer_speed, seconds(player.getTotalBufferedDuration()),
+                player.getPlaybackParameters().speed)
+            + "\n" + context.getString(R.string.stats_start_stalls, seconds(firstFrame), stalls, seconds(elapsedStall))
+            + "\n" + context.getString(R.string.stats_seeks, seeks, seconds(seekStart < 0 ? lastSeekMs : now - seekStart));
+    }
+
+    private String videoDetails(Format video) {
+        String resolution = video.width > 0 && video.height > 0 ? video.width + "×" + video.height : UNKNOWN;
+        String fps = video.frameRate > 0 ? context.getString(R.string.stats_fps, video.frameRate) : UNKNOWN;
+        return codec(video) + " · " + resolution + " · " + fps + " · " + dynamicRange(video)
+            + (video.averageBitrate > 0 ? " · " + rate(video.averageBitrate) : "");
+    }
+
+    private String audioDetails(Format audio) {
+        String channels = audio.channelCount > 0 ? context.getString(R.string.stats_channels, audio.channelCount) : UNKNOWN;
+        String sampleRate = audio.sampleRate > 0 ? context.getString(R.string.stats_khz, audio.sampleRate / 1000.0) : UNKNOWN;
+        return codec(audio) + " · " + channels + " · " + sampleRate
+            + (audio.language == null || audio.language.equals("und") ? "" : " · " + audio.language)
+            + (audio.averageBitrate > 0 ? " · " + rate(audio.averageBitrate) : "");
+    }
+
+    private static String codec(Format format) {
+        if (format.sampleMimeType == null) return UNKNOWN;
+        switch (format.sampleMimeType) {
+            case MimeTypes.VIDEO_H264: return "H.264";
+            case MimeTypes.VIDEO_H265: return "HEVC";
+            case MimeTypes.VIDEO_DOLBY_VISION: return "Dolby Vision";
+            case MimeTypes.AUDIO_AAC: return "AAC";
+            case MimeTypes.AUDIO_AC3: return "AC-3";
+            case MimeTypes.AUDIO_E_AC3: return "E-AC-3";
+            case MimeTypes.AUDIO_E_AC3_JOC: return "E-AC-3 JOC";
+            case MimeTypes.AUDIO_TRUEHD: return "TrueHD";
+            case MimeTypes.AUDIO_DTS: return "DTS";
+            case MimeTypes.AUDIO_DTS_HD: return "DTS-HD";
+            case MimeTypes.AUDIO_DTS_X: return "DTS:X";
+            default: return format.sampleMimeType.replaceFirst("^(video|audio)/", "");
+        }
+    }
+
+    private static String dynamicRange(Format video) {
+        if (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)) return "Dolby Vision";
+        ColorInfo color = video.colorInfo;
+        if (color == null) return UNKNOWN;
+        String range;
+        switch (color.colorTransfer) {
+            case C.COLOR_TRANSFER_ST2084: range = "HDR (PQ)"; break;
+            case C.COLOR_TRANSFER_HLG: range = "HDR (HLG)"; break;
+            case C.COLOR_TRANSFER_SDR:
+            case C.COLOR_TRANSFER_SRGB: range = "SDR"; break;
+            default: range = UNKNOWN;
+        }
+        return color.lumaBitdepth > 0 ? range + " " + color.lumaBitdepth + "-bit" : range;
+    }
+
+    private String rate(double bitsPerSecond) {
+        return context.getString(R.string.stats_mbps, bitsPerSecond / 1_000_000);
+    }
+
+    private String seconds(long ms) {
+        return ms < 0 ? UNKNOWN : context.getString(R.string.stats_seconds, ms / 1000.0);
+    }
+
+    // Recent wall-clock read throughput includes idle time between HTTP reads.
+    // Buckets are updated on the loader thread and sampled on the UI thread.
+    private static final class ReadRate implements TransferListener {
+        private final long[] times = {-1, -1, -1, -1};
+        private final long[] bytes = new long[times.length];
+        private long firstRead = -1;
+
+        @Override public void onTransferInitializing(DataSource source, DataSpec spec, boolean network) {}
+        @Override public void onTransferStart(DataSource source, DataSpec spec, boolean network) {}
+        @Override public void onTransferEnd(DataSource source, DataSpec spec, boolean network) {}
+
+        @Override public synchronized void onBytesTransferred(DataSource source, DataSpec spec,
+                boolean network, int count) {
+            if (!network) return;
+            long now = SystemClock.elapsedRealtime();
+            if (firstRead < 0) firstRead = now;
+            long second = now / 1000;
+            int index = (int) (second % times.length);
+            if (times[index] != second) {
+                times[index] = second;
+                bytes[index] = 0;
+            }
+            bytes[index] += count;
+        }
+
+        synchronized double bitsPerSecond() {
+            long now = SystemClock.elapsedRealtime();
+            if (firstRead < 0) return 0;
+            long earliestSecond = now / 1000 - 3;
+            long sum = 0;
+            for (int i = 0; i < times.length; i++) {
+                if (times[i] >= earliestSecond) sum += bytes[i];
+            }
+            long windowMs = Math.max(100, now - Math.max(firstRead, earliestSecond * 1000));
+            return sum * 8000.0 / windowMs;
+        }
+    }
+}

@@ -1,0 +1,86 @@
+package app.lumo.tv;
+
+import androidx.media3.common.C;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.upstream.DefaultAllocator;
+
+/** Single progressive stream. All thresholds are in playout time unless noted. */
+@UnstableApi
+final class StreamLoadControl extends DefaultLoadControl {
+    private static final int MIB = 1024 * 1024;
+    private final int budget;
+    private final boolean local;
+    private final long fileBytes;
+    private volatile long durationMs;
+    private volatile double readBps;
+    private volatile int startMs = 1500;
+    private volatile boolean seeking;
+    private boolean expanded, resting;
+
+    StreamLoadControl(long heapBytes, boolean local, long fileBytes) {
+        this(budgetBytes(heapBytes), local, fileBytes);
+    }
+
+    private StreamLoadControl(int bytes, boolean local, long fileBytes) {
+        super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+            12000, 36000, 1500, 3000, bytes, false, 2500, false);
+        this.budget = bytes;
+        this.local = local;
+        this.fileBytes = fileBytes;
+    }
+
+    static int budgetBytes(long heap) {
+        return (int)Math.min(64 * MIB, Math.max(8 * MIB, heap * 3 / 16));
+    }
+
+    void sample(long duration, double bitsPerSecond) {
+        durationMs = duration;
+        readBps = bitsPerSecond;
+    }
+
+    void seeking(boolean value) { seeking = value; }
+    int startMs() { return startMs; }
+
+    private double demand(float speed) {
+        long duration = durationMs;
+        return duration > 0 && fileBytes > 0 ? fileBytes * 8000.0 * speed / duration : 0;
+    }
+
+    static int threshold(boolean rebuffer, boolean seek, double demand, double read) {
+        boolean known = demand > 0 && read > 0;
+        if (seek) {
+            if (!known) return 1500;
+            if (read < demand * 1.25) return 2500;
+            return demand >= 16_000_000 ? 1800 : 900;
+        }
+        if (rebuffer) return known && read < demand * 1.25 ? 5000 : 3000;
+        if (!known) return 1500;
+        if (read >= demand * 2) return 900;
+        return read < demand * 1.25 ? 3000 : 1500;
+    }
+
+    @Override public boolean shouldStartPlayback(Parameters p) {
+        int target = threshold(p.rebuffering, seeking, demand(p.playbackSpeed), readBps);
+        startMs = target;
+        return p.bufferedDurationUs >= target * 1000L * p.playbackSpeed ||
+            (p.bufferedDurationUs > 0 && getAllocator().getTotalBytesAllocated() >= budget);
+    }
+
+    @Override public boolean shouldContinueLoading(Parameters p) {
+        // Preserve Media3's byte ceiling and low-water hysteresis. Keep less duplicate
+        // data when a local TorrServer already caches the stream. Expand after stalls.
+        if (p.rebuffering && !seeking) expanded = true;
+        boolean load = super.shouldContinueLoading(p);
+        if (!load || !local || expanded) return load;
+        double rate = demand(p.playbackSpeed);
+        if (rate <= 0) return true;
+        // Leave room for retained samples and bitrate spikes. Never stop below the
+        // default low-water mark, even for streams larger than the memory budget.
+        double seconds = Math.max(12, Math.min(24, budget * 8.0 * .80 / rate));
+        double ahead = p.bufferedDurationUs / (1_000_000.0 * p.playbackSpeed);
+        if (ahead >= seconds) resting = true;
+        if (ahead <= seconds * .70) resting = false;
+        return !resting;
+    }
+}

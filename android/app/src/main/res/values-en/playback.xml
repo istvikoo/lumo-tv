@@ -1,0 +1,12 @@
+<resources>
+    <string name="playback_back">Back</string>
+    <string name="playback_audio">Audio</string>
+    <string name="playback_subs">Subtitles</string>
+    <string name="playback_speed">Speed</string>
+    <string name="playback_info">Statistics</string>
+    <string name="playback_pause">Pause</string>
+    <string name="playback_play">Play</string>
+    <string name="playback_buffer">Buffer</string>
+    <string name="playback_seconds">s</string>
+    <string name="playback_wait">Buffering…</string>
+</resources>

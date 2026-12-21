@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_menu_audio">Audio tracks</string>
+    <string name="player_menu_subtitles">Subtitles</string>
+    <string name="player_menu_speed">Playback speed</string>
+    <string name="player_menu_off">Off</string>
+    <string name="player_menu_empty">No tracks</string>
+    <string name="player_menu_channels">%1$d ch</string>
+</resources>

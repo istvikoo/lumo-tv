@@ -1,0 +1,12 @@
+<resources>
+    <string name="playback_back">Назад</string>
+    <string name="playback_audio">Аудіо</string>
+    <string name="playback_subs">Субтитри</string>
+    <string name="playback_speed">Швидкість</string>
+    <string name="playback_info">Статистика</string>
+    <string name="playback_pause">Пауза</string>
+    <string name="playback_play">Відтворити</string>
+    <string name="playback_buffer">Буфер</string>
+    <string name="playback_seconds">с</string>
+    <string name="playback_wait">Буферизація…</string>
+</resources>

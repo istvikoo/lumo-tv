@@ -1,0 +1,61 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="#000000">
+    <androidx.media3.ui.PlayerView android:id="@+id/video"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        app:use_controller="false" app:show_buffering="always" />
+    <FrameLayout android:id="@+id/loading_screen"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="#10131b">
+        <ImageView android:id="@+id/loading_art" android:scaleType="centerCrop"
+            android:layout_width="match_parent" android:layout_height="match_parent" />
+        <LinearLayout android:orientation="vertical" android:gravity="center"
+            android:layout_width="match_parent" android:layout_height="match_parent"
+            android:padding="32dp" android:background="#9910141e">
+            <TextView android:id="@+id/loading_title" android:gravity="center"
+                android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:maxLines="2" android:ellipsize="end" android:textStyle="bold"
+                android:textSize="30sp" android:textColor="#ffffff" />
+            <ProgressBar android:id="@+id/loading_progress" style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="260dp" android:layout_height="12dp" android:layout_marginTop="22dp"
+                android:indeterminate="true" android:progressTint="#ffb400" android:indeterminateTint="#ffb400" />
+            <TextView android:id="@+id/loading_label" android:layout_marginTop="10dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#ffffff" android:textSize="16sp" />
+            <TextView android:id="@+id/loading_peers" android:layout_marginTop="10dp"
+                android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#dedede" android:textSize="14sp" />
+        </LinearLayout>
+        <Button android:id="@+id/loading_back" android:text="←" android:layout_margin="16dp"
+            android:layout_width="52dp" android:layout_height="48dp" android:focusable="false"
+            android:textSize="22sp" android:textColor="#ffffff" android:background="@drawable/playback_focus"/>
+    </FrameLayout>
+    <TextView android:id="@+id/stream_info"
+        android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layout_margin="16dp" android:padding="12dp" android:background="#e6101216"
+        android:textSize="14sp" android:lineSpacingExtra="2dp"
+        android:textColor="#ffffff" android:visibility="gone" />
+    <LinearLayout android:id="@+id/panel"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:layout_gravity="bottom"
+        android:paddingHorizontal="16dp" android:paddingVertical="10dp"
+        android:background="#e6101216">
+        <TextView android:id="@+id/movie_title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:singleLine="true" android:ellipsize="end"
+            android:textSize="16sp" android:textStyle="bold" android:textColor="#ffffff" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:gravity="center_vertical">
+            <TextView android:id="@+id/elapsed" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#ffb400" />
+            <androidx.media3.ui.DefaultTimeBar android:id="@+id/timeline"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp"
+                android:focusable="false" app:played_color="#ffb400" app:scrubber_color="#ffb400" />
+            <TextView android:id="@+id/length" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#ffffff" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/actions"
+            android:layout_width="match_parent" android:layout_height="wrap_content" />
+    </LinearLayout>
+</FrameLayout>

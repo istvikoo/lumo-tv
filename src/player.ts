@@ -1,4 +1,4 @@
-import { registerPlugin } from '@capacitor/core';
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { settings } from './store';
 import { toast } from './ui/dom';
 import { platform, type Place } from './platform';
@@ -6,7 +6,8 @@ import type { PlayResult } from './releases';
 import { t, tNative, locale } from './i18n';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string; position?: number }): Promise<PlayResult>;
+  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number }): Promise<PlayResult>;
+  addListener(event: 'progress', callback: (p: Place & { session: string }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
 
@@ -28,6 +29,8 @@ const KNOWN: Record<string, string> = {
   'org.xbmc.kodi': 'Kodi',
 };
 
+export const EMBEDDED_PLAYER = 'lumo';
+let androidSession = 0;
 export const SYSTEM_CHOICE: AndroidPlayer = { name: t('Вибір системи'), pkg: '' };
 let installed: AndroidPlayer[] | null = null;
 
@@ -41,7 +44,7 @@ export async function installedPlayers(again = false): Promise<AndroidPlayer[]> 
   try {
     const r = await ExternalPlayer.listPlayers();
     installed = (r.players || [])
-      .map((p) => ({ pkg: p.pkg, name: KNOWN[p.pkg] || p.name || p.pkg }))
+      .map((p) => ({ pkg: p.pkg, name: p.pkg === EMBEDDED_PLAYER ? t('Lumo Player (бета)') : KNOWN[p.pkg] || p.name || p.pkg }))
       .sort((a, b) => a.name.localeCompare(b.name));
   } catch {
     installed = []; // an older APK without listPlayers
@@ -58,6 +61,8 @@ export function chosenPlayer(): string {
 /** Mac / Windows: the players that are open now, by the id the main process gave them. */
 export interface PlayerLoading {
   signal: AbortSignal;
+  artwork?(): string;
+  fileBytes?: number;
   requestStats?(id: number): void;
   update(ready: boolean, percent: number): void;
 }
@@ -129,7 +134,26 @@ export async function playExternal(url: string, title: string, from?: number, pr
   if (platform === 'android') {
     try {
       await installedPlayers();
-      return await ExternalPlayer.open({ url, title, package: chosenPlayer(), ...(from === undefined ? {} : { position: from }) });
+      const pkg = chosenPlayer();
+      const opts = { url, title, package: pkg, ...(from === undefined ? {} : { position: from }) };
+      if (pkg !== EMBEDDED_PLAYER) return await ExternalPlayer.open(opts);
+      const session = String(++androidSession);
+      const listener = await ExternalPlayer.addListener('progress', (p) => {
+        if (p.session !== session) return;
+        if (loading) {
+          loading.update(true, -1);
+          loading = undefined;
+        }
+        if (Number.isFinite(p.position) && Number.isFinite(p.duration))
+          progress?.({ position: Math.max(0, p.position), duration: Math.max(0, p.duration) });
+      });
+      try {
+        if (loading?.signal.aborted) return { player: pkg, started: false, code: 0 };
+        return await ExternalPlayer.open({ ...opts, series, locale: locale(), session,
+          artwork: loading?.artwork?.(), fileBytes: loading?.fileBytes });
+      } finally {
+        await listener.remove();
+      }
     } catch (e: any) {
       toast(tNative(e?.message || '') || t('Не вдалося відкрити плеєр'), 5000);
       throw e;

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_menu_audio">Аудіодоріжки</string>
+    <string name="player_menu_subtitles">Субтитри</string>
+    <string name="player_menu_speed">Швидкість відтворення</string>
+    <string name="player_menu_off">Вимкнено</string>
+    <string name="player_menu_empty">Немає доріжок</string>
+    <string name="player_menu_channels">%1$d кан.</string>
+</resources>

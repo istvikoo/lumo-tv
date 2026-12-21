@@ -12,7 +12,7 @@ import { animeEpisode, fixLabel } from '../anime';
 import { animeOf } from '../api/anilist';
 import { play, type Play } from '../playback';
 import { startAt } from '../resume';
-import { canResume } from '../platform';
+import { canResume, platform } from '../platform';
 import { reportMissing } from '../follows';
 import { skipPick } from '../picks';
 import { parseEp, trimRelease, type Release } from '../releases';
@@ -246,6 +246,8 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   let fade: number | undefined;
   let pendingStats = false;
   const loading: PlayerLoading = {
+    artwork: preview?.artwork,
+    fileBytes: x.file.length,
     async requestStats(id) {
       if (pendingStats) return;
       pendingStats = true;
@@ -264,7 +266,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   if (preview) {
     preview.percent(-1);
     s.el.appendChild(preview.el);
-    preview.watch(torrent.hash);
+    if (platform !== 'android') preview.watch(torrent.hash);
     s.busy = true;
     s.onBack = () => {
       controller.abort();

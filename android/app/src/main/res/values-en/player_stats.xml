@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_video">Video: %1$s</string>
+    <string name="stats_audio">Audio: %1$s</string>
+    <string name="stats_video_decoder">Video decoder: %1$s</string>
+    <string name="stats_audio_decoder">Audio decoder: %1$s</string>
+    <string name="stats_frames">Frames: %1$s</string>
+    <string name="stats_frame_counts">%1$d rendered · %2$d dropped</string>
+    <string name="stats_rates">File bitrate: %1$s · Read rate: %2$s</string>
+    <string name="stats_buffer_speed">Buffer: %1$s · Speed: %2$.2f×</string>
+    <string name="stats_start_stalls">First frame: %1$s · Stalls: %2$d (%3$s)</string>
+    <string name="stats_seeks">Seeks: %1$d · Time to ready: %2$s</string>
+    <string name="stats_fps">%1$.2f fps</string>
+    <string name="stats_channels">%1$d ch.</string>
+    <string name="stats_khz">%1$.1f kHz</string>
+    <string name="stats_mbps">%1$.2f Mbps</string>
+    <string name="stats_seconds">%1$.1f s</string>
+</resources>

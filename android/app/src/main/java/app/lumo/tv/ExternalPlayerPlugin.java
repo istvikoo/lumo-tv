@@ -13,6 +13,9 @@ import java.util.Set;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
 
 import androidx.activity.result.ActivityResult;
 
@@ -38,6 +41,7 @@ public class ExternalPlayerPlugin extends Plugin {
 
     private static final String VLC = "org.videolan.vlc";
     private static final String VIMU = "net.gtvbox.videoplayer";
+    private static final String LUMO = "lumo";
 
     /**
      * The window to name for a player. MX Player answers for http links only when it is started by
@@ -85,6 +89,10 @@ public class ExternalPlayerPlugin extends Plugin {
         }
         String title = call.getString("title", "");
         String pkg = call.getString("package", "");
+        if (LUMO.equals(pkg)) {
+            openEmbedded(call, url, title);
+            return;
+        }
         boolean chosen = pkg != null && !pkg.isEmpty();
 
         Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -123,6 +131,43 @@ public class ExternalPlayerPlugin extends Plugin {
         }
     }
 
+    private void openEmbedded(PluginCall call, String url, String title) {
+        Intent intent = new Intent(getContext(), LumoPlayerActivity.class);
+        intent.setData(Uri.parse(url));
+        intent.putExtra("title", title);
+        Object position = call.getData().opt("position");
+        intent.putExtra("position", position instanceof Number ? ((Number) position).longValue() : 0L);
+        int series = call.getInt("series", 0);
+        intent.putExtra("series", series);
+        intent.putExtra("locale", call.getString("locale", "uk-UA"));
+        call.getData().put("player", LUMO);
+        String session = call.getString("session", "");
+        intent.putExtra("fileBytes", call.getData().optLong("fileBytes", 0));
+        // Proxy artwork may be a large data URL. Keep it out of Binder and saved plugin state.
+        String art = call.getString("artwork", "");
+        call.getData().remove("artwork");
+        if (!art.isEmpty()) {
+            PlayerBackdrop.pending.put(session, art);
+            intent.putExtra("artSession", session);
+        }
+        intent.putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+            @Override
+            protected void onReceiveResult(int code, Bundle data) {
+                if (data == null) return;
+                JSObject progress = new JSObject();
+                progress.put("session", session);
+                putNumber(progress, "position", data, "position");
+                putNumber(progress, "duration", data, "duration");
+                notifyListeners("progress", progress);
+            }
+        });
+        try {
+            startActivityForResult(call, intent, "playerResult");
+        } catch (ActivityNotFoundException e) {
+            call.reject("Не вдалося відкрити плеєр");
+        }
+    }
+
     /**
      * Video players installed on this device: whatever opens a video link, like the stream from
      * TorrServer. Settings offer only these (the user disliked a list of players that aren't there).
@@ -136,6 +181,10 @@ public class ExternalPlayerPlugin extends Plugin {
         List<ResolveInfo> found = pm.queryIntentActivities(probe, flags);
         Set<String> seen = new LinkedHashSet<>();
         JSArray list = new JSArray();
+        JSObject embedded = new JSObject();
+        embedded.put("pkg", LUMO);
+        embedded.put("name", "Lumo Player (Beta)");
+        list.put(embedded);
         String own = getContext().getPackageName();
         for (ResolveInfo ri : found) {
             if (ri.activityInfo == null) continue;
@@ -166,6 +215,11 @@ public class ExternalPlayerPlugin extends Plugin {
         ret.put("player", call.getString("player", ""));
         Intent data = result.getData();
         Bundle ex = data != null ? data.getExtras() : null;
+        if (LUMO.equals(call.getString("player", ""))) {
+            ret.put("started", ex != null && ex.getBoolean("started"));
+            if (ex != null && ex.getBoolean("error")) ret.put("endBy", "error");
+            else if (ex != null && ex.getBoolean("ended")) ret.put("endBy", "playback_completion");
+        }
         if (ex != null) {
             putNumber(ret, "position", ex, "position", "extra_position");
             putNumber(ret, "duration", ex, "duration", "extra_duration");

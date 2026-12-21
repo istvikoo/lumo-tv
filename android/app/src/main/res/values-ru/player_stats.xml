@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_video">Видео: %1$s</string>
+    <string name="stats_audio">Аудио: %1$s</string>
+    <string name="stats_video_decoder">Видеодекодер: %1$s</string>
+    <string name="stats_audio_decoder">Аудиодекодер: %1$s</string>
+    <string name="stats_frames">Кадры: %1$s</string>
+    <string name="stats_frame_counts">%1$d показано · %2$d пропущено</string>
+    <string name="stats_rates">Битрейт файла: %1$s · Чтение: %2$s</string>
+    <string name="stats_buffer_speed">Буфер: %1$s · Скорость: %2$.2f×</string>
+    <string name="stats_start_stalls">Первый кадр: %1$s · Остановки: %2$d (%3$s)</string>
+    <string name="stats_seeks">Перемотки: %1$d · До готовности: %2$s</string>
+    <string name="stats_fps">%1$.2f кадр/с</string>
+    <string name="stats_channels">%1$d кан.</string>
+    <string name="stats_khz">%1$.1f кГц</string>
+    <string name="stats_mbps">%1$.2f Мбит/с</string>
+    <string name="stats_seconds">%1$.1f с</string>
+</resources>

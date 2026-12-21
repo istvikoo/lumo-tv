@@ -332,7 +332,7 @@ export function settingsScreen(): Screen {
       redraw();
     }, { key: 'playerPkg' });
     const val = r.querySelector('.set-val') as HTMLElement;
-    const n = note(t('Вибраний відкривається одразу. Vimu каже Lumo, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'));
+    const n = note(t('Вибраний відкривається одразу. Lumo Player і Vimu повідомляють, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'));
     installedPlayers(true).then((list) => {
       const p = list.find((x) => x.pkg === cur);
       if (!cur) val.textContent = SYSTEM_CHOICE.name;

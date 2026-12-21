@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_menu_audio">Аудиодорожки</string>
+    <string name="player_menu_subtitles">Субтитры</string>
+    <string name="player_menu_speed">Скорость воспроизведения</string>
+    <string name="player_menu_off">Выключено</string>
+    <string name="player_menu_empty">Нет дорожек</string>
+    <string name="player_menu_channels">%1$d кан.</string>
+</resources>

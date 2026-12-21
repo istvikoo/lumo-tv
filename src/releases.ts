@@ -446,6 +446,7 @@ export interface PlayResult {
   player?: string;
   position?: number; // ms
   duration?: number; // ms
+  started?: boolean; // embedded Android player
   endBy?: string; // MX Player: "user" / "playback_completion"
 }
 
@@ -466,6 +467,7 @@ const chooser = (player = '') => !player || player === 'android' || /frameworkpa
  * without a position however long it was watched (2026-12-03), so the title goes to the history.
  */
 export function notStarted(r: PlayResult | null, elapsedMs: number): boolean {
+  if (r?.player === 'lumo') return r.started !== true;
   if (!r || r.duration) return false;
   return r.code === VIMU_ERROR || (r.code === CANCELED && elapsedMs < 20000 && chooser(r.player));
 }
@@ -479,15 +481,16 @@ const VIMU = 'net.gtvbox.videoplayer';
 export function playedEnough(r: PlayResult | null, elapsedMs: number, percent = 85): boolean {
   if (!r) return true;
   if (notStarted(r, elapsedMs)) return false;
+  if (r.player === 'lumo' && r.endBy === 'error') return false;
   if (r.endBy === 'playback_completion') return true;
   if (r.player === VIMU) {
     if (r.code === 1) return true; // played to the end
     if (r.code === 4 || !r.duration) return false; // error / closed before anything played
   }
-  if (!r.duration || r.duration <= 0) return elapsedMs >= SILENT_WATCH;
+  if (!r.duration || r.duration <= 0) return r.player !== 'lumo' && elapsedMs >= SILENT_WATCH;
   const pos = r.position || 0;
   // position 0: either closed at once or finished (some players reset it) — time decides
-  if (pos <= 0) return elapsedMs >= r.duration * 0.6;
+  if (pos <= 0) return r.player !== 'lumo' && elapsedMs >= r.duration * 0.6;
   const threshold = percent >= 50 && percent <= 100 ? percent : 85;
   return pos * 100 >= r.duration * threshold;
 }

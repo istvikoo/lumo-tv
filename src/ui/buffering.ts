@@ -1,13 +1,17 @@
+import { platform } from '../platform';
 import { h } from './dom';
 import { t } from '../i18n';
 import { img } from '../api/tmdb';
 import { details } from '../api/title';
+import { routeProxy } from '../proxy';
 import { imageUrl } from '../proxyImages';
 import { get, type TsTorrent } from '../api/torrserver';
 import { settings, type Card } from '../store';
 import type { Screen } from '../router';
 
-export const embeddedPlayer = () => window.lumo?.os === 'darwin' && settings().desktopPlayer === 'lumo';
+export const embeddedPlayer = () => platform === 'android'
+  ? settings().playerPkg === 'lumo'
+  : window.lumo?.os === 'darwin' && settings().desktopPlayer === 'lumo';
 
 export function buffering(s: Screen, card: Card, text: string, cancel: () => void) {
   const art = h('div', { class: 'buffer-art' });
@@ -42,6 +46,12 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
   }
   return {
     el, showStats,
+    artwork() {
+      const css = art.style.backgroundImage;
+      // A quick resume can reach the player before the title details arrive.
+      if (!css && !routeProxy('catalog')) return img(card.poster, 'w500');
+      return css.match(/^url\(["']?(.+?)["']?\)$/)?.[1] || '';
+    },
     say(label: string) { status.textContent = label; },
     watch(hash: string) {
       const current = ++generation;
