@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
-#import <OpenGL/gl.h>
+#import <OpenGL/gl3.h>
+#import <QuartzCore/QuartzCore.h>
 #include <dlfcn.h>
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -8,7 +9,9 @@
 
 // One native overlay inside Electron's existing NSView. All AppKit calls run on the main thread.
 static NSView *overlay;
-static NSOpenGLView *video;
+static NSView *video;
+static NSOpenGLContext *glContext;
+static NSOpenGLPixelFormat *glFormat;
 static __weak NSResponder *previous;
 static BOOL stopped, presented, restarted, revealed;
 static NSProgressIndicator *spinner;
@@ -28,7 +31,7 @@ static BOOL acceptedMoves;
 static void *lookup(void *ctx, const char *name) { return dlsym(RTLD_DEFAULT, name); }
 static void redraw(void *ctx) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (renderer) [video setNeedsDisplay:YES];
+        if (renderer) [video.layer setNeedsDisplay];
     });
 }
 
@@ -38,20 +41,104 @@ static NSString *timestamp(int seconds) {
 
 #include "Controls.h"
 
-@interface LumoVideo : NSOpenGLView
+@interface LumoVideo : NSView
 @property double swipe, lastKey;
 @property NSInteger axis, repeats;
 @property unsigned short lastCode, seekKey;
 @end
 
-@implementation LumoVideo
-- (BOOL)acceptsFirstResponder { return YES; }
-- (void)drawRect:(NSRect)rect {
-    if (!renderer) return;
-    [self.openGLContext makeCurrentContext];
-    NSSize size = [self convertRectToBacking:self.bounds].size;
-    if (!size.width || !size.height) return;
-    mpv_opengl_fbo target = {0, (int)size.width, (int)size.height, 0};
+// Keep color management on the movie layer. AppKit controls remain in SDR.
+@interface LumoPicture : CAOpenGLLayer
+@property NSInteger redBits;
+@property BOOL dirtyColor, forceSDR;
+- (void)updateColor;
+@property NSString *source, *output;
+@property (weak) NSScreen *screen;
+@property double headroom, nextPeakUpdate, rampUntil;
+@property NSInteger peak;
+@end
+
+@implementation LumoPicture
+
+// Convert both HDR transfer functions to a known PQ output. Never tag SDR pixels as PQ.
+- (void)updateColor {
+    NSScreen *screen = window.screen;
+    if (!screen) return;
+    double headroom = screen.maximumExtendedDynamicRangeColorComponentValue;
+    BOOL changed = _screen != screen;
+    if (!_dirtyColor && !changed && uptime() < _nextPeakUpdate) return;
+    if (!_dirtyColor && !changed && fabs(_headroom - headroom) < 0.02 &&
+        (!_peak || fabs(_peak - 100 * headroom) < 6)) return;
+    _screen = screen;
+    _dirtyColor = NO;
+    _headroom = headroom;
+    if (changed) self.contentsScale = window.backingScaleFactor;
+    NSString *gamma = mpvText(@"video-params/gamma");
+    NSString *prim = mpvText(@"video-params/primaries");
+    if (!gamma.length) return;
+    BOOL pq = [gamma isEqual:@"pq"];
+    BOOL hlg = [gamma isEqual:@"hlg"];
+    BOOL hdr = pq || hlg;
+    _source = pq ? @"HDR · PQ" : hlg ? @"HDR · HLG" : @"SDR";
+    controls.stats.source = [NSString stringWithFormat:@"%@ · %@", _source, prim.uppercaseString];
+
+    // Request EDR before testing current headroom. It ramps up after the layer becomes visible.
+    double potential = screen.maximumPotentialExtendedDynamicRangeColorComponentValue;
+    BOOL request = hdr && !_forceSDR && _redBits >= 10 && potential > 1;
+    BOOL activating = request && (!self.wantsExtendedDynamicRangeContent || changed);
+    if (self.wantsExtendedDynamicRangeContent != request)
+        self.wantsExtendedDynamicRangeContent = request;
+    if (activating) _rampUntil = uptime() + 3;
+    _nextPeakUpdate = uptime() + 1;
+    // Use 100 nits as reference white and round to avoid recompiling shaders for tiny changes.
+    double available = uptime() < _rampUntil ? potential : headroom;
+    NSInteger peak = request && available > 1.01 ? MAX(101, lround(available * 10) * 10) : 0;
+    BOOL extended = peak > 0;
+    if (!_output || peak != _peak || changed || hdr != (controls.range != nil)) {
+        CGColorSpaceRef space = extended ? CGColorSpaceCreateWithName(kCGColorSpaceITUR_2100_PQ) : NULL;
+        NSString *target = @(peak).stringValue;
+        if (!space || mpv_set_property_string(player, "target-prim", "bt.2020") < 0 ||
+            mpv_set_property_string(player, "target-trc", "pq") < 0 ||
+            mpv_set_property_string(player, "target-peak", target.UTF8String) < 0) {
+            extended = NO;
+            peak = 0;
+            if (space) CGColorSpaceRelease(space);
+            space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+            mpv_set_property_string(player, "target-prim", "bt.709");
+            mpv_set_property_string(player, "target-trc", "srgb");
+            mpv_set_property_string(player, "target-peak", "auto");
+        }
+        mpv_set_property_string(player, "tone-mapping", hdr ? "bt.2390" : "auto");
+        self.colorspace = space;
+        if (space) CGColorSpaceRelease(space);
+        _peak = peak;
+    }
+    _output = extended ? [NSString stringWithFormat:@"PQ · EDR %.2f×", headroom] :
+        hdr ? @"SDR · BT.2390" : @"SDR";
+    controls.stats.output = _output;
+    controls.range = hdr ? [NSString stringWithFormat:@"%@ → %@",pq ? @"PQ" : @"HLG", extended ? @"EDR" : @"SDR"] : nil;
+    [controls setNeedsDisplay:YES];
+    [self setNeedsDisplay];
+}
+- (CGLPixelFormatObj)copyCGLPixelFormatForDisplayMask:(uint32_t)mask {
+    return CGLRetainPixelFormat(glFormat.CGLPixelFormatObj);
+}
+- (CGLContextObj)copyCGLContextForPixelFormat:(CGLPixelFormatObj)format {
+    return CGLRetainContext(glContext.CGLContextObj);
+}
+- (void)drawInCGLContext:(CGLContextObj)ctx pixelFormat:(CGLPixelFormatObj)pf
+           forLayerTime:(CFTimeInterval)time displayTime:(const CVTimeStamp *)ts {
+    if (!renderer || ctx != glContext.CGLContextObj || self != video.layer) return;
+    CGLSetCurrentContext(ctx);
+    GLint viewport[4], fbo;
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fbo);
+    if (!viewport[2] || !viewport[3]) return;
+    GLint bits = 0;
+    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, fbo ? GL_COLOR_ATTACHMENT0 : GL_BACK_LEFT,
+                                          GL_FRAMEBUFFER_ATTACHMENT_RED_SIZE, &bits);
+    if (_redBits != bits) { _redBits = bits; _dirtyColor = YES; }
+    mpv_opengl_fbo target = {fbo, viewport[2], viewport[3], 0};
     int flip = 1;
     mpv_render_param params[] = {
         {MPV_RENDER_PARAM_OPENGL_FBO, &target}, {MPV_RENDER_PARAM_FLIP_Y, &flip}, {0}
@@ -59,16 +146,35 @@ static NSString *timestamp(int seconds) {
     mpv_render_frame_info info = {0};
     mpv_render_context_get_info(renderer, (mpv_render_param){MPV_RENDER_PARAM_NEXT_FRAME_INFO, &info});
     mpv_render_context_render(renderer, params);
-    [self.openGLContext flushBuffer];
+    [super drawInCGLContext:ctx pixelFormat:pf forLayerTime:time displayTime:ts];
     if (!presented && (info.flags & MPV_RENDER_FRAME_INFO_PRESENT)) {
         presented = YES;
         controls.stats.firstFrame = uptime() - controls.stats.started;
     }
 }
+@end
+
+@implementation LumoVideo
+- (BOOL)acceptsFirstResponder { return YES; }
+- (CALayer *)makeBackingLayer { return [LumoPicture layer]; }
+- (void)toggleHDR {
+    if (!controls.range) return;
+    LumoPicture *picture = (LumoPicture *)self.layer;
+    picture.forceSDR = !picture.forceSDR;
+    picture.dirtyColor = YES;
+    [picture updateColor];
+    [controls feedback:picture.forceSDR ? @"SDR" : (controls.config[@"autoMode"] ?: @"Auto")];
+}
 - (void)click {
     if (self == video) [controls toggle:nil];
 }
 - (void)mouseDown:(NSEvent *)event {
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if (controls.range && !controls.hiddenControls &&
+        NSPointInRect(point, NSMakeRect(NSWidth(self.bounds)-296,NSHeight(self.bounds)-80,125,28))) {
+        [self toggleHDR];
+        return;
+    }
     [controls wake];
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     if (event.clickCount == 2) [controls full:nil];
@@ -93,6 +199,7 @@ static NSString *timestamp(int seconds) {
     _lastKey = event.timestamp;
     double step = (event.modifierFlags & NSEventModifierFlagShift) || _repeats >= 8 ? 60 : _repeats >= 4 ? 30 : 10;
     switch (event.keyCode) {
+        case 4: [self toggleHDR]; break;
         case 34: [controls info:nil]; break;
         case 0: [controls showTracks:NO]; break;
         case 1: [controls showTracks:YES]; break;
@@ -154,7 +261,7 @@ static void cleanup(void) {
     }
     if (video) [NSObject cancelPreviousPerformRequestsWithTarget:video];
     if (renderer) {
-        [video.openGLContext makeCurrentContext];
+        [glContext makeCurrentContext];
         mpv_render_context_set_update_callback(renderer, NULL, NULL);
         mpv_render_context_free(renderer);
         renderer = NULL;
@@ -167,6 +274,8 @@ static void cleanup(void) {
     previous = nil;
     window = nil;
     video = nil;
+    glContext = nil;
+    glFormat = nil;
     overlay = nil;
     controls = nil;
     if (player) {
@@ -180,6 +289,8 @@ static int pollPlayer(void) {
     if (stopped || !overlay.window) return 1;
     mpv_event *event;
     while ((event = mpv_wait_event(player, 0))->event_id != MPV_EVENT_NONE) {
+        if (event->event_id == MPV_EVENT_VIDEO_RECONFIG || event->event_id == MPV_EVENT_FILE_LOADED)
+            ((LumoPicture *)video.layer).dirtyColor = YES;
         if (event->event_id == MPV_EVENT_FILE_LOADED) restoreAudio(controls.config);
         if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             restarted = YES;
@@ -196,7 +307,9 @@ static int pollPlayer(void) {
             return end->reason == MPV_END_FILE_REASON_EOF ? 2 : 3;
         }
     }
+    if (presented) [(LumoPicture *)video.layer updateColor];
     if (!revealed && presented && restarted) {
+        mpv_set_property_string(player, "pause", "no");
         revealed = YES;
         [controls wake];
         [window makeFirstResponder:video];
@@ -231,9 +344,13 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
+    // Let the first frame establish the display color space before advancing the clock.
+    mpv_set_option_string(player, "pause", "yes");
     mpv_set_option_string(player, "alang", "ukr,uk");
     mpv_set_option_string(player, "sid", "no");
     mpv_set_option_string(player, "vo", "libmpv");
+    mpv_set_option_string(player, "target-prim", "bt.709");
+    mpv_set_option_string(player, "target-trc", "srgb");
     mpv_set_option_string(player, "hwdec", "videotoolbox-copy");
     mpv_set_option_string(player, "ytdl", "no");
     mpv_set_option_string(player, "start", [@(from).stringValue UTF8String]);
@@ -249,14 +366,25 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [host addSubview:overlay positioned:NSWindowAbove relativeTo:nil];
     CGFloat width = overlay.bounds.size.width;
     NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAAccelerated, NSOpenGLPFADoubleBuffer,
-        NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core, 0};
-    video = [[LumoVideo alloc] initWithFrame:overlay.bounds
-        pixelFormat:[[NSOpenGLPixelFormat alloc] initWithAttributes:attrs]];
-    video.wantsBestResolutionOpenGLSurface = YES;
+        NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core,
+        NSOpenGLPFAColorFloat, NSOpenGLPFAColorSize, 64, NSOpenGLPFAAlphaSize, 16, 0};
+    glFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
+    if (glFormat) glContext = [[NSOpenGLContext alloc] initWithFormat:glFormat shareContext:nil];
+    if (glContext) {
+        mpv_set_property_string(player, "dither-depth", "no");
+    } else {
+        attrs[4] = 0;
+        glFormat = [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs];
+        if (glFormat) glContext = [[NSOpenGLContext alloc] initWithFormat:glFormat shareContext:nil];
+    }
+    if (!glContext) return NO;
+    video = [[LumoVideo alloc] initWithFrame:overlay.bounds];
+    video.wantsLayer = YES;
+    video.layer.contentsScale = window.backingScaleFactor;
+    video.layer.needsDisplayOnBoundsChange = YES;
     video.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [overlay addSubview:video];
-    if (!video.openGLContext) return NO;
-    [video.openGLContext makeCurrentContext];
+    [glContext makeCurrentContext];
     mpv_opengl_init_params gl = {lookup, NULL};
     mpv_render_param params[] = {{MPV_RENDER_PARAM_API_TYPE, MPV_RENDER_API_TYPE_OPENGL},
         {MPV_RENDER_PARAM_OPENGL_INIT_PARAMS, &gl}, {0}};

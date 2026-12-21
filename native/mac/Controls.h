@@ -28,7 +28,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 #include "Stats.h"
 
 @interface LumoControls : NSView
-@property NSString *title, *resolution;
+@property NSString *title, *resolution, *range;
 @property (nonatomic, copy) NSDictionary *config;
 @property (weak) LumoTracks *panel;
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
@@ -122,7 +122,11 @@ static LumoControls *controls;
                                                     endingColor:[NSColor colorWithWhite:0 alpha:0]];
     [shade drawInRect:NSMakeRect(0,0,w,190) angle:90];
     [shade drawInRect:NSMakeRect(0,h-155,w,155) angle:270];
-    label(_title, NSMakeRect(80,h-82,w-260,30), 21, YES);
+    label(_title, NSMakeRect(80,h-82,w-(_range ? 400 : 260),30), 21, YES);
+    if (_range) {
+        pill(NSMakeRect(w-296,h-80,125,28), [NSColor colorWithWhite:1 alpha:0.14]);
+        label(_range, NSMakeRect(w-296,h-75,125,18), 13, NO);
+    }
     if (_resolution) {
         pill(NSMakeRect(w-159,h-80,129,28), [NSColor colorWithWhite:1 alpha:0.14]);
         label(_resolution, NSMakeRect(w-159,h-75,129,18), 13, NO);

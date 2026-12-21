@@ -1,6 +1,7 @@
 // One set of timings per file. No URLs or torrent credentials leave the renderer for diagnostics.
 @interface LumoStats : NSView
 @property NSDictionary *strings;
+@property NSString *source, *output;
 @property double started, firstFrame, stallStart, stalled, seekStart, lastSeek, nextRefresh;
 @property NSInteger stalls, seeks;
 @property BOOL buffering;

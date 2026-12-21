@@ -19,14 +19,14 @@ HASH
 )
 node_headers=$(node -p "require('path').resolve(process.execPath,'../../include/node')")
 clang -bundle -undefined dynamic_lookup -I"$node_headers" -arch arm64 -arch x86_64 -mmacosx-version-min=12.0 -fobjc-arc -O2 -DGL_SILENCE_DEPRECATION \
-  -Ivendor/lumo-headers -framework Cocoa -framework OpenGL native/mac/Player.m \
+  -Ivendor/lumo-headers -framework Cocoa -framework QuartzCore -framework OpenGL native/mac/Player.m \
   "$libs/libmpv.2.dylib" -Wl,-rpath,@loader_path -o "$out/LumoPlayer.node"
 cp "$libs"/*.dylib "$out/"
 codesign --force --sign - "$out/LumoPlayer.node"
 if [[ ${1:-} == --app ]]; then
   npm run build
-  node_modules/.bin/electron-builder --mac dir --universal --config.directories.output=release/stream
-  app=release/stream/mac-universal/Lumo.app
+  node_modules/.bin/electron-builder --mac dir --universal --config.directories.output=release/hdr
+  app=release/hdr/mac-universal/Lumo.app
   mkdir -p "$app/Contents/Resources/lumo-player"
   cp "$out/LumoPlayer.node" "$libs"/*.dylib "$app/Contents/Resources/lumo-player/"
   codesign --force --deep --sign - "$app"
