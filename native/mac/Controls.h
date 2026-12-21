@@ -33,7 +33,9 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property (weak) LumoTracks *panel;
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
 @property LumoStats *stats;
-@property NSButton *infoButton;
+@property NSButton *infoButton, *rateButton;
+@property (weak) NSView *ratePanel;
+@property double playbackRate;
 @property double subtitlePosition, keyTarget;
 @property BOOL previewingKey;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
@@ -71,6 +73,15 @@ static LumoControls *controls;
     NSButton *forward = [self button:@"goforward.10" size:24 action:@selector(forward:) x:frame.size.width/2+44 y:18];
     for (NSButton *button in @[rewind, _pauseButton, forward])
         button.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
+    _playbackRate = 1;
+    _rateButton = [NSButton buttonWithTitle:@"1×" target:self action:@selector(showRates:)];
+    _rateButton.frame = NSMakeRect(frame.size.width-296,18,62,48);
+    _rateButton.autoresizingMask = NSViewMinXMargin;
+    _rateButton.bordered = NO;
+    _rateButton.refusesFirstResponder = YES;
+    _rateButton.font = [NSFont monospacedDigitSystemFontOfSize:15 weight:NSFontWeightSemibold];
+    _rateButton.contentTintColor = NSColor.whiteColor;
+    [self addSubview:_rateButton];
     _infoButton = [self button:@"info.circle" size:19 action:@selector(info:) x:frame.size.width-230 y:18];
     _infoButton.autoresizingMask = NSViewMinXMargin;
     _stats = [[LumoStats alloc] initWithFrame:NSZeroRect];
@@ -86,9 +97,61 @@ static LumoControls *controls;
 - (void)setConfig:(NSDictionary *)config {
     _config = config;
     _stats.strings = config;
+    _rateButton.toolTip = config[@"playbackRate"];
     _infoButton.toolTip = [NSString stringWithFormat:@"%@ (I)", config[@"info"] ?: @"Info"];
     _audioButton.toolTip = [NSString stringWithFormat:@"%@ (A)", config[@"audio"] ?: @"♪"];
     _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
+}
+
+- (void)chooseRate:(NSButton *)sender {
+    double rate = sender.tag / 100.0;
+    if (mpv_set_property(player, "speed", MPV_FORMAT_DOUBLE, &rate) < 0) return;
+    _playbackRate = rate;
+    _rateButton.title = sender.title;
+    _rateButton.contentTintColor = rate == 1 ? NSColor.whiteColor : accent();
+    [_ratePanel removeFromSuperview];
+    [self wake];
+}
+
+- (void)showRates:(id)sender {
+    [self wake];
+    if (_ratePanel) {
+        [_ratePanel removeFromSuperview];
+        return;
+    }
+    [_panel removeFromSuperview];
+    if (!_stats.hidden) [self hideStats];
+    NSView *menu = [[NSView alloc] initWithFrame:NSMakeRect(NSMidX(_rateButton.frame)-110,108,220,218)];
+    menu.autoresizingMask = NSViewMinXMargin;
+    menu.wantsLayer = YES;
+    menu.layer.cornerRadius = 16;
+    menu.layer.backgroundColor = [NSColor colorWithSRGBRed:0.045 green:0.055 blue:0.08 alpha:0.95].CGColor;
+    menu.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.15].CGColor;
+    menu.layer.borderWidth = 1;
+    NSTextField *heading = [NSTextField labelWithString:_config[@"playbackRate"] ?: @"×"];
+    heading.font = [NSFont systemFontOfSize:15 weight:NSFontWeightSemibold];
+    if (heading.fittingSize.width > 190) heading.font = [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold];
+    heading.frame = NSMakeRect(16,180,190,22);
+    [menu addSubview:heading];
+    NSArray<NSNumber *> *rates = @[@50,@75,@100,@110,@125,@150,@175,@200];
+    for (NSInteger i = 0; i < rates.count; i++) {
+        double rate = rates[i].doubleValue / 100;
+        NSString *title = [NSString stringWithFormat:@"%g×",rate];
+        NSButton *item = [NSButton buttonWithTitle:title target:self action:@selector(chooseRate:)];
+        item.frame = NSMakeRect(14 + (i%2)*100,134 - (i/2)*40,92,34);
+        item.tag = rates[i].integerValue;
+        item.bordered = NO;
+        item.refusesFirstResponder = YES;
+        item.font = _rateButton.font;
+        item.wantsLayer = YES;
+        item.layer.cornerRadius = 8;
+        BOOL active = _playbackRate == rate;
+        item.contentTintColor = active ? accent() : NSColor.whiteColor;
+        item.layer.backgroundColor = [(active ? accent() : NSColor.whiteColor) colorWithAlphaComponent:active ? 0.18 : 0.09].CGColor;
+        [menu addSubview:item];
+    }
+    [self addSubview:menu];
+    _ratePanel = menu;
 }
 
 - (void)hideStats {
@@ -97,6 +160,7 @@ static LumoControls *controls;
     [self wake];
 }
 - (void)info:(id)sender {
+    [_ratePanel removeFromSuperview];
     [self wake];
     [_panel removeFromSuperview];
     if (!_stats.hidden) return [self hideStats];
@@ -108,6 +172,7 @@ static LumoControls *controls;
     [_stats setNeedsDisplay:YES];
 }
 - (void)showTracks:(BOOL)subs {
+    [_ratePanel removeFromSuperview];
     if (!_stats.hidden) [self hideStats];
     [self wake];
     BOOL close = _panel && _panel.subs == subs;
@@ -190,7 +255,7 @@ static LumoControls *controls;
         _pauseButton.image = symbol(paused ? @"play.fill" : @"pause.fill", 25);
         [self wake];
     }
-    if (_panel || !_stats.hidden || _previewingKey) [self wake];
+    if (_panel || _ratePanel || !_stats.hidden || _previewingKey) [self wake];
     [_stats sample];
     _audioButton.contentTintColor = _panel && !_panel.subs ? accent() : NSColor.whiteColor;
     _subsButton.contentTintColor = _panel.subs ? accent() : NSColor.whiteColor;
@@ -285,7 +350,8 @@ static LumoControls *controls;
     if (wasHovering || _hovering) [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,140)];
 }
 - (void)mouseDown:(NSEvent *)event {
-    if (_panel) {
+    if (_panel || _ratePanel) {
+        [_ratePanel removeFromSuperview];
         [_panel removeFromSuperview];
         [self wake];
         return;

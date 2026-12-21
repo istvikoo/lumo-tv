@@ -156,6 +156,7 @@ export const EN: Record<string, string> = {
   'Фон': 'Background',
   'Білий': 'White',
   'Жовтий': 'Yellow',
+  'Швидкість відтворення': 'Playback speed',
   'Джерело відео': 'Video source',
   'Вивід відео': 'Video output',
   'Статистика потоку': 'Stream statistics',

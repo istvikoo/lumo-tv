@@ -223,6 +223,7 @@ static NSString *timestamp(int seconds) {
                 controls.notice = nil;
                 [controls setNeedsDisplay:YES];
             } else if (!controls.stats.hidden) [controls hideStats];
+            else if (controls.ratePanel) [controls.ratePanel removeFromSuperview];
             else if (controls.panel) [controls.panel removeFromSuperview];
             else [controls back:nil];
             break;

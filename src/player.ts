@@ -88,6 +88,7 @@ export async function playExternal(url: string, title: string, from?: number, pr
   if (platform === 'desktop') {
     const wanted = settings().desktopPlayer;
     const tracks = wanted === 'lumo' ? {
+      playbackRate: t('Швидкість відтворення'),
       source: t('Джерело відео'), output: t('Вивід відео'), autoMode: t('Авто'),
       info: t('Статистика потоку'), fps: t('Частота кадрів'), decoder: t('Декодер'),
       drops: t('Пропущені кадри'), bitrate: t('Бітрейт відео'), stream: t('Відео й аудіо'),
