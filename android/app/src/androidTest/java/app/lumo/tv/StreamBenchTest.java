@@ -268,7 +268,11 @@ public class StreamBenchTest {
                 long forward = before.position + seekMs;
                 assertTrue("Stream is too short for the requested seek", before.duration > forward + PROGRESS_MS);
                 seek(scenario, "forward", forward, timeout);
+                Sample resumed = sample(scenario);
                 SystemClock.sleep(holdMs);
+                Sample held = sample(scenario);
+                long forwardLost = (held.time - resumed.time) - (held.position - resumed.position);
+                Log.i(TAG, "forward_hold_lost_ms=" + forwardLost);
                 seek(scenario, "backward", before.position, timeout);
                 Sample after = sample(scenario);
                 SystemClock.sleep(holdMs);
@@ -277,6 +281,7 @@ public class StreamBenchTest {
                 log("complete", end, end.time - started);
                 long lost = (end.time - after.time) - (end.position - after.position);
                 Log.i(TAG, "backward_hold_lost_ms=" + lost);
+                assertTrue("Playback stalled after forward seek", held.playing && forwardLost < 500);
                 assertTrue("Playback stalled after backward seek", lost < 500);
             }
         } finally {

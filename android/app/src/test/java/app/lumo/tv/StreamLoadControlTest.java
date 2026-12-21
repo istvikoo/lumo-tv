@@ -33,10 +33,23 @@ public class StreamLoadControlTest {
         assertEquals(4500, StreamLoadControl.seekThreshold(900, 1700, 300, 900, true));
     }
 
+    @Test public void slowRangeNeedsSustainedRecovery() {
+        var window = new StreamLoadControl.RefillWindow();
+        assertEquals(4500, window.target(4500, 0, 3800));
+        assertEquals(8500, window.target(4500, 1000, 3950));
+        assertEquals(8500, window.target(4500, 5000, 4550));
+        assertEquals(8500, window.target(4500, 6000, 6200));
+        assertEquals(3000, window.target(4500, 7000, 7900));
+        window.reset();
+        assertEquals(900, window.target(900, 8000, 1000));
+        assertEquals(8500, window.target(1500, 9000, 1150));
+        assertEquals(1500, window.target(1500, 9100, 100));
+    }
+
     @Test public void adaptiveBackBuffer() {
         int mib = 1024 * 1024;
         int budget = 48 * mib;
-        assertEquals(2500, StreamLoadControl.backBufferMs(budget, 8_000_000, 1f, false));
+        assertEquals(14000, StreamLoadControl.backBufferMs(budget, 8_000_000, 1f, false));
         assertEquals(2500, StreamLoadControl.backBufferMs(budget, 40_000_000, 1f, false));
 
         int at71Mbps = StreamLoadControl.backBufferMs(budget, 71_000_000, 1f, false);

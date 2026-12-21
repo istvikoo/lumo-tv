@@ -18,6 +18,7 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile boolean seeking;
     private volatile long seekStartedMs;
     private long measuredSeekMs;
+    private final RefillWindow refill = new RefillWindow();
     private long firstDataMs, firstBufferMs;
     private volatile boolean preventive;
     private boolean expanded, resting, constrained;
@@ -30,7 +31,9 @@ final class StreamLoadControl extends DefaultLoadControl {
 
     private StreamLoadControl(int bytes, boolean local, long fileBytes) {
         super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
-            12000, 36000, 1500, 3000, bytes, false, 0, false);
+            // Remote ranges may need another round trip after a ten-second skip.
+            // Refill before that skip would consume the normal twelve-second reserve.
+            local ? 12000 : 22000, 36000, 1500, 3000, bytes, false, 0, false);
         this.budget = bytes;
         this.local = local;
         this.fileBytes = fileBytes;
@@ -61,6 +64,8 @@ final class StreamLoadControl extends DefaultLoadControl {
         if (risk) return 0;
         if (!(bitrateBps > 0)) return 2500;
         double availableMs = budgetBytes * 8000.0 / bitrateBps;
+        // Keep a full remote rewind step plus keyframe margin only with ample headroom.
+        if (availableMs * .80 >= 14000 + 18000 * speed) return 14000;
         return (int)Math.max(0, Math.min(2500, availableMs - 4500 * speed));
     }
 
@@ -92,9 +97,44 @@ final class StreamLoadControl extends DefaultLoadControl {
         return heavy ? 1800 : 900;
     }
 
+    // Measure playable media, not bytes from the previous HTTP range. One fast
+    // batch after a long pause is insufficient evidence of sustained recovery.
+    static final class RefillWindow {
+        private long since = -1, initial;
+        private int fast;
+        private boolean deficit;
+
+        void reset() {
+            since = -1;
+            fast = 0;
+            deficit = false;
+        }
+
+        int target(int base, long now, long ahead) {
+            if (since < 0 || ahead < initial) {
+                reset();
+                since = now;
+                initial = ahead;
+            }
+            long elapsed = now - since;
+            if (elapsed >= 750) {
+                long gained = ahead - initial;
+                fast = gained >= 1.5 * elapsed ? fast + 1 : 0;
+                if (gained < elapsed) deficit = true;
+                else if (fast >= 2) deficit = false;
+                since = now;
+                initial = ahead;
+            }
+            if (deficit) return Math.max(base, 8500);
+            return fast >= 2 ? Math.min(base, 3000) : base;
+        }
+    }
+
     @Override public boolean shouldStartPlayback(Parameters p) {
-        int target = threshold(p.rebuffering, seeking, demand(p.playbackSpeed), readBps);
-        if (seeking && p.bufferedDurationUs > 0) {
+        boolean seek = seeking;
+        double rate = demand(p.playbackSpeed);
+        int target = threshold(p.rebuffering, seek, rate, readBps);
+        if (p.bufferedDurationUs > 0) {
             long now = android.os.SystemClock.elapsedRealtime();
             long ahead = (long)(p.bufferedDurationUs / (1000.0 * p.playbackSpeed));
             long started = seekStartedMs;
@@ -102,14 +142,19 @@ final class StreamLoadControl extends DefaultLoadControl {
                 measuredSeekMs = started;
                 firstDataMs = now;
                 firstBufferMs = ahead;
+                refill.reset();
             }
-            double rate = demand(p.playbackSpeed);
-            target = seekThreshold(target, firstDataMs - started, now - firstDataMs, ahead - firstBufferMs,
-                rate <= 0 || rate >= 16_000_000);
+            if (seek) {
+                target = seekThreshold(target, firstDataMs - started, now - firstDataMs, ahead - firstBufferMs,
+                    rate <= 0 || rate >= 16_000_000);
+            }
+            target = refill.target(target, now, ahead);
         }
         startMs = target;
-        return p.bufferedDurationUs >= target * 1000L * p.playbackSpeed ||
+        boolean ready = p.bufferedDurationUs >= target * 1000L * p.playbackSpeed ||
             (p.bufferedDurationUs > 0 && getAllocator().getTotalBytesAllocated() >= budget);
+        if (ready) refill.reset();
+        return ready;
     }
 
     @Override public boolean shouldContinueLoading(Parameters p) {
