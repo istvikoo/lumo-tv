@@ -41,7 +41,7 @@ static NSString *timestamp(int seconds) {
 @interface LumoVideo : NSOpenGLView
 @property double swipe, lastKey;
 @property NSInteger axis, repeats;
-@property unsigned short lastCode;
+@property unsigned short lastCode, seekKey;
 @end
 
 @implementation LumoVideo
@@ -74,6 +74,13 @@ static NSString *timestamp(int seconds) {
     if (event.clickCount == 2) [controls full:nil];
     else if (event.clickCount == 1) [self performSelector:@selector(click) withObject:nil afterDelay:NSEvent.doubleClickInterval];
 }
+- (void)keyUp:(NSEvent *)event {
+    if (_seekKey && event.keyCode == _seekKey) {
+        _seekKey = 0;
+        controls.previewingKey = NO;
+        [controls seekTo:controls.keyTarget];
+    } else [super keyUp:event];
+}
 - (void)keyDown:(NSEvent *)event {
     if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
         return [super keyDown:event];
@@ -90,14 +97,26 @@ static NSString *timestamp(int seconds) {
         case 0: [controls showTracks:NO]; break;
         case 1: [controls showTracks:YES]; break;
         case 49: [controls toggle:nil]; break;
-        case 123: [controls skip:-step]; break;
-        case 124: [controls skip:step]; break;
+        case 123:
+        case 124:
+            if (controls.duration <= 0) break;
+            if (!_seekKey && !controls.stats.seekStart) controls.keyTarget = controls.position;
+            _seekKey = event.keyCode;
+            controls.previewingKey = YES;
+            controls.keyTarget = MIN(controls.duration, MAX(0, controls.keyTarget + (_seekKey == 123 ? -step : step)));
+            [controls feedback:timestamp(controls.keyTarget)];
+            break;
         case 125: [controls adjustVolume:controls.volume-5]; break;
         case 126: [controls adjustVolume:controls.volume+5]; break;
         case 46: [controls mute:nil]; break;
         case 3: [controls full:nil]; break;
         case 53:
-            if (!controls.stats.hidden) [controls info:nil];
+            if (_seekKey) {
+                _seekKey = 0;
+                controls.previewingKey = NO;
+                controls.notice = nil;
+                [controls setNeedsDisplay:YES];
+            } else if (!controls.stats.hidden) [controls info:nil];
             else if (controls.panel) [controls.panel removeFromSuperview];
             else if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
             else [controls back:nil];
@@ -194,6 +213,10 @@ static int pollPlayer(void) {
         mpv_get_property(player, "duration", MPV_FORMAT_DOUBLE, &duration) >= 0 && duration > 0) {
         controls.position = position;
         controls.duration = duration;
+    }
+    if (controls.previewingKey && !window.isKeyWindow) {
+        ((LumoVideo *)video).seekKey = 0;
+        controls.previewingKey = NO;
     }
     [controls tick];
     return 0;

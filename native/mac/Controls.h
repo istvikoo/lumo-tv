@@ -34,7 +34,8 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
 @property LumoStats *stats;
 @property NSButton *infoButton;
-@property double subtitlePosition;
+@property double subtitlePosition, keyTarget;
+@property BOOL previewingKey;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
 @property BOOL muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
 @property NSString *notice;
@@ -128,7 +129,8 @@ static LumoControls *controls;
     }
     NSRect bar = self.track;
     double fraction = _duration > 0 ? MIN(1, MAX(0, _position/_duration)) : 0;
-    label(timestamp(_position), NSMakeRect(20,73,82,20), 14, NO);
+    if (_previewingKey && _duration > 0) fraction = _keyTarget/_duration;
+    label(timestamp(_previewingKey ? _keyTarget : _position), NSMakeRect(20,73,82,20), 14, NO);
     label(timestamp(_duration), NSMakeRect(w-102,73,82,20), 14, NO);
     pill(bar, [NSColor colorWithWhite:1 alpha:0.25]);
     NSRect fill = bar;
@@ -166,7 +168,7 @@ static LumoControls *controls;
 
 - (void)tick {
     double now = NSProcessInfo.processInfo.systemUptime;
-    if (_notice && now > _noticeUntil) {
+    if (_notice && !_previewingKey && now > _noticeUntil) {
         _notice = nil;
         [self setNeedsDisplay:YES];
     }
@@ -177,7 +179,7 @@ static LumoControls *controls;
         _pauseButton.image = symbol(paused ? @"play.fill" : @"pause.fill", 25);
         [self wake];
     }
-    if (_panel || !_stats.hidden) [self wake];
+    if (_panel || !_stats.hidden || _previewingKey) [self wake];
     [_stats sample];
     _audioButton.contentTintColor = _panel && !_panel.subs ? accent() : NSColor.whiteColor;
     _subsButton.contentTintColor = _panel.subs ? accent() : NSColor.whiteColor;
@@ -223,6 +225,7 @@ static LumoControls *controls;
 - (void)seekTo:(double)target {
     if (_duration <= 0) return;
     target = MIN(_duration, MAX(0, target));
+    _keyTarget = target;
     [_stats beginSeek];
     mpv_set_property_async(player, 0, "time-pos", MPV_FORMAT_DOUBLE, &target);
     [self feedback:timestamp(target)];
