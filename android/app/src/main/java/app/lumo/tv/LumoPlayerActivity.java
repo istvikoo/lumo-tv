@@ -62,7 +62,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private static final OkHttpClient client = new OkHttpClient();
     private Button toggle;
     private DefaultTimeBar timeline;
-    private TextView elapsed, length, info, chartStatus, chartDemand;
+    private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
+    private static final int TAP_DELAY_MS = 180;
+    private long seekOrigin;
+    private boolean held, waitingForSeek;
     private View diagnostics;
     private StreamChart chart;
     private String[] chartLabels;
@@ -108,6 +111,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         diagnostics.getLayoutParams().width = Math.round(width * density);
         findViewById(R.id.chart_column).getLayoutParams().width = Math.round(width * .38f * density);
         if (getResources().getConfiguration().screenHeightDp < 420 || width < 670) info.setTextSize(12);
+        seekStatus = findViewById(R.id.seek_status);
         timeline = findViewById(R.id.timeline);
         ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
         button(R.string.playback_back, this::finish);
@@ -119,13 +123,14 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         toggle.requestFocus();
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
+                cancelPreview();
                 scrubbing = true;
                 handler.removeCallbacks(hide);
             }
             public void onScrubMove(TimeBar bar, long ms) { elapsed.setText(time(ms)); }
             public void onScrubStop(TimeBar bar, long ms, boolean canceled) {
                 scrubbing = false;
-                if (!canceled && player != null) player.seekTo(ms);
+                if (!canceled && player != null) seek(ms);
                 showPanel();
             }
         });
@@ -138,8 +143,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             @Override public boolean onDoubleTap(MotionEvent e) {
                 if (player == null) return true;
                 float x = e.getX() / video.getWidth();
-                if (x < .33f) player.seekBack();
-                else if (x > .67f) player.seekForward();
+                if (x < .33f || x > .67f) step(x > .67f, 0, true);
                 else togglePlay();
                 showPanel();
                 return true;
@@ -217,7 +221,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         snapshot();
         autoplay = player.getPlayWhenReady();
         handler.removeCallbacksAndMessages(null);
-        preview = -1;
+        cancelPreview();
+        endSeek();
         torrent.close();
         menus.dismiss();
         video.setPlayer(null);
@@ -273,7 +278,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     @Override public void onPlayerError(PlaybackException e) { complete(false, true); }
     @Override public void onPlaybackStateChanged(int state) {
         if (state == Player.STATE_READY) {
-            load.seeking(false);
+            endSeek();
             revealVideo();
         }
         if (state == Player.STATE_ENDED) complete(true, false);
@@ -281,7 +286,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             stalledSince = 0;
-            load.seeking(player.getPlaybackState() != Player.STATE_READY);
+            waitingForSeek = player.getPlaybackState() != Player.STATE_READY;
+            load.seeking(waitingForSeek);
+            handler.removeCallbacks(seekProgress);
+            seekStatus.setVisibility(View.GONE);
+            if (waitingForSeek) handler.postDelayed(seekProgress, 300);
         }
     }
 
@@ -361,6 +370,68 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
     };
 
+    private void endSeek() {
+        waitingForSeek = false;
+        load.seeking(false);
+        handler.removeCallbacks(seekProgress);
+        seekStatus.setVisibility(View.GONE);
+    }
+
+    private final Runnable seekProgress = new Runnable() {
+        @Override public void run() {
+            if (!waitingForSeek || player == null) return;
+            if (preview < 0 && !scrubbing && !diagnostics.isShown()) {
+                long buffered = player.getTotalBufferedDuration();
+                int pct = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
+                seekStatus.setText(time(player.getCurrentPosition()) + "   ·   " +
+                    localized.getString(R.string.playback_wait) + (buffered > 0 ? " " + pct + "%" : ""));
+                seekStatus.setVisibility(View.VISIBLE);
+            } else seekStatus.setVisibility(View.GONE);
+            handler.postDelayed(this, 200);
+        }
+    };
+
+    private void step(boolean forward, int repeats, boolean tap) {
+        if (!player.isCurrentMediaItemSeekable() || player.getDuration() <= 0) return;
+        handler.removeCallbacks(commitPreview);
+        seekStatus.setVisibility(View.GONE);
+        if (preview < 0) {
+            seekOrigin = player.getCurrentPosition();
+            preview = seekOrigin;
+        }
+        held |= repeats > 0;
+        long distance = repeats > 12 ? 30000 : 10000;
+        preview = Math.max(0, Math.min(player.getDuration(), preview + (forward ? distance : -distance)));
+        showPanel();
+        displayPosition(preview);
+        if (tap) handler.postDelayed(commitPreview, TAP_DELAY_MS);
+    }
+
+    private void cancelPreview() {
+        handler.removeCallbacks(commitPreview);
+        preview = -1;
+        held = false;
+    }
+
+    private final Runnable commitPreview = () -> {
+        long target = preview;
+        cancelPreview();
+        if (player == null || target < 0) return;
+        if (target != seekOrigin) seek(target);
+        else displayPosition(player.getCurrentPosition());
+        showPanel();
+    };
+
+    private void seek(long ms) {
+        if (!player.isCurrentMediaItemSeekable()) return;
+        // Keep the existing source and let Media3 reuse queued samples or cancel
+        // its old loader and request a range at the new position.
+        load.seeking(true);
+        player.seekTo(ms);
+        if (player.getPlaybackState() == Player.STATE_READY) endSeek();
+        displayPosition(ms);
+    }
+
     private void displayPosition(long ms) {
         elapsed.setText(time(ms));
         timeline.setPosition(ms);
@@ -439,7 +510,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     @Override public void onBackPressed() {
-        if (diagnostics.getVisibility() == View.VISIBLE) toggleInfo();
+        if (preview >= 0) {
+            cancelPreview();
+            displayPosition(player.getCurrentPosition());
+            showPanel();
+        } else if (diagnostics.getVisibility() == View.VISIBLE) toggleInfo();
         else if (visible()) hide.run();
         else finish();
     }
@@ -459,14 +534,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             case KeyEvent.KEYCODE_MEDIA_PAUSE:
                 if (first) player.setPlayWhenReady(key == KeyEvent.KEYCODE_MEDIA_PLAY);
                 return true;
-            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
-            case KeyEvent.KEYCODE_MEDIA_REWIND:
-                if (first) {
-                    if (key == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD) player.seekForward();
-                    else player.seekBack();
-                    showPanel();
-                }
-                return true;
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 if (first) {
@@ -481,17 +548,19 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (navigating) { showPanel(); break; }
-                if (down && player.isCurrentMediaItemSeekable() && player.getDuration() > 0) {
-                    long base = preview < 0 ? player.getCurrentPosition() : preview;
-                    long step = event.getRepeatCount() > 12 ? 30000 : 10000;
-                    preview = Math.max(0, Math.min(player.getDuration(), base +
-                        (key == KeyEvent.KEYCODE_DPAD_RIGHT ? step : -step)));
-                    showPanel();
-                    displayPosition(preview);
-                } else if (!down && preview >= 0) {
-                    if (!event.isCanceled()) player.seekTo(preview);
-                    preview = -1;
-                    showPanel();
+                // Fall through: directional and dedicated remote buttons share a target.
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (down) {
+                    step(key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+                        event.getRepeatCount(), false);
+                } else if (preview >= 0) {
+                    if (event.isCanceled()) {
+                        cancelPreview();
+                        displayPosition(player.getCurrentPosition());
+                        showPanel();
+                    } else if (held) commitPreview.run();
+                    else handler.postDelayed(commitPreview, TAP_DELAY_MS);
                 }
                 return true;
             case KeyEvent.KEYCODE_ENTER:

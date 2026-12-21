@@ -5,8 +5,10 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Debug;
+import android.os.Handler;
 import android.os.SystemClock;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.view.View;
 
 import androidx.media3.common.Player;
@@ -15,6 +17,11 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.Test;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeNotNull;
@@ -30,7 +37,7 @@ public class StreamBenchTest {
 
     private static class Sample {
         long position, duration, buffered, time;
-        boolean playing, firstFrame, seekable;
+        boolean playing, playWhenReady, firstFrame, seekable;
     }
 
     private static Player player(LumoPlayerActivity activity) {
@@ -49,6 +56,7 @@ public class StreamBenchTest {
             sample.duration = player.getDuration();
             sample.buffered = player.getTotalBufferedDuration();
             sample.playing = player.isPlaying();
+            sample.playWhenReady = player.getPlayWhenReady();
             sample.seekable = player.isCurrentMediaItemSeekable();
             sample.firstFrame = activity.findViewById(R.id.loading_screen).getVisibility() == View.GONE;
         });
@@ -107,8 +115,108 @@ public class StreamBenchTest {
         awaitProgress(scenario, phase, target, started[0], timeout);
     }
 
-    // Pass -e playerUrl, -e fileBytes and optionally startMs, seekMs, holdMs, timeoutMs.
-    @Test public void startAndSeek() {
+    private static void tap(LumoPlayerActivity activity, int key) {
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+    }
+
+    private static void awaitSeeks(AtomicInteger seeks, int expected, long timeout) {
+        long until = SystemClock.elapsedRealtime() + timeout;
+        while (seeks.get() < expected && SystemClock.elapsedRealtime() < until) {
+            SystemClock.sleep(POLL_MS);
+        }
+        assertEquals("Unexpected number of seek discontinuities", expected, seeks.get());
+    }
+
+    private static void seekBurst(ActivityScenario<LumoPlayerActivity> scenario, long timeout)
+            throws InterruptedException {
+        AtomicInteger seeks = new AtomicInteger();
+        AtomicLong destination = new AtomicLong();
+        Player.Listener listener = new Player.Listener() {
+            @Override public void onPositionDiscontinuity(Player.PositionInfo oldPosition,
+                    Player.PositionInfo newPosition, int reason) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    destination.set(newPosition.positionMs);
+                    seeks.incrementAndGet();
+                }
+            }
+        };
+        scenario.onActivity(activity -> player(activity).addListener(listener));
+        try {
+            Sample before = sample(scenario);
+            assertTrue("Fixture must have at least 60 seconds of remaining video",
+                before.duration > before.position + 60000);
+            CountDownLatch taps = new CountDownLatch(1);
+            AtomicLong base = new AtomicLong();
+            AtomicInteger beforeDebounce = new AtomicInteger();
+            scenario.onActivity(activity -> {
+                Handler handler = new Handler(activity.getMainLooper());
+                base.set(player(activity).getCurrentPosition());
+                tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
+                handler.postDelayed(() -> tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT), 80);
+                handler.postDelayed(() -> tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT), 160);
+                handler.postDelayed(() -> {
+                    tap(activity, KeyEvent.KEYCODE_DPAD_LEFT);
+                    beforeDebounce.set(seeks.get());
+                    taps.countDown();
+                }, 240);
+            });
+            assertTrue("D-pad taps timed out", taps.await(timeout, TimeUnit.MILLISECONDS));
+            assertEquals("Fast taps must defer seeking", 0, beforeDebounce.get());
+            awaitSeeks(seeks, 1, timeout);
+            long target = base.get() + 20000;
+            assertEquals("Burst seek target", target, destination.get(), 1000);
+            awaitProgress(scenario, "seek_burst", destination.get(),
+                SystemClock.elapsedRealtime(), timeout);
+            assertEquals("One seek per burst", 1, seeks.get());
+
+            scenario.onActivity(activity -> {
+                tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
+                tap(activity, KeyEvent.KEYCODE_BACK);
+            });
+            SystemClock.sleep(350);
+            assertEquals("Back must cancel a pending seek", 1, seeks.get());
+            Sample canceled = sample(scenario);
+            assertTrue("Playback must continue after Back", canceled.playWhenReady);
+            awaitProgress(scenario, "seek_canceled", canceled.position, canceled.time, timeout);
+
+            // Repeat events must update the preview without seeking until key-up, even paused.
+            AtomicLong downTime = new AtomicLong();
+            scenario.onActivity(activity -> {
+                tap(activity, KeyEvent.KEYCODE_MEDIA_PAUSE);
+                base.set(player(activity).getCurrentPosition());
+                downTime.set(SystemClock.uptimeMillis());
+                activity.dispatchKeyEvent(new KeyEvent(downTime.get(), downTime.get(),
+                    KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0));
+            });
+            for (int repeat = 1; repeat <= 2; repeat++) {
+                SystemClock.sleep(120);
+                int count = repeat;
+                scenario.onActivity(activity -> activity.dispatchKeyEvent(new KeyEvent(
+                    downTime.get(), SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN,
+                    KeyEvent.KEYCODE_DPAD_RIGHT, count)));
+            }
+            SystemClock.sleep(350);
+            assertEquals("Holding the key must defer seeking", 1, seeks.get());
+            scenario.onActivity(activity -> activity.dispatchKeyEvent(new KeyEvent(
+                downTime.get(), SystemClock.uptimeMillis(), KeyEvent.ACTION_UP,
+                KeyEvent.KEYCODE_DPAD_RIGHT, 0)));
+            awaitSeeks(seeks, 2, timeout);
+            assertEquals("Held seek target", base.get() + 30000, destination.get(), 1000);
+            SystemClock.sleep(350);
+            Sample paused = sample(scenario);
+            assertFalse("Seek must preserve pause", paused.playWhenReady);
+            assertFalse("Paused player must not play", paused.playing);
+            assertEquals("One seek per hold", 2, seeks.get());
+        } finally {
+            scenario.onActivity(activity -> player(activity).removeListener(listener));
+        }
+        scenario.onActivity(activity -> player(activity).play());
+        seek(scenario, "seek_burst_reset", 0, timeout);
+    }
+
+    // Pass -e playerUrl, -e fileBytes and optionally startMs, seekMs, holdMs, timeoutMs, burst.
+    @Test public void startAndSeek() throws InterruptedException {
         Bundle args = InstrumentationRegistry.getArguments();
         String url = args.getString("playerUrl");
         assumeNotNull(url);
@@ -130,6 +238,9 @@ public class StreamBenchTest {
                 Sample first = awaitFirstFrame(scenario, started, timeout);
                 assertTrue("Stream must support seeking", first.seekable);
                 awaitProgress(scenario, "startup", first.position, first.time, timeout);
+                if (Boolean.parseBoolean(args.getString("burst", "false"))) {
+                    seekBurst(scenario, timeout);
+                }
                 // Optional fixture: send ~11 s of video, pause HTTP for 7 s, then refill.
                 if (args.containsKey("forecast")) {
                     scenario.onActivity(activity -> activity.dispatchKeyEvent(new android.view.KeyEvent(

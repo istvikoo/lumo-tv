@@ -16,6 +16,9 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile double readBps;
     private volatile int startMs = 1500;
     private volatile boolean seeking;
+    private volatile int seekGeneration;
+    private int measuredGeneration;
+    private long firstDataMs, firstBufferMs;
     private volatile boolean preventive;
     private boolean expanded, resting, constrained;
 
@@ -42,7 +45,10 @@ final class StreamLoadControl extends DefaultLoadControl {
         readBps = bitsPerSecond;
     }
 
-    void seeking(boolean value) { seeking = value; }
+    void seeking(boolean value) {
+        if (value) seekGeneration++;
+        seeking = value;
+    }
     int startMs() { return startMs; }
 
     private double demand(float speed) {
@@ -75,8 +81,30 @@ final class StreamLoadControl extends DefaultLoadControl {
         return read < demand * 1.25 ? 3000 : 1500;
     }
 
+    // Judge the new range on its own. The pre-seek read average can describe a full,
+    // idle buffer or the wrong part of the torrent.
+    static int seekThreshold(int fallback, long elapsedMs, long gainedMs, boolean heavy) {
+        if (elapsedMs < 250 || gainedMs <= 0) return fallback;
+        if (gainedMs >= elapsedMs * 2.5) return heavy ? 1400 : 750;
+        if (gainedMs < elapsedMs * 1.25) return 2500;
+        return heavy ? 1800 : 900;
+    }
+
     @Override public boolean shouldStartPlayback(Parameters p) {
         int target = threshold(p.rebuffering, seeking, demand(p.playbackSpeed), readBps);
+        if (seeking && p.bufferedDurationUs > 0) {
+            long now = android.os.SystemClock.elapsedRealtime();
+            long ahead = (long)(p.bufferedDurationUs / (1000.0 * p.playbackSpeed));
+            int generation = seekGeneration;
+            if (generation != measuredGeneration) {
+                measuredGeneration = generation;
+                firstDataMs = now;
+                firstBufferMs = ahead;
+            }
+            double rate = demand(p.playbackSpeed);
+            target = seekThreshold(target, now - firstDataMs, ahead - firstBufferMs,
+                rate <= 0 || rate >= 16_000_000);
+        }
         startMs = target;
         return p.bufferedDurationUs >= target * 1000L * p.playbackSpeed ||
             (p.bufferedDurationUs > 0 && getAllocator().getTotalBytesAllocated() >= budget);
@@ -96,7 +124,7 @@ final class StreamLoadControl extends DefaultLoadControl {
         boolean load = super.shouldContinueLoading(p);
         // Refill immediately when the forecast warns, even if Media3 is waiting
         // for its low-water mark. Never exceed the normal allocator or time limits.
-        if (preventive) {
+        if (preventive || seeking) {
             resting = false;
             return p.bufferedDurationUs < 36_000_000L && getAllocator().getTotalBytesAllocated() < budget;
         }
