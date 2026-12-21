@@ -48,8 +48,21 @@ public class StreamRetryPolicyTest {
         for (int status : new int[]{408, 429, 500, 502, 503, 504}) {
             assertEquals(500, retryDelay(httpStatus(status), 1));
         }
-        assertEquals(500, retryDelay(httpError(new ProtocolException("unexpected end of stream"),
+        assertEquals(100, retryDelay(httpError(new ProtocolException("unexpected end of stream"),
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, HttpDataSourceException.TYPE_READ), 1));
+    }
+
+    @Test
+    public void offlineGraceDoesNotExtendServerRetries() {
+        for (IOException cause : new IOException[]{new java.net.UnknownHostException(),
+                new java.net.NoRouteToHostException()}) {
+            IOException offline = httpError(cause, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                HttpDataSourceException.TYPE_OPEN);
+            assertEquals(5000, retryDelay(offline, 6));
+            assertEquals(5000, retryDelay(offline, 9));
+            assertEquals(C.TIME_UNSET, retryDelay(offline, 10));
+        }
+        assertEquals(C.TIME_UNSET, retryDelay(httpStatus(503), 6));
     }
 
     @Test

@@ -10,24 +10,37 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo;
 
 import java.io.IOException;
 import java.net.ProtocolException;
+import java.net.NoRouteToHostException;
+import java.net.UnknownHostException;
 import javax.net.ssl.SSLException;
 
 @UnstableApi
 final class StreamRetryPolicy extends DefaultLoadErrorHandlingPolicy {
     private static final long[] RETRY_DELAYS_MS = {500, 1000, 2000, 4000, 5000};
 
+    private static final int OFFLINE_RETRIES = 4;
+
     StreamRetryPolicy() {
-        super(RETRY_DELAYS_MS.length);
+        super(RETRY_DELAYS_MS.length + OFFLINE_RETRIES);
     }
 
     @Override
     public long getRetryDelayMsFor(LoadErrorInfo error) {
         // Media3 reopens the HTTP source at the extractor's current byte position.
         int attempt = error.errorCount - 1;
-        if (attempt < 0 || attempt >= RETRY_DELAYS_MS.length || !isTransient(error.exception)) {
-            return C.TIME_UNSET;
+        if (attempt < 0 || !isTransient(error.exception)) return C.TIME_UNSET;
+        // Reopen a dropped body promptly while buffered samples can still play.
+        if (attempt == 0 && error.exception instanceof HttpDataSourceException http
+                && http.type == HttpDataSourceException.TYPE_READ
+                && http.reason == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) return 100;
+        if (attempt < RETRY_DELAYS_MS.length) return RETRY_DELAYS_MS[attempt];
+        // Allow a Wi-Fi handover more time without extending HTTP server error retries.
+        if (attempt < RETRY_DELAYS_MS.length + OFFLINE_RETRIES) {
+            for (Throwable cause = error.exception.getCause(); cause != null; cause = cause.getCause()) {
+                if (cause instanceof UnknownHostException || cause instanceof NoRouteToHostException) return 5000;
+            }
         }
-        return RETRY_DELAYS_MS[attempt];
+        return C.TIME_UNSET;
     }
 
     static boolean isTransient(IOException error) {
