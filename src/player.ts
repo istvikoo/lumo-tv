@@ -3,7 +3,7 @@ import { settings } from './store';
 import { toast } from './ui/dom';
 import { platform, type Place } from './platform';
 import type { PlayResult } from './releases';
-import { t, tNative } from './i18n';
+import { t, tNative, locale } from './i18n';
 
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string; position?: number }): Promise<PlayResult>;
@@ -82,9 +82,15 @@ if (platform === 'desktop') listen();
  * Mac / Windows: the same with IINA, VLC and mpv (`progress` is called once a second meanwhile); the
  * others don't answer: resolves at once with null. Browser: null.
  */
-export async function playExternal(url: string, title: string, from?: number, progress?: (p: Place) => void, loading?: PlayerLoading): Promise<PlayResult | null> {
+export async function playExternal(url: string, title: string, from?: number, progress?: (p: Place) => void, loading?: PlayerLoading, series?: number): Promise<PlayResult | null> {
   if (platform === 'desktop') {
-    const r = await window.lumo!.openPlayer(url, title, settings().desktopPlayer, from);
+    const wanted = settings().desktopPlayer;
+    const tracks = wanted === 'lumo' ? {
+      series, locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
+      empty: t('Немає доріжок'), delay: t('Затримка'), ms: t('{0} мс', '').trim(), size: t('Розмір'),
+      color: t('Колір'), background: t('Фон'), white: t('Білий'), yellow: t('Жовтий'),
+    } : undefined;
+    const r = await window.lumo!.openPlayer(url, title, wanted, from, tracks);
     if (!r.ok) {
       toast(tNative(r.error || '') || t('Не вдалося відкрити плеєр'), 6000);
       throw new Error(r.error);

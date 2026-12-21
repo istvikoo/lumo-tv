@@ -64,7 +64,7 @@ export async function play(p: Play, url: string, title: string, loading?: Player
     write('playing', { ...p, last });
   };
   try {
-    const result = await playExternal(url, title, p.from, progress, loading);
+    const result = await playExternal(url, title, p.from, progress, loading, p.card.type === 'tv' ? p.card.id : undefined);
     if (sessions.get(video) === session) finish(p, playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent)), result);
     return result;
   } finally {

@@ -83,6 +83,8 @@ static NSString *timestamp(int seconds) {
     _lastKey = event.timestamp;
     double step = (event.modifierFlags & NSEventModifierFlagShift) || _repeats >= 8 ? 60 : _repeats >= 4 ? 30 : 10;
     switch (event.keyCode) {
+        case 0: [controls showTracks:NO]; break;
+        case 1: [controls showTracks:YES]; break;
         case 49: [controls toggle:nil]; break;
         case 123: [controls skip:-step]; break;
         case 124: [controls skip:step]; break;
@@ -91,7 +93,8 @@ static NSString *timestamp(int seconds) {
         case 46: [controls mute:nil]; break;
         case 3: [controls full:nil]; break;
         case 53:
-            if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
+            if (controls.panel) [controls.panel removeFromSuperview];
+            else if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
             else [controls back:nil];
             break;
         default: [super keyDown:event];
@@ -153,6 +156,7 @@ static int pollPlayer(void) {
     if (stopped || !overlay.window) return 1;
     mpv_event *event;
     while ((event = mpv_wait_event(player, 0))->event_id != MPV_EVENT_NONE) {
+        if (event->event_id == MPV_EVENT_FILE_LOADED) restoreAudio(controls.config);
         if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) restarted = YES;
         if (event->event_id == MPV_EVENT_END_FILE) {
             mpv_event_end_file *end = event->data;
@@ -192,6 +196,8 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
+    mpv_set_option_string(player, "alang", "ukr,uk");
+    mpv_set_option_string(player, "sid", "no");
     mpv_set_option_string(player, "vo", "libmpv");
     mpv_set_option_string(player, "hwdec", "videotoolbox-copy");
     mpv_set_option_string(player, "ytdl", "no");
@@ -229,6 +235,7 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [overlay addSubview:spinner];
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
+    controls.config = config;
     controls.title = config[@"title"] ?: @"Lumo";
     [overlay addSubview:controls];
     acceptedMoves = window.acceptsMouseMovedEvents;

@@ -158,7 +158,7 @@ const embedded = new Map();
 ipcMain.on('lumo:cancelPlayer', (e, id) => {
   if (e.sender === win?.webContents) embedded.get(id)?.();
 });
-ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from) => {
+ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from, tracks) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };
   let id = wanted && PLAYERS[wanted] && PLAYERS[wanted].installed() ? wanted : null;
   if (wanted && !id) {
@@ -173,7 +173,7 @@ ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from) => {
     const tell = (msg) => !e.sender.isDestroyed() && e.sender.send('lumo:play', { id: watch, ...msg });
     const start = Number.isFinite(from) && from >= 0 ? from : undefined;
     const { done, stop } = await PLAYERS[id].open(url, title, start, (progress) => tell({ progress }), win,
-      (loading) => tell({ loading }));
+      (loading) => tell({ loading }), tracks);
     if (stop) {
       embedded.set(watch, stop);
       done.then(() => embedded.delete(watch));

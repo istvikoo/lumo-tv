@@ -24,10 +24,14 @@ static NSImage *symbol(NSString *name, CGFloat size) {
     return [[NSImage imageWithSystemSymbolName:name accessibilityDescription:nil] imageWithSymbolConfiguration:config];
 }
 
+#include "Tracks.h"
 
 @interface LumoControls : NSView
 @property NSString *title, *resolution;
-@property NSButton *pauseButton, *soundButton, *fullButton;
+@property (nonatomic, copy) NSDictionary *config;
+@property (weak) LumoTracks *panel;
+@property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
+@property double subtitlePosition;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
 @property BOOL muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
 @property NSString *notice;
@@ -63,10 +67,31 @@ static LumoControls *controls;
     NSButton *forward = [self button:@"goforward.10" size:24 action:@selector(forward:) x:frame.size.width/2+44 y:18];
     for (NSButton *button in @[rewind, _pauseButton, forward])
         button.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
+    _audioButton = [self button:@"waveform" size:20 action:@selector(audio:) x:frame.size.width-176 y:18];
+    _subsButton = [self button:@"captions.bubble" size:20 action:@selector(subs:) x:frame.size.width-122 y:18];
+    _audioButton.autoresizingMask = _subsButton.autoresizingMask = NSViewMinXMargin;
     _fullButton = [self button:@"arrow.up.left.and.arrow.down.right" size:19 action:@selector(full:) x:frame.size.width-68 y:18];
     _fullButton.autoresizingMask = NSViewMinXMargin;
     return self;
 }
+
+- (void)setConfig:(NSDictionary *)config {
+    _config = config;
+    _audioButton.toolTip = [NSString stringWithFormat:@"%@ (A)", config[@"audio"] ?: @"♪"];
+    _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
+}
+
+- (void)showTracks:(BOOL)subs {
+    [self wake];
+    BOOL close = _panel && _panel.subs == subs;
+    [_panel removeFromSuperview];
+    if (close) return;
+    LumoTracks *menu = [[LumoTracks alloc] initWithHost:self config:_config subtitles:subs];
+    [self addSubview:menu];
+    _panel = menu;
+}
+- (void)audio:(id)sender { [self showTracks:NO]; }
+- (void)subs:(id)sender { [self showTracks:YES]; }
 
 - (NSRect)track { return NSMakeRect(110, 82, self.bounds.size.width-220, 4); }
 - (NSRect)sound { return NSMakeRect(74, 40, 100, 4); }
@@ -133,11 +158,20 @@ static LumoControls *controls;
         _pauseButton.image = symbol(paused ? @"play.fill" : @"pause.fill", 25);
         [self wake];
     }
+    if (_panel) [self wake];
+    _audioButton.contentTintColor = _panel && !_panel.subs ? accent() : NSColor.whiteColor;
+    _subsButton.contentTintColor = _panel.subs ? accent() : NSColor.whiteColor;
     if (!_paused && !_hiddenControls && !_draggingTime && !_draggingSound && now > _deadline) {
         _hiddenControls = YES;
         self.animator.alphaValue = 0;
         if (window.isKeyWindow && NSPointInRect(window.mouseLocationOutsideOfEventStream, overlay.frame))
             [NSCursor setHiddenUntilMouseMoves:YES];
+    }
+    // Leave room for the timeline only while the controls are visible.
+    double pos = _hiddenControls ? 100 : MAX(70, 100 - 12000 / MAX(1, NSHeight(self.bounds)));
+    if (pos != _subtitlePosition) {
+        _subtitlePosition = pos;
+        mpv_set_property_async(player, 0, "sub-pos", MPV_FORMAT_DOUBLE, &pos);
     }
     if (_hiddenControls) return;
     if (!_resolution) {
@@ -211,6 +245,11 @@ static LumoControls *controls;
     if (wasHovering || _hovering) [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,140)];
 }
 - (void)mouseDown:(NSEvent *)event {
+    if (_panel) {
+        [_panel removeFromSuperview];
+        [self wake];
+        return;
+    }
     NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
     _draggingTime = NSPointInRect(p, NSInsetRect(self.track,-6,-12));
     _draggingSound = NSPointInRect(p, NSInsetRect(self.sound,-5,-12));

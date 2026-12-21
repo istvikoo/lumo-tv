@@ -7,9 +7,9 @@ const bin = path.join(root, 'lumo-player', 'LumoPlayer.node');
 module.exports = {
   name: 'Lumo Player (Beta)',
   installed: () => process.platform === 'darwin' && fs.existsSync(bin),
-  async open(url, title, from, progress, win, loading = () => {}) {
+  async open(url, title, from, progress, win, loading = () => {}, tracks) {
     const native = require(bin);
-    native.open(win.getNativeWindowHandle(), url, (from || 0) / 1000, JSON.stringify({ title: title || 'Lumo' }));
+    native.open(win.getNativeWindowHandle(), url, (from || 0) / 1000, JSON.stringify({ ...tracks, title: title || 'Lumo' }));
     let stop;
     const done = new Promise((resolve) => {
       // 0 playing, 1 dismissed, 2 finished, 3 failed

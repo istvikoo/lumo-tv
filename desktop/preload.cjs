@@ -11,7 +11,7 @@ contextBridge.exposeInMainWorld('lumo', {
   cancelFetch: (id) => ipcRenderer.send('lumo:cancelFetch', id),
   fetch: (url, init) => ipcRenderer.invoke('lumo:fetch', url, init),
   cancelPlayer: id => ipcRenderer.send('lumo:cancelPlayer', id),
-  openPlayer: (url, title, player, from) => ipcRenderer.invoke('lumo:openPlayer', url, title, player, from),
+  openPlayer: (url, title, player, from, tracks) => ipcRenderer.invoke('lumo:openPlayer', url, title, player, from, tracks),
   onPlay: (cb) => {
     ipcRenderer.removeAllListeners('lumo:play');
     ipcRenderer.on('lumo:play', (_e, msg) => cb(msg));

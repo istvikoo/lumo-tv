@@ -25,8 +25,8 @@ cp "$libs"/*.dylib "$out/"
 codesign --force --sign - "$out/LumoPlayer.node"
 if [[ ${1:-} == --app ]]; then
   npm run build
-  node_modules/.bin/electron-builder --mac dir --universal --config.directories.output=release/buffering
-  app=release/buffering/mac-universal/Lumo.app
+  node_modules/.bin/electron-builder --mac dir --universal --config.directories.output=release/tracks
+  app=release/tracks/mac-universal/Lumo.app
   mkdir -p "$app/Contents/Resources/lumo-player"
   cp "$out/LumoPlayer.node" "$libs"/*.dylib "$app/Contents/Resources/lumo-player/"
   codesign --force --deep --sign - "$app"

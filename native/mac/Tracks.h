@@ -1,0 +1,229 @@
+// Track IDs belong to one file. Remember the language and studio instead.
+static NSString *mpvText(NSString *key) {
+    char *value = mpv_get_property_string(player, key.UTF8String);
+    if (!value) return @"";
+    NSString *result = [NSString stringWithUTF8String:value];
+    mpv_free(value);
+    return result ?: @"";
+}
+
+static NSArray<NSDictionary *> *tracksFor(BOOL subs) {
+    NSMutableArray *tracks = [NSMutableArray array];
+    NSInteger count = mpvText(@"track-list/count").integerValue;
+    for (NSInteger i = 0; i < count; ++i) {
+        NSString *prefix = [NSString stringWithFormat:@"track-list/%ld/", (long)i];
+        NSString *(^field)(NSString *) = ^NSString *(NSString *name) {
+            return mpvText([prefix stringByAppendingString:name]);
+        };
+        if (![field(@"type") isEqualToString:subs ? @"sub" : @"audio"]) continue;
+        NSString *lang = field(@"lang").lowercaseString;
+        if ([lang isEqualToString:@"ukr"]) lang = @"uk";
+        if ([lang isEqualToString:@"eng"]) lang = @"en";
+        if ([lang isEqualToString:@"rus"]) lang = @"ru";
+        NSString *channels = field(@"demux-channels");
+        if ([channels hasPrefix:@"unknown"]) {
+            NSInteger n = [channels substringFromIndex:7].integerValue;
+            channels = n > 0 ? [NSString stringWithFormat:@"%ld ch", (long)n] : @"";
+            if (n == 2) channels = @"2.0";
+            if (n == 1) channels = @"1.0";
+        }
+        if ([channels isEqualToString:@"stereo"]) channels = @"2.0";
+        if ([channels isEqualToString:@"mono"]) channels = @"1.0";
+        [tracks addObject:@{@"id":field(@"id"), @"lang":lang, @"name":field(@"title"),
+                            @"codec":field(@"codec").uppercaseString, @"channels":channels}];
+    }
+    return tracks;
+}
+
+static NSString *audioKey(NSDictionary *config) {
+    NSInteger series = [config[@"series"] integerValue];
+    return series ? [NSString stringWithFormat:@"Lumo.Audio.%ld", (long)series] : nil;
+}
+
+static void restoreAudio(NSDictionary *config) {
+    NSString *key = audioKey(config);
+    if (!key) return;
+    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:key];
+    if (!saved) return;
+    NSArray *tracks = tracksFor(NO);
+    NSDictionary *fallback = nil;
+    NSInteger index = 0;
+    for (NSDictionary *track in tracks) {
+        if (![track[@"lang"] isEqual:saved[@"lang"]]) continue;
+        if ([saved[@"name"] length] && [track[@"name"] isEqual:saved[@"name"]]) {
+            mpv_set_property_string(player, "aid", [track[@"id"] UTF8String]);
+            return;
+        }
+        if (index++ == [saved[@"index"] integerValue]) fallback = track;
+    }
+    if (fallback) mpv_set_property_string(player, "aid", [fallback[@"id"] UTF8String]);
+}
+
+@interface LumoTrackList : NSView
+@end
+@implementation LumoTrackList
+- (BOOL)isFlipped { return YES; }
+@end
+
+@interface LumoTracks : NSView
+@property NSDictionary *config;
+@property NSArray<NSDictionary *> *tracks;
+@property BOOL subs;
+@property NSScrollView *list;
+@property NSLocale *locale;
+- (instancetype)initWithHost:(NSView *)host config:(NSDictionary *)config subtitles:(BOOL)subs;
+@end
+
+@implementation LumoTracks
+- (NSButton *)button:(NSString *)text frame:(NSRect)frame action:(SEL)action tag:(NSInteger)tag {
+    NSButton *button = [NSButton buttonWithTitle:text target:self action:action];
+    button.frame = frame;
+    button.tag = tag;
+    button.bordered = NO;
+    button.wantsLayer = YES;
+    button.layer.cornerRadius = 8;
+    button.layer.backgroundColor = [NSColor colorWithWhite:1 alpha:0.09].CGColor;
+    button.font = [NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+    button.contentTintColor = NSColor.whiteColor;
+    button.refusesFirstResponder = YES;
+    [self addSubview:button];
+    return button;
+}
+
+- (void)setting:(NSString *)key y:(CGFloat)y value:(NSString *)value tag:(NSInteger)tag {
+    NSTextField *name = [NSTextField labelWithString:_config[key] ?: key];
+    name.frame = NSMakeRect(20,y+4,145,22);
+    name.font = [NSFont systemFontOfSize:14 weight:NSFontWeightMedium];
+    [self addSubview:name];
+    if (tag < 3) {
+        [self button:@"−" frame:NSMakeRect(182,y,34,30) action:@selector(change:) tag:-tag];
+        [self button:@"+" frame:NSMakeRect(346,y,34,30) action:@selector(change:) tag:tag];
+    }
+    NSButton *v = [self button:value frame:tag < 3 ? NSMakeRect(222,y,118,30) : NSMakeRect(182,y,198,30)
+                         action:@selector(change:) tag:tag < 3 ? tag+10 : tag];
+    if (tag == 3 && [value isEqual:_config[@"yellow"]]) v.contentTintColor = accent();
+}
+
+- (void)change:(NSButton *)sender {
+    NSInteger tag = sender.tag;
+    NSString *delay = _subs ? @"sub-delay" : @"audio-delay";
+    if (labs(tag) == 1 || tag == 11) {
+        double seconds = tag == 11 ? 0 : mpvText(delay).doubleValue + tag * 0.1;
+        mpv_set_property(player, delay.UTF8String, MPV_FORMAT_DOUBLE, &seconds);
+    } else if (labs(tag) == 2 || tag == 12) {
+        double size = tag == 12 ? 1 : MIN(3,MAX(0.5,mpvText(@"sub-scale").doubleValue + tag * 0.05));
+        mpv_set_property(player, "sub-scale", MPV_FORMAT_DOUBLE, &size);
+    } else if (tag == 3) {
+        BOOL yellow = [mpvText(@"sub-color").uppercaseString hasSuffix:@"FFDC40"];
+        mpv_set_property_string(player, "sub-color", yellow ? "#FFFFFF" : "#FFDC40");
+    } else if (tag == 4) {
+        BOOL on = [mpvText(@"sub-back-color").uppercaseString isEqual:@"#A6000000"];
+        mpv_set_property_string(player, "sub-back-color", on ? "#00000000" : "#A6000000");
+        mpv_set_property_string(player, "sub-border-style", on ? "outline-and-shadow" : "background-box");
+    }
+    [self refresh];
+}
+
+- (void)selectTrack:(NSButton *)button {
+    NSInteger row = button.tag;
+    NSDictionary *track = row >= 0 ? _tracks[row] : nil;
+    NSString *value = track ? track[@"id"] : @"no";
+    if (mpv_set_property_string(player, _subs ? "sid" : "aid", value.UTF8String) < 0) return;
+    NSString *key = audioKey(_config);
+    if (!_subs && key) {
+        NSInteger index = 0;
+        for (NSInteger i = 0; i < row; i++)
+            if ([_tracks[i][@"lang"] isEqual:track[@"lang"]]) index++;
+        [NSUserDefaults.standardUserDefaults setObject:@{@"name":track[@"name"], @"lang":track[@"lang"], @"index":@(index)}
+                                               forKey:key];
+    }
+    [self refresh];
+}
+
+- (void)refresh {
+    CGFloat scroll = _list.contentView.bounds.origin.y;
+    for (NSView *child in self.subviews.copy) [child removeFromSuperview];
+    CGFloat height = NSHeight(self.bounds);
+    NSTextField *heading = [NSTextField labelWithString:_config[_subs ? @"subs" : @"audio"] ?: @""];
+    heading.font = [NSFont systemFontOfSize:18 weight:NSFontWeightSemibold];
+    heading.frame = NSMakeRect(20,height-42,330,26);
+    [self addSubview:heading];
+    [self button:@"×" frame:NSMakeRect(350,height-44,30,30) action:@selector(close:) tag:0];
+
+    CGFloat bottom = _subs ? 174 : 54;
+    _list = [[NSScrollView alloc] initWithFrame:NSMakeRect(12,bottom,376,height-bottom-56)];
+    _list.drawsBackground = NO;
+    _list.hasVerticalScroller = YES;
+    _list.autohidesScrollers = YES;
+    LumoTrackList *rows = [[LumoTrackList alloc] initWithFrame:NSMakeRect(0,0,360,MAX(1,_tracks.count+_subs)*44)];
+    _list.documentView = rows;
+    [self addSubview:_list];
+    NSString *active = mpvText(_subs ? @"sid" : @"aid");
+    for (NSInteger i = _subs ? -1 : 0; i < (NSInteger)_tracks.count; i++) {
+        NSDictionary *track = i < 0 ? nil : _tracks[i];
+        NSString *lang = track[@"lang"];
+        NSMutableArray *parts = [NSMutableArray array];
+        if (lang.length && ![lang isEqual:@"und"]) {
+            NSString *language = [_locale localizedStringForLanguageCode:lang] ?: lang;
+            [parts addObject:language.capitalizedString];
+        }
+        for (NSString *key in @[@"name",@"codec",@"channels"])
+            if ([track[key] length]) [parts addObject:track[key]];
+        BOOL selected = track ? [track[@"id"] isEqual:active] : active.integerValue <= 0;
+        if (track && !parts.count) [parts addObject:[@"#" stringByAppendingString:track[@"id"]]];
+        NSString *text = track ? [parts componentsJoinedByString:@" · "] : (_config[@"off"] ?: @"—");
+        NSButton *row = [self button:[NSString stringWithFormat:@"  %@   %@", selected ? @"✓" : @"  ", text]
+                               frame:NSMakeRect(0, (i+_subs)*44,360,40) action:@selector(selectTrack:) tag:i];
+        row.alignment = NSTextAlignmentLeft;
+        row.lineBreakMode = NSLineBreakByTruncatingTail;
+        row.toolTip = text;
+        row.layer.backgroundColor = [NSColor colorWithWhite:1 alpha:selected ? 0.1 : 0.025].CGColor;
+        if (selected) row.contentTintColor = accent();
+        [rows addSubview:row];
+    }
+    if (!_tracks.count && !_subs) {
+        NSTextField *empty = [NSTextField labelWithString:_config[@"empty"] ?: @""];
+        empty.frame = NSMakeRect(8,10,330,20);
+        [rows addSubview:empty];
+    }
+    [_list.contentView scrollToPoint:NSMakePoint(0,scroll)];
+    double delay = mpvText(_subs ? @"sub-delay" : @"audio-delay").doubleValue;
+    [self setting:@"delay" y:14 value:[NSString stringWithFormat:@"%+ld %@",lround(delay*1000),_config[@"ms"]] tag:1];
+    if (_subs) {
+        [self setting:@"size" y:134 value:[NSString stringWithFormat:@"%.0f %%",mpvText(@"sub-scale").doubleValue*100] tag:2];
+        BOOL yellow = [mpvText(@"sub-color").uppercaseString hasSuffix:@"FFDC40"];
+        [self setting:@"color" y:94 value:_config[yellow ? @"yellow" : @"white"] ?: @"" tag:3];
+        BOOL on = [mpvText(@"sub-back-color").uppercaseString isEqual:@"#A6000000"];
+        [self setting:@"background" y:54 value:on ? @"65 %" : @"0 %" tag:4];
+    }
+    [window makeFirstResponder:video];
+}
+
+- (instancetype)initWithHost:(NSView *)host config:(NSDictionary *)config subtitles:(BOOL)subs {
+    NSArray *tracks = tracksFor(subs);
+    CGFloat height = MIN(NSHeight(host.bounds)-150, (subs ? 230 : 110)+44*MAX(1,tracks.count+subs));
+    if (!(self = [super initWithFrame:NSMakeRect(NSWidth(host.bounds)-426,MAX(108, NSHeight(host.bounds)-height-92),400,height)])) return nil;
+    _subs = subs;
+    _tracks = tracks;
+    _config = config;
+    _locale = [NSLocale localeWithLocaleIdentifier:config[@"locale"] ?: @"uk-UA"];
+    self.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
+    self.wantsLayer = YES;
+    self.layer.backgroundColor = [NSColor colorWithSRGBRed:0.065 green:0.075 blue:0.10 alpha:0.96].CGColor;
+    self.layer.cornerRadius = 18;
+    self.layer.borderWidth = 1;
+    self.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.13].CGColor;
+    [self refresh];
+    return self;
+}
+- (void)resizeWithOldSuperviewSize:(NSSize)oldSize {
+    NSSize host = self.superview.bounds.size;
+    CGFloat height = MIN(host.height-150, (_subs ? 230 : 110)+44*MAX(1,_tracks.count+_subs));
+    BOOL changed = height != NSHeight(self.bounds);
+    self.frame = NSMakeRect(host.width-426,MAX(108,host.height-height-92),400,height);
+    if (changed) [self refresh];
+}
+- (void)close:(id)sender { [self removeFromSuperview]; }
+- (void)mouseDown:(NSEvent *)event {}
+- (void)scrollWheel:(NSEvent *)event {}
+@end

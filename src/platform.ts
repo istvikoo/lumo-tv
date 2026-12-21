@@ -14,7 +14,7 @@ export interface DesktopBridge {
   ): Promise<{ status: number; text: string; error?: string }>;
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
   cancelPlayer?(id: number): void;
-  openPlayer(url: string, title: string, player: string, from?: number): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
+  openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
   /** what the players tell: the place while they play, one result at the end (null = it can't be known) */
   onPlay?(cb: (msg: { id: number; loading?: { ready: boolean; percent: number }; progress?: Place; result?: (Partial<Place> & { code: number; endBy?: string }) | null }) => void): void;
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;
