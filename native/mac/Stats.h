@@ -92,6 +92,8 @@ static NSString *measure(double value, int precision, NSString *unit) {
     NSString *speed = s[@"speedUnit"];
     _rows = @[
         @[@"info", codec.length ? codec : @"—"],
+        @[@"source", _source ?: @"—"],
+        @[@"output", _output ?: @"—"],
         @[@"fps", measure(metric("container-fps"), 3, @"FPS")],
         @[@"decoder", decoder],
         @[@"drops", measure(dropped, 0, @"")],
@@ -112,7 +114,7 @@ static NSString *measure(double value, int precision, NSString *unit) {
     CGFloat y = NSHeight(self.bounds) - 36;
     NSInteger i = 0;
     for (NSArray *row in _rows) {
-        if (i == 1 || i == 5 || i == 11) {
+        if (i == 1 || i == 7 || i == 13) {
             [[NSColor colorWithWhite:1 alpha:0.13] setFill];
             NSRectFill(NSMakeRect(18,y+21,324,1));
             y -= 10;
@@ -123,10 +125,10 @@ static NSString *measure(double value, int precision, NSString *unit) {
             NSForegroundColorAttributeName:i ? [NSColor colorWithWhite:0.77 alpha:1] : NSColor.whiteColor
         }];
         NSDictionary *attrs = @{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium],
-                                NSForegroundColorAttributeName:i == 7 || !i ? accent() : NSColor.whiteColor};
+                                NSForegroundColorAttributeName:i == 9 || !i ? accent() : NSColor.whiteColor};
         NSString *value = row[1];
         [value drawAtPoint:NSMakePoint(342-[value sizeWithAttributes:attrs].width,y) withAttributes:attrs];
-        y -= 23;
+        y -= 20;
         i++;
     }
 }
