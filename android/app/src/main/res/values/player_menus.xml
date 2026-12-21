@@ -6,4 +6,6 @@
     <string name="player_menu_off">Вимкнено</string>
     <string name="player_menu_empty">Немає доріжок</string>
     <string name="player_menu_channels">%1$d кан.</string>
+    <string name="playback_episodes">Серії</string>
+    <string name="playback_next_episode">Наступна серія через %1$d с</string>
 </resources>

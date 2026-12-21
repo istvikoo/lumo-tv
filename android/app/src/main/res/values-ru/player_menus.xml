@@ -6,4 +6,6 @@
     <string name="player_menu_off">Выключено</string>
     <string name="player_menu_empty">Нет дорожек</string>
     <string name="player_menu_channels">%1$d кан.</string>
+    <string name="playback_episodes">Серии</string>
+    <string name="playback_next_episode">Следующая серия через %1$d с</string>
 </resources>

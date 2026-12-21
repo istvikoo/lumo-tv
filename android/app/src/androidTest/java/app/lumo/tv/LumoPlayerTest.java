@@ -154,6 +154,58 @@ public class LumoPlayerTest {
         }
     }
 
+    @Test public void episodeTransitions() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("playerUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var context = instrumentation.getTargetContext();
+        Activity home = instrumentation.startActivitySync(new Intent(context, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            for (String mode : new String[]{"menu", "cancel", "now", "timer", "last"}) {
+                var ready = new LinkedBlockingQueue<Bundle>();
+                Intent intent = new Intent(context, LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("episodes", new String[]{"S01E01", "S01E02", "S01E03"})
+                    .putExtra("episodeIndex", mode.equals("last") ? 2 : 1)
+                    .putExtra("autoNext", true)
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    });
+                try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(intent)) {
+                    assertNotNull(mode, ready.poll(15, TimeUnit.SECONDS));
+                    boolean menu = mode.equals("menu");
+                    long start = android.os.SystemClock.elapsedRealtime();
+                    scenario.onActivity(activity -> {
+                        if (menu) {
+                            android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
+                            actions.getChildAt(3).performClick();
+                        } else {
+                            androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
+                            var player = video.getPlayer();
+                            player.seekTo(player.getDuration());
+                        }
+                    });
+                    if (!mode.equals("last")) {
+                        awaitPlayerFocus(scenario, false);
+                        if (menu) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+                        if (!mode.equals("timer")) instrumentation.sendKeyDownUpSync(
+                            mode.equals("cancel") ? KeyEvent.KEYCODE_BACK : KeyEvent.KEYCODE_DPAD_CENTER);
+                    }
+                    for (int i = 0; i < 180 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                        Thread.sleep(100);
+                    assertEquals(mode, androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
+                    Intent result = scenario.getResult().getResultData();
+                    assertEquals(mode, !menu, result.getBooleanExtra("ended", false));
+                    boolean stop = mode.equals("cancel") || mode.equals("last");
+                    assertEquals(mode, stop ? -1 : 2, result.getIntExtra("episodeIndex", -1));
+                    if (mode.equals("timer")) assertTrue(android.os.SystemClock.elapsedRealtime() - start >= 10000);
+                }
+            }
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
     private static void awaitPlayerFocus(ActivityScenario<LumoPlayerActivity> scenario, boolean expected)
             throws InterruptedException {
         var matched = new java.util.concurrent.atomic.AtomicBoolean();

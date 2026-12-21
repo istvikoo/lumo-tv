@@ -153,11 +153,23 @@ final class PlayerMenus {
         row.setClickable(true);
     }
 
-    private interface Choice {
+    interface Choice {
         void select(int index);
     }
 
+    void episodes(String[] labels, int current, Choice choice) {
+        showMenu(R.string.playback_episodes, labels, current, choice);
+    }
+
+    void nextEpisode(String label, Runnable play, Runnable cancel) {
+        showMenu(R.string.playback_next_episode, new String[]{label}, -1, ignored -> play.run(), cancel);
+    }
+
     private void showMenu(int title, String[] labels, int checked, Choice choice) {
+        showMenu(title, labels, checked, choice, null);
+    }
+
+    private void showMenu(int title, String[] labels, int checked, Choice choice, Runnable cancelCountdown) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -168,7 +180,7 @@ final class PlayerMenus {
         panel.setBackground(rounded(PANEL, 22));
 
         TextView heading = new TextView(activity);
-        heading.setText(title);
+        if (cancelCountdown == null) heading.setText(title);
         heading.setTextSize(22);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setTextColor(TEXT);
@@ -227,7 +239,24 @@ final class PlayerMenus {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
         cancelParams.topMargin = dp(8);
         panel.addView(cancel, cancelParams);
-        cancel.setOnClickListener(v -> dialog.dismiss());
+        cancel.setOnClickListener(v -> dialog.cancel());
+        if (cancelCountdown != null) {
+            dialog.setOnCancelListener(ignored -> cancelCountdown.run());
+            long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
+            heading.post(new Runnable() {
+                @Override public void run() {
+                    if (active != dialog || !dialog.isShowing()) return;
+                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                    if (remaining <= 0) {
+                        dialog.dismiss();
+                        choice.select(0);
+                        return;
+                    }
+                    heading.setText(activity.getString(title, (remaining + 999) / 1000));
+                    heading.postDelayed(this, Math.min(1000, remaining));
+                }
+            });
+        }
         dialog.setContentView(panel);
         dialog.setOnDismissListener(ignored -> {
             if (active == dialog) active = null;

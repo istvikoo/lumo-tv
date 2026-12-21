@@ -139,6 +139,17 @@ public class ExternalPlayerPlugin extends Plugin {
         intent.putExtra("position", position instanceof Number ? ((Number) position).longValue() : 0L);
         int series = call.getInt("series", 0);
         intent.putExtra("series", series);
+        var episodes = call.getData().optJSONObject("episodes");
+        if (episodes != null) {
+            var labels = episodes.optJSONArray("labels");
+            int index = episodes.optInt("index", -1);
+            if (labels != null && labels.length() > 1 && index >= 0 && index < labels.length()) {
+                String[] names = new String[labels.length()];
+                for (int i = 0; i < names.length; i++) names[i] = labels.optString(i);
+                intent.putExtra("episodes", names).putExtra("episodeIndex", index)
+                    .putExtra("autoNext", episodes.optBoolean("autoNext"));
+            }
+        }
         intent.putExtra("locale", call.getString("locale", "uk-UA"));
         call.getData().put("player", LUMO);
         String session = call.getString("session", "");
@@ -216,6 +227,7 @@ public class ExternalPlayerPlugin extends Plugin {
         Intent data = result.getData();
         Bundle ex = data != null ? data.getExtras() : null;
         if (LUMO.equals(call.getString("player", ""))) {
+            if (ex != null && ex.containsKey("episodeIndex")) ret.put("episodeIndex", ex.getInt("episodeIndex"));
             ret.put("started", ex != null && ex.getBoolean("started"));
             if (ex != null && ex.getBoolean("error")) ret.put("endBy", "error");
             else if (ex != null && ex.getBoolean("ended")) ret.put("endBy", "playback_completion");

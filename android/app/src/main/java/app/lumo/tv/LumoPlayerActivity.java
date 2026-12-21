@@ -51,6 +51,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ContextThemeWrapper localized;
     private ExoPlayer player;
+    private String[] episodes;
+    private int episodeIndex;
+    private boolean countdown;
     private PlayerView video;
     private PlayerMenus menus;
     private ResultReceiver receiver;
@@ -121,7 +124,15 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         toggle = icon(row, R.string.playback_pause, R.drawable.playback_pause, this::togglePlay);
         toggle.setSelected(true);
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
-        boolean labels = getResources().getConfiguration().screenWidthDp >= 820 * Math.max(1f, getResources().getConfiguration().fontScale);
+        episodes = getIntent().getStringArrayExtra("episodes");
+        episodeIndex = getIntent().getIntExtra("episodeIndex", -1);
+        boolean labels = getResources().getConfiguration().screenWidthDp >= (episodes == null ? 820 : 960) * Math.max(1f, getResources().getConfiguration().fontScale);
+        if (episodes != null) {
+            action(row, labels, R.string.playback_episodes, R.drawable.playback_episodes,
+                () -> menus.episodes(episodes, episodeIndex, index -> {
+                    if (index != episodeIndex) complete(false, false, index);
+                }));
+        }
         action(row, labels, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
         action(row, labels, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
         action(row, labels, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
@@ -255,6 +266,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         handler.post(tick);
     }
 
+    @Override public void onPause() {
+        if (countdown) complete(true, false);
+        super.onPause();
+    }
+
     @Override public void onStop() {
         if (player == null) { super.onStop(); return; }
         snapshot();
@@ -287,9 +303,15 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     private void complete(boolean ended, boolean error) {
+        complete(ended, error, -1);
+    }
+
+    private void complete(boolean ended, boolean error, int selected) {
         if (isFinishing()) return;
         snapshot();
-        setResult(RESULT_OK, new Intent().putExtra("position", position).putExtra("duration", duration)
+        Intent result = new Intent();
+        if (selected >= 0) result.putExtra("episodeIndex", selected);
+        setResult(RESULT_OK, result.putExtra("position", position).putExtra("duration", duration)
             .putExtra("started", started).putExtra("ended", ended).putExtra("error", error));
         super.finish();
     }
@@ -320,7 +342,16 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             endSeek();
             revealVideo();
         }
-        if (state == Player.STATE_ENDED) complete(true, false);
+        if (state == Player.STATE_ENDED && !countdown && !isFinishing()) {
+            if (episodes == null || !getIntent().getBooleanExtra("autoNext", false)
+                    || episodeIndex + 1 >= episodes.length || isChangingConfigurations()) {
+                complete(true, false);
+                return;
+            }
+            countdown = true;
+            menus.nextEpisode(episodes[episodeIndex + 1],
+                () -> complete(true, false, episodeIndex + 1), () -> complete(true, false));
+        }
     }
     @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {

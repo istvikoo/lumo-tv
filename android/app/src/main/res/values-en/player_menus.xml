@@ -6,4 +6,6 @@
     <string name="player_menu_off">Off</string>
     <string name="player_menu_empty">No tracks</string>
     <string name="player_menu_channels">%1$d ch</string>
+    <string name="playback_episodes">Episodes</string>
+    <string name="playback_next_episode">Next episode in %1$d s</string>
 </resources>

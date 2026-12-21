@@ -16,7 +16,7 @@ import { canResume, platform } from '../platform';
 import { reportMissing } from '../follows';
 import { skipPick } from '../picks';
 import { parseEp, trimRelease, type Release } from '../releases';
-import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
+import { episodeQueue, episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
 import { chooseFile, type FileItem } from './files';
 import { t } from '../i18n';
 import { buffering, embeddedPlayer } from '../ui/buffering';
@@ -245,7 +245,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const controller = new AbortController();
   let fade: number | undefined;
   let pendingStats = false;
+  const queue = preview && platform === 'android' && card.type === 'tv' ? episodeQueue(items, x) : undefined;
   const loading: PlayerLoading = {
+    episodes: queue && {
+      labels: queue.list.map(item => epName(item.label)), index: queue.index, autoNext: queue.autoNext,
+    },
     artwork: preview?.artwork,
     fileBytes: x.file.length,
     async requestStats(id) {
@@ -274,16 +278,21 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       return true;
     };
   }
+  let selected: FileItem | undefined;
   let failed = false;
   try {
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
+    if (!failed && result?.episodeIndex !== undefined) selected = queue?.list[result.episodeIndex];
   } catch {
     return; // no player: already told
   } finally {
     clearTimeout(fade);
     dismiss();
+  }
+  if (selected && selected !== x && current() === s) {
+    return playItem(s, { ...r, preview: undefined, opts: { ...opts, fresh: false } }, selected);
   }
   if (failed && current() === s && await retryPlayback(s, card, x.label, t('Не вдалося відтворити відео'))) {
     return playItem(s, r, x);

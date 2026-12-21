@@ -6,7 +6,7 @@ import type { PlayResult } from './releases';
 import { t, tNative, locale } from './i18n';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number }): Promise<PlayResult>;
+  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
   addListener(event: 'progress', callback: (p: Place & { session: string }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
@@ -63,6 +63,7 @@ export interface PlayerLoading {
   signal: AbortSignal;
   artwork?(): string;
   fileBytes?: number;
+  episodes?: { labels: string[]; index: number; autoNext: boolean };
   requestStats?(id: number): void;
   update(ready: boolean, percent: number): void;
 }
@@ -150,7 +151,7 @@ export async function playExternal(url: string, title: string, from?: number, pr
       try {
         if (loading?.signal.aborted) return { player: pkg, started: false, code: 0 };
         return await ExternalPlayer.open({ ...opts, series, locale: locale(), session,
-          artwork: loading?.artwork?.(), fileBytes: loading?.fileBytes });
+          episodes: loading?.episodes, artwork: loading?.artwork?.(), fileBytes: loading?.fileBytes });
       } finally {
         await listener.remove();
       }
