@@ -355,6 +355,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
   background: rgba(34,38,50,0.85); color: var(--text); font-size: 1.8rem; cursor: pointer;
 }
 .p-desktop .back-btn.show { display: block; }
+.p-desktop body:has(.buffer-screen) > .back-btn { display: none; }
 .p-desktop .back-btn:hover { background: var(--text); color: var(--bg); }
 /* inner screens: leave room for the back button */
 .p-desktop .screen > .page,

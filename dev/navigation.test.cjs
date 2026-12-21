@@ -10,6 +10,14 @@ app.whenReady().then(async () => {
   const page = win.webContents;
   await page.loadURL('about:blank');
   await page.insertCSS(fs.readFileSync('src/styles.css', 'utf8'));
+  assert.deepEqual(await page.executeJavaScript(`(() => {
+    document.documentElement.className = 'p-desktop';
+    document.body.innerHTML = '<div class="screen"><div class="overlay buffer-screen"><button class="buffer-back">←</button></div></div><button class="back-btn show">←</button>';
+    const visible = () => [...document.querySelectorAll('button')].filter(el => el.offsetWidth).map(el => el.className);
+    const during = visible();
+    document.querySelector('.buffer-screen').remove();
+    return [during, visible()];
+  })()`), [['buffer-back'], ['back-btn show']]);
   const code = buildSync({
     entryPoints: ['src/nav.ts'], bundle: true, globalName: 'nav', write: false, define: { 'import.meta.env': '{}' },
   }).outputFiles[0].text;
