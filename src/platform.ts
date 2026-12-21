@@ -13,7 +13,8 @@ export interface DesktopBridge {
     init: { method: string; headers: Record<string, string>; body?: string; timeout: number; id?: number },
   ): Promise<{ status: number; text: string; error?: string }>;
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
-  playerStats?(id: number, speed?: number, peers?: number): void;
+  playerStats?(id: number, speed?: number, peers?: number, upload?: number,
+    seeders?: number, loaded?: number, total?: number): void;
   cancelPlayer?(id: number): void;
   openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
   /** what the players tell: the place while they play, one result at the end (null = it can't be known) */

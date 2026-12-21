@@ -16,6 +16,10 @@ export interface TsTorrent {
   stat?: number;
   download_speed?: number;
   active_peers?: number;
+  upload_speed?: number;
+  connected_seeders?: number;
+  loaded_size?: number;
+  torrent_size?: number;
   file_stats?: TsFile[];
 }
 

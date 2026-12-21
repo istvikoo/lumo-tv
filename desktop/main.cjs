@@ -158,8 +158,8 @@ const embedded = new Map();
 ipcMain.on('lumo:cancelPlayer', (e, id) => {
   if (e.sender === win?.webContents) embedded.get(id)?.stop();
 });
-ipcMain.on('lumo:playerStats', (e, id, speed, peers) => {
-  if (e.sender === win?.webContents) embedded.get(id)?.stats(speed, peers);
+ipcMain.on('lumo:playerStats', (e, id, speed, peers, upload, seeders, loaded, total) => {
+  if (e.sender === win?.webContents) embedded.get(id)?.stats(speed, peers, upload, seeders, loaded, total);
 });
 ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from, tracks) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };

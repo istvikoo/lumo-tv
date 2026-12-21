@@ -10,7 +10,8 @@ contextBridge.exposeInMainWorld('lumo', {
   os: process.platform, // darwin / win32
   cancelFetch: (id) => ipcRenderer.send('lumo:cancelFetch', id),
   fetch: (url, init) => ipcRenderer.invoke('lumo:fetch', url, init),
-  playerStats: (id, speed, peers) => ipcRenderer.send('lumo:playerStats', id, speed, peers),
+  playerStats: (id, speed, peers, upload, seeders, loaded, total) =>
+    ipcRenderer.send('lumo:playerStats', id, speed, peers, upload, seeders, loaded, total),
   cancelPlayer: id => ipcRenderer.send('lumo:cancelPlayer', id),
   openPlayer: (url, title, player, from, tracks) => ipcRenderer.invoke('lumo:openPlayer', url, title, player, from, tracks),
   onPlay: (cb) => {
