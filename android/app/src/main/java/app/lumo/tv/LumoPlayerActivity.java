@@ -365,7 +365,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            load.sample(player.getDuration(), stats.readBitsPerSecond());
+            load.sample(player.getDuration(), stats.readBitsPerSecond(), stats.rangeFirstByteMs());
             if (stalled()) {
                 complete(false, true);
                 return;

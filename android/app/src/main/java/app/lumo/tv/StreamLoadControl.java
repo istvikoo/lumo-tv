@@ -16,7 +16,7 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile double readBps;
     private volatile int startMs = 1500;
     private volatile boolean seeking;
-    private volatile long seekStartedMs;
+    private volatile long seekStartedMs, rangeFirstByteMs = -1;
     private long measuredSeekMs;
     private final RefillWindow refill = new RefillWindow();
     private long firstDataMs, firstBufferMs;
@@ -43,7 +43,8 @@ final class StreamLoadControl extends DefaultLoadControl {
         return (int)Math.min(64 * MIB, Math.max(8 * MIB, heap * 3 / 16));
     }
 
-    void sample(long duration, double bitsPerSecond) {
+    void sample(long duration, double bitsPerSecond, long firstByteMs) {
+        rangeFirstByteMs = firstByteMs;
         durationMs = duration;
         readBps = bitsPerSecond;
     }
@@ -97,6 +98,14 @@ final class StreamLoadControl extends DefaultLoadControl {
         return heavy ? 1800 : 900;
     }
 
+    // Reading from the preceding keyframe can take seconds even on a responsive
+    // local server. Require sustained playable progress before relaxing the reserve.
+    static long rangeDelay(long started, long firstPlayable, long firstByte, long elapsed, long gained) {
+        if (firstByte <= started || firstByte > firstPlayable || elapsed < 750 || gained < elapsed * 1.25)
+            return firstPlayable - started;
+        return firstByte - started;
+    }
+
     // Measure playable media, not bytes from the previous HTTP range. One fast
     // batch after a long pause is insufficient evidence of sustained recovery.
     static final class RefillWindow {
@@ -145,7 +154,10 @@ final class StreamLoadControl extends DefaultLoadControl {
                 refill.reset();
             }
             if (seek) {
-                target = seekThreshold(target, firstDataMs - started, now - firstDataMs, ahead - firstBufferMs,
+                long elapsed = now - firstDataMs, gained = ahead - firstBufferMs;
+                long delay = local ? rangeDelay(started, firstDataMs, rangeFirstByteMs, elapsed, gained)
+                    : firstDataMs - started;
+                target = seekThreshold(target, delay, elapsed, gained,
                     rate <= 0 || rate >= 16_000_000);
             }
             target = refill.target(target, now, ahead);

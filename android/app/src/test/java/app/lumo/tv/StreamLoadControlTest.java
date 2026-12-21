@@ -33,6 +33,15 @@ public class StreamLoadControlTest {
         assertEquals(4500, StreamLoadControl.seekThreshold(900, 1700, 300, 900, true));
     }
 
+    @Test public void distinguishPrerollFromLateRange() {
+        assertEquals(320, StreamLoadControl.rangeDelay(1000, 2700, 1320, 800, 1000));
+        assertEquals(1700, StreamLoadControl.rangeDelay(1000, 2700, 1320, 800, 999));
+        assertEquals(1700, StreamLoadControl.rangeDelay(1000, 2700, 1320, 300, 1200));
+        assertEquals(1700, StreamLoadControl.rangeDelay(1000, 2700, 900, 800, 1200));
+        assertEquals(1700, StreamLoadControl.rangeDelay(1000, 2700, 2900, 800, 1200));
+        assertEquals(1300, StreamLoadControl.rangeDelay(1000, 2700, 2300, 800, 1200));
+    }
+
     @Test public void slowRangeNeedsSustainedRecovery() {
         var window = new StreamLoadControl.RefillWindow();
         assertEquals(4500, window.target(4500, 0, 3800));
