@@ -160,6 +160,10 @@ const MX = 'com.mxtech.videoplayer.ad';
 eq('MX opened and closed', [notStarted({ code: 0, player: MX }, 10000), playedEnough({ code: 0, player: MX }, 10000)], [false, false]);
 eq('MX after 5 / 25 minutes', [playedEnough({ code: 0, player: MX }, 5 * MIN), playedEnough({ code: 0, player: MX }, 25 * MIN)], [false, true]);
 eq('MX: an error', notStarted({ code: 4, player: MX }, 10000), true);
+const embedded = { player: 'lumo', started: true, duration: 100, position: 85 };
+eq('embedded: opening without playback', [notStarted({ code: 0, ...embedded, started: false }, 40 * MIN), play({ ...embedded, started: false }, 40)], [true, false]);
+eq('embedded: actual progress / completion', [play({ ...embedded, position: 84 }), play(embedded), play({ ...embedded, duration: 0, endBy: 'playback_completion' })], [false, true, true]);
+eq('embedded: error / no duration / reset to zero', [play({ ...embedded, endBy: 'error' }, 40), play({ ...embedded, duration: 0 }, 40), play({ ...embedded, position: 0 }, 40)], [false, false, false]);
 eq('started, or no answer at all (Mac)', [notStarted({ code: 0, position: 0, duration: 60000 }, 1000), notStarted(null, 0)], [false, false]);
 
 /* searched a few days before TMDB's date */

@@ -1,0 +1,153 @@
+package app.lumo.tv;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ResultReceiver;
+import android.view.KeyEvent;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import org.junit.Test;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import static org.junit.Assert.*;
+
+public class LumoPlayerTest {
+    @Test public void fadeRestartsOnFlush() throws Exception {
+        var fade = new PlayerRenderers.FadeIn();
+        fade.configure(new androidx.media3.common.audio.AudioProcessor.AudioFormat(
+            48000, 6, androidx.media3.common.C.ENCODING_PCM_16BIT));
+        for (int run = 0; run < 2; run++) {
+            fade.flush();
+            fade.queueInput(androidx.media3.common.audio.AudioProcessor.EMPTY_BUFFER);
+            for (int block = 0; block < 7; block++) {
+                var input = java.nio.ByteBuffer.allocateDirect(960 * 12).order(java.nio.ByteOrder.nativeOrder());
+                for (int i = 0; i < 960 * 6; i++) input.putShort((short)(i % 2 == 0 ? 24000 : -24000));
+                input.flip();
+                fade.queueInput(input);
+                var output = fade.getOutput();
+                for (int i = 0; i < 960; i++) {
+                    int level = Math.min(24000, (block * 960 + i) * 24000 / 5760);
+                    for (int c = 0; c < 6; c++) assertEquals(c % 2 == 0 ? level : -level, output.getShort(), 1);
+                }
+                assertFalse(output.hasRemaining());
+            }
+        }
+    }
+
+    // Pass -e playerUrl with an HTTP test video longer than 30s supporting seeks.
+    @Test public void resumeSeekAndReturn() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("playerUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var queue = new LinkedBlockingQueue<Bundle>();
+        Intent intent = new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class)
+            .setData(Uri.parse(url)).putExtra("position", 5000L).putExtra("title", "Lumo Test")
+            .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                @Override protected void onReceiveResult(int code, Bundle data) { queue.add(data); }
+            });
+        String artwork = InstrumentationRegistry.getArguments().getString("artwork");
+        if (artwork != null) {
+            PlayerBackdrop.pending.put("test", artwork);
+            intent.putExtra("artSession", "test");
+            intent.putExtra("fileBytes", 40000000L);
+        }
+        // Android 14 requires a visible caller for the for-result launch.
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(intent)) {
+            if (artwork != null) {
+                // Use a delayed HTTP response and a TorrServer fixture for this check.
+                Thread.sleep(2400);
+                scenario.onActivity(activity -> {
+                    assertTrue(activity.findViewById(R.id.loading_screen).isShown());
+                    android.widget.ImageView image = activity.findViewById(R.id.loading_art);
+                    assertNotNull(image.getDrawable());
+                    android.widget.TextView peers = activity.findViewById(R.id.loading_peers);
+                    assertTrue(peers.getText().length() > 0);
+                });
+            }
+            Bundle first = queue.poll(20, TimeUnit.SECONDS);
+            assertNotNull(first);
+            assertTrue(first.getLong("duration") > 30000);
+            assertTrue(first.getLong("position") >= 5000);
+            // Optional fixture with AC-3 and E-AC-3 5.1 tracks.
+            if (InstrumentationRegistry.getArguments().containsKey("dolby")) {
+                for (String mime : new String[]{"audio/ac3", "audio/eac3", "audio/ac3", "audio/eac3"}) {
+                    scenario.onActivity(activity -> {
+                        androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
+                        var player = video.getPlayer();
+                        var group = player.getCurrentTracks().getGroups().stream()
+                            .filter(g -> mime.equals(g.getTrackFormat(0).sampleMimeType)).findFirst().get();
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                            .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(
+                                group.getMediaTrackGroup(), 0)).build());
+                    });
+                    Thread.sleep(1500);
+                    scenario.onActivity(activity -> {
+                        androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
+                        var player = (androidx.media3.exoplayer.ExoPlayer) video.getPlayer();
+                        assertTrue(player.isPlaying());
+                        assertEquals(mime, player.getAudioFormat().sampleMimeType);
+                        assertTrue(player.getAudioDecoderCounters().renderedOutputBufferCount > 0);
+                        player.seekTo(player.getCurrentPosition() + 1000);
+                    });
+                    Thread.sleep(700);
+                }
+            }
+            scenario.onActivity(activity -> {
+                activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
+                activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
+            });
+            scenario.onActivity(activity -> {
+                assertFalse(activity.findViewById(R.id.loading_screen).isShown());
+                activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO));
+                android.widget.TextView info = activity.findViewById(R.id.stream_info);
+                assertTrue(info.isShown());
+                assertTrue(info.getText().toString().split("\n").length >= (artwork == null ? 9 : 12));
+            });
+            if (artwork != null) Thread.sleep(3000);
+            scenario.onActivity(activity -> activity.onBackPressed());
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            queue.clear();
+            Bundle next = queue.poll(4, TimeUnit.SECONDS);
+            assertNotNull(next);
+            assertTrue(next.getLong("position") >= first.getLong("position") + 9500);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            for (int i = 0; i < 3; i++)
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            instrumentation.waitForIdleSync();
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            instrumentation.waitForIdleSync();
+            scenario.onActivity(activity -> {
+                androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
+                assertEquals(1.1f, video.getPlayer().getPlaybackParameters().speed, .001f);
+            });
+            var focused = new java.util.concurrent.atomic.AtomicBoolean();
+            for (int i = 0; i < 50 && !focused.get(); i++) {
+                Thread.sleep(50);
+                scenario.onActivity(activity -> focused.set(activity.hasWindowFocus()));
+            }
+            assertTrue(focused.get());
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            instrumentation.waitForIdleSync();
+            scenario.onActivity(activity -> assertFalse(activity.findViewById(R.id.panel).isShown()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            for (int i = 0; i < 50 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                Thread.sleep(100);
+            assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
+            var result = scenario.getResult();
+            assertEquals(Activity.RESULT_OK, result.getResultCode());
+            assertTrue(result.getResultData().getBooleanExtra("started", false));
+            assertEquals(next.getLong("position"), result.getResultData().getLongExtra("position", -1));
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+}
