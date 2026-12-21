@@ -37,7 +37,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property double subtitlePosition, keyTarget;
 @property BOOL previewingKey;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
-@property BOOL muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
+@property BOOL startedFullscreen, muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
 @property NSString *notice;
 - (void)wake;
 - (void)tick;
@@ -244,7 +244,12 @@ static LumoControls *controls;
 - (void)skip:(double)seconds { [self seekTo:_position+seconds]; }
 - (void)rewind:(id)sender { [self skip:-10]; }
 - (void)forward:(id)sender { [self skip:10]; }
-- (void)back:(id)sender { stopped = YES; }
+- (void)back:(id)sender {
+    if (stopped) return;
+    stopped = YES;
+    if (!_startedFullscreen && (window.styleMask & NSWindowStyleMaskFullScreen))
+        [window toggleFullScreen:nil];
+}
 - (void)toggle:(id)sender {
     [self wake];
     mpv_command_string(player, "cycle pause");

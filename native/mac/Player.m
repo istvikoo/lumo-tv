@@ -224,7 +224,6 @@ static NSString *timestamp(int seconds) {
                 [controls setNeedsDisplay:YES];
             } else if (!controls.stats.hidden) [controls hideStats];
             else if (controls.panel) [controls.panel removeFromSuperview];
-            else if (window.styleMask & NSWindowStyleMaskFullScreen) [controls full:nil];
             else [controls back:nil];
             break;
         default: [super keyDown:event];
@@ -472,6 +471,7 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [overlay addSubview:spinner];
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
+    controls.startedFullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
     controls.config = config;
     controls.stats.started = began;
     mpv_observe_property(player, 1, "paused-for-cache", MPV_FORMAT_FLAG);
@@ -479,9 +479,16 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [overlay addSubview:controls];
     acceptedMoves = window.acceptsMouseMovedEvents;
     window.acceptsMouseMovedEvents = YES;
-    movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved handler:^NSEvent *(NSEvent *event) {
-        if (revealed && event.window == window)
-            [controls point:[controls convertPoint:event.locationInWindow fromView:nil]];
+    movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        if (!revealed || event.window != window) return event;
+        // Handle Escape before AppKit consumes it to leave fullscreen.
+        if (event.type == NSEventTypeKeyDown) {
+            if (event.keyCode != 53 || (event.modifierFlags & (NSEventModifierFlagCommand |
+                NSEventModifierFlagControl | NSEventModifierFlagOption))) return event;
+            [video keyDown:event];
+            return nil;
+        }
+        [controls point:[controls convertPoint:event.locationInWindow fromView:nil]];
         return event;
     }];
     const char *load[] = {"loadfile", url, NULL};
