@@ -2,7 +2,7 @@
 
 Відповідай користувачу українською. Почни з `git status -sb`, `git log -5 --oneline` та версій у `package.json` і `android/app/build.gradle`. У `CLAUDE.md` є детальна карта коду й попередні рішення. Звіряй старі нотатки з поточним кодом. Локальні відомості про пристрої є в `scripts/devices.local.json` і `CLAUDE.local.md`. Не публікуй приватні значення.
 
-Перед роботою над вбудованим плеєром macOS прочитай [MAC_PLAYER.md](MAC_PLAYER.md).
+Перед роботою над плеєром Android і Android TV прочитай [ANDROID_PLAYER.md](ANDROID_PLAYER.md). Перед роботою над вбудованим плеєром macOS прочитай [MAC_PLAYER.md](MAC_PLAYER.md).
 
 ## Контекст на 14 грудня 2026
 
