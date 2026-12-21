@@ -2,6 +2,7 @@ package app.lumo.tv;
 
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class StreamLoadControlTest {
     @Test public void heapBudget() {
@@ -20,5 +21,28 @@ public class StreamLoadControlTest {
         assertEquals(2500, StreamLoadControl.threshold(false, true, 10, 9));
         assertEquals(900, StreamLoadControl.threshold(false, true, 8_000_000, 20_000_000));
         assertEquals(1800, StreamLoadControl.threshold(false, true, 24_000_000, 40_000_000));
+    }
+
+    @Test public void adaptiveBackBuffer() {
+        int mib = 1024 * 1024;
+        int budget = 48 * mib;
+        assertEquals(2500, StreamLoadControl.backBufferMs(budget, 8_000_000, 1f, false));
+        assertEquals(2500, StreamLoadControl.backBufferMs(budget, 40_000_000, 1f, false));
+
+        int at71Mbps = StreamLoadControl.backBufferMs(budget, 71_000_000, 1f, false);
+        assertInRange(at71Mbps, 500, 1700);
+        int at101Mbps = StreamLoadControl.backBufferMs(budget, 101_000_000, 1f, false);
+        assertInRange(at101Mbps, 0, 400);
+
+        int normal = StreamLoadControl.backBufferMs(budget, 71_000_000, 1f, false);
+        assertTrue(StreamLoadControl.backBufferMs(budget, 71_000_000, 1.5f, false) <= normal);
+        assertTrue(StreamLoadControl.backBufferMs(24 * mib, 71_000_000, 1f, false) <= normal);
+        assertTrue(StreamLoadControl.backBufferMs(budget, 71_000_000, 1f, true) <= normal);
+        assertEquals(2500, StreamLoadControl.backBufferMs(budget, 0, 1f, false));
+    }
+
+    private static void assertInRange(int actual, int min, int max) {
+        org.junit.Assert.assertTrue("expected " + actual + " in [" + min + ", " + max + "]",
+            actual >= min && actual <= max);
     }
 }

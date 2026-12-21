@@ -192,7 +192,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             stream = stream.newBuilder().username("").password("").build();
         }
         player = new ExoPlayer.Builder(this, new PlayerRenderers(this)).setLoadControl(load)
-            .setMediaSourceFactory(new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy()))
             .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000)
             .setAudioAttributes(AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build();
         stats = new PlayerStats(localized, player, getIntent().getLongExtra("fileBytes", 0));
@@ -203,7 +202,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         video.setPlayer(player);
         toggle.setText(autoplay ? R.string.playback_pause : R.string.playback_play);
         player.addListener(this);
-        player.setMediaItem(MediaItem.fromUri(stream.toString()), position);
+        var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
+            .createMediaSource(MediaItem.fromUri(stream.toString()));
+        player.setMediaSource(new AdaptiveBufferSource(source, load), position);
         player.setPlayWhenReady(autoplay);
         rendered = false;
         stalledSince = 0;

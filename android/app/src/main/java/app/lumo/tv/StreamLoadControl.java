@@ -17,7 +17,7 @@ final class StreamLoadControl extends DefaultLoadControl {
     private volatile int startMs = 1500;
     private volatile boolean seeking;
     private volatile boolean preventive;
-    private boolean expanded, resting;
+    private boolean expanded, resting, constrained;
 
     void preventStall(boolean risk) { preventive = risk; }
 
@@ -27,7 +27,7 @@ final class StreamLoadControl extends DefaultLoadControl {
 
     private StreamLoadControl(int bytes, boolean local, long fileBytes) {
         super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
-            12000, 36000, 1500, 3000, bytes, false, 2500, false);
+            12000, 36000, 1500, 3000, bytes, false, 0, false);
         this.budget = bytes;
         this.local = local;
         this.fileBytes = fileBytes;
@@ -49,6 +49,18 @@ final class StreamLoadControl extends DefaultLoadControl {
         long duration = durationMs;
         return duration > 0 && fileBytes > 0 ? fileBytes * 8000.0 * speed / duration : 0;
     }
+
+    // Reserve 4.5 seconds of forward playout first. Back history uses media time.
+    static int backBufferMs(int budgetBytes, double bitrateBps, float speed, boolean risk) {
+        if (risk) return 0;
+        if (!(bitrateBps > 0)) return 2500;
+        double availableMs = budgetBytes * 8000.0 / bitrateBps;
+        return (int)Math.max(0, Math.min(2500, availableMs - 4500 * speed));
+    }
+
+    private long retainedUs;
+
+    long retainedUs() { return retainedUs; }
 
     static int threshold(boolean rebuffer, boolean seek, double demand, double read) {
         boolean known = demand > 0 && read > 0;
@@ -74,6 +86,13 @@ final class StreamLoadControl extends DefaultLoadControl {
         // Preserve Media3's byte ceiling and low-water hysteresis. Keep less duplicate
         // data when a local TorrServer already caches the stream. Expand after stalls.
         if (p.rebuffering && !seeking) expanded = true;
+        // Release history even without metadata if the allocator is full and playback
+        // is about to run dry. Keep it released through the current refill.
+        boolean pressure = getAllocator().getTotalBytesAllocated() >= budget
+            && p.bufferedDurationUs < 1_000_000L * p.playbackSpeed;
+        if (pressure) constrained = true;
+        else if (p.bufferedDurationUs >= 4_500_000L * p.playbackSpeed) constrained = false;
+        retainedUs = 1000L * backBufferMs(budget, demand(1), p.playbackSpeed, preventive || constrained);
         boolean load = super.shouldContinueLoading(p);
         // Refill immediately when the forecast warns, even if Media3 is waiting
         // for its low-water mark. Never exceed the normal allocator or time limits.
