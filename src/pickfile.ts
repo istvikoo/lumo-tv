@@ -3,6 +3,24 @@
 
 import { epCompare, parseEp } from './releases';
 
+/** Keep the playing copy if the pack has multiple encodes of one episode. */
+export function episodeQueue<T extends { label: string }>(items: T[], current: T) {
+  const here = parseEp(current.label);
+  if (!here) return;
+  const unique = new Map<string, T>();
+  for (const item of items) {
+    if (parseEp(item.label) && !unique.has(item.label)) unique.set(item.label, item);
+  }
+  if (unique.size < 2 || !unique.has(current.label)) return;
+  unique.set(current.label, current);
+  const list = [...unique.values()].sort((a, b) => epCompare(parseEp(a.label)!, parseEp(b.label)!));
+  const index = list.indexOf(current);
+  const next = parseEp(list[index + 1]?.label);
+  // A pack alone cannot establish that the current season is complete.
+  const autoNext = here.s > 0 && next?.s === here.s && next.e === here.e + 1;
+  return { list, index, autoNext };
+}
+
 interface Video {
   path: string;
   length: number;

@@ -1,5 +1,5 @@
 // Run: npm run test:pickfile
-import { episodeInPack, mainFilm, withoutSamples } from '../src/pickfile';
+import { episodeQueue, episodeInPack, mainFilm, withoutSamples } from '../src/pickfile';
 
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -7,6 +7,17 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   if (!ok) bad++;
   console.log(ok ? 'ok ' : 'BAD', name, ok ? '' : `got ${JSON.stringify(got)}, expected ${JSON.stringify(exp)}`);
 };
+
+const episodePack = ['S01E100', '', 'S01E99', 'S01E99', 'S02E01', 'S01E97'].map((label, id) => ({ label, id }));
+const queue = episodeQueue(episodePack, episodePack[3])!;
+eq('ordered episodes, current encode retained', queue.list.map(x => x.id), [5, 3, 0, 4]);
+eq('current episode', queue.index, 1);
+eq('autoplay consecutive episode', queue.autoNext, true);
+eq('stop at gap', episodeQueue(episodePack, episodePack[5])?.autoNext, false);
+eq('stop at season boundary', episodeQueue(episodePack, episodePack[0])?.autoNext, false);
+eq('stop at end', episodeQueue(episodePack, episodePack[4])?.autoNext, false);
+eq('no menu for extras without labels', episodeQueue(episodePack, episodePack[1]), undefined);
+eq('no menu for duplicate encodes alone', episodeQueue(episodePack.slice(2, 4), episodePack[2]), undefined);
 
 const GB = 1024 ** 3;
 const f = (path: string, gb: number) => ({ path, length: gb * GB });
