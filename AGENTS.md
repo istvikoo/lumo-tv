@@ -2,6 +2,8 @@
 
 Відповідай користувачу українською. Почни з `git status -sb`, `git log -5 --oneline` та версій у `package.json` і `android/app/build.gradle`. У `CLAUDE.md` є детальна карта коду й попередні рішення. Звіряй старі нотатки з поточним кодом. Локальні відомості про пристрої є в `scripts/devices.local.json` і `CLAUDE.local.md`. Не публікуй приватні значення.
 
+Перед роботою над вбудованим плеєром macOS прочитай [MAC_PLAYER.md](MAC_PLAYER.md).
+
 ## Контекст на 14 грудня 2026
 
 - [v0.37.5](https://github.com/istvikoo/lumo-tv/releases/tag/v0.37.5) опубліковано з коміту `6722d4d`, Android versionCode 84. Після тестів на Xiaomi Mi TV користувач підтвердив, що все працює. Відкритого завдання немає.
@@ -22,4 +24,4 @@
 - `npm run build` перевіряє типи та збирає вебзастосунок. Для навігації запускай `node_modules/.bin/electron dev/navigation.test.cjs` з кореня. Суміжні тести — `npm run test:tint`, `npm run test:store`, `npm run test:catalog`, `npm run test:i18n`. Для синхронізації запускай також `npm run test:sync` і `npm run test:fb` (локальні емулятори, Java 17).
 - Для нової версії застосунку узгодь обидва номери версії й збільш Android versionCode. Локальні збірки — `npm run apk` і `npm run mac`. Перевіряй фактичну версію перед встановленням. Порти бездротового ADB телефона змінюються. Звіряй модель і ціль, використовуй `adb -s <serial> install -r <apk>` зі збереженням даних.
 - Коміт, пуш у main та GitHub Release — окремі дії. Користувач часто спочатку тестує локальну збірку. Публікуй реліз за його запитом. Репозиторій публічний. Локальні APK і DMG можуть містити приватні налаштування.
-- Для публікації з Mac звір чисту гілку, HEAD та origin/main. Використовуй `npm run release -- "Нотатки українською"`. Скрипт збирає публічні файли без приватних значень і перевіряє їх. Після випуску звір тег із комітом, Latest і SHA-256 усіх трьох файлів у `release/github/` з GitHub — `Lumo.apk`, `Lumo-mac.zip`, `Lumo-Setup.exe`.
+- Для публікації з Mac звір чисту гілку, HEAD та origin/main. Використовуй `npm run release -- "Нотатки англійською"`. Скрипт збирає публічні файли без приватних значень і перевіряє їх. Після випуску звір тег із комітом, Latest і SHA-256 усіх трьох файлів у `release/github/` з GitHub — `Lumo.apk`, `Lumo-mac.zip`, `Lumo-Setup.exe`.
