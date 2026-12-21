@@ -285,13 +285,61 @@ static void cleanup(void) {
     }
 }
 
+// One stream per overlay. Keep extra headroom for the rest of an unstable
+// session so a full cache (idle reads) cannot cause oscillation.
+static struct {
+    double bytesPerSecond, nextSample;
+    int slowSamples;
+    BOOL expanded;
+} cacheState;
+
+static void setForwardSeconds(double seconds) {
+    const int64_t mib = 1024 * 1024;
+    int64_t limit = MIN(192 * mib, MAX(32 * mib, cacheState.bytesPerSecond * seconds));
+    mpv_set_property(player, "demuxer-max-bytes", MPV_FORMAT_INT64, &limit);
+}
+
+static void sizeForwardCache(void) {
+    memset(&cacheState, 0, sizeof(cacheState));
+    if ([controls.config[@"baseline"] boolValue]) return;
+    double duration = 0;
+    int64_t bytes = 0;
+    if (mpv_get_property(player, "duration", MPV_FORMAT_DOUBLE, &duration) < 0 ||
+        !isfinite(duration) || duration <= 0 ||
+        mpv_get_property(player, "file-size", MPV_FORMAT_INT64, &bytes) < 0 || bytes <= 0) return;
+    cacheState.bytesPerSecond = bytes / duration;
+    setForwardSeconds(36);
+    if ([controls.config[@"fixed"] boolValue]) cacheState.bytesPerSecond = 0;
+    cacheState.nextSample = uptime() + 1;
+}
+
+static void adaptForwardCache(void) {
+    if (!cacheState.bytesPerSecond || cacheState.expanded || uptime() < cacheState.nextSample) return;
+    cacheState.nextSample = uptime() + 1;
+    double buffer = metric("demuxer-cache-duration");
+    double speed = metric("cache-speed");
+    // A low read rate is expected when paused, seeking, near EOF or already full.
+    if (controls.paused || controls.stats.seekStart || controls.duration - controls.position < 36 ||
+        !(buffer >= 0 && buffer < 8 && speed >= 0 && speed < cacheState.bytesPerSecond * 1.25)) {
+        cacheState.slowSamples = 0;
+        return;
+    }
+    if (++cacheState.slowSamples >= 2) {
+        setForwardSeconds(60);
+        cacheState.expanded = YES;
+    }
+}
+
 static int pollPlayer(void) {
     if (stopped || !overlay.window) return 1;
     mpv_event *event;
     while ((event = mpv_wait_event(player, 0))->event_id != MPV_EVENT_NONE) {
         if (event->event_id == MPV_EVENT_VIDEO_RECONFIG || event->event_id == MPV_EVENT_FILE_LOADED)
             ((LumoPicture *)video.layer).dirtyColor = YES;
-        if (event->event_id == MPV_EVENT_FILE_LOADED) restoreAudio(controls.config);
+        if (event->event_id == MPV_EVENT_FILE_LOADED) {
+            sizeForwardCache();
+            restoreAudio(controls.config);
+        }
         if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             restarted = YES;
             [controls.stats restart];
@@ -332,6 +380,7 @@ static int pollPlayer(void) {
         controls.previewingKey = NO;
     }
     [controls tick];
+    adaptForwardCache();
     return 0;
 }
 
@@ -344,6 +393,8 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
+    // Bound speculative reads until FILE_LOADED supplies the average bitrate.
+    if (![config[@"baseline"] boolValue]) mpv_set_option_string(player, "demuxer-max-bytes", "32MiB");
     // Let the first frame establish the display color space before advancing the clock.
     mpv_set_option_string(player, "pause", "yes");
     mpv_set_option_string(player, "alang", "ukr,uk");
@@ -457,11 +508,19 @@ static napi_value poll(napi_env env, napi_callback_info info) {
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
     if (!status && !revealed) mpv_get_property(player, "cache-buffering-state", MPV_FORMAT_INT64, &percent);
+    BOOL benchmark = [controls.config[@"benchmark"] boolValue];
+    double buffer = 0;
+    if (benchmark && !status)
+        mpv_get_property(player, "demuxer-cache-duration", MPV_FORMAT_DOUBLE, &buffer);
     double fields[] = {status, controls.position * 1000, controls.duration * 1000,
-                       revealed, percent, !controls.stats.hidden};
+                       revealed, percent, !controls.stats.hidden,
+                       controls.stats.firstFrame, buffer, controls.stats.stalls,
+                       controls.stats.stalled + (controls.stats.stallStart ? uptime() - controls.stats.stallStart : 0),
+                       cacheState.expanded};
     if (status) cleanup();
-    napi_create_array_with_length(env, 6, &result);
-    for (int i=0; i<6; i++) {
+    size_t length = benchmark ? sizeof(fields) / sizeof(fields[0]) : 6;
+    napi_create_array_with_length(env, length, &result);
+    for (size_t i=0; i<length; i++) {
         napi_create_double(env, fields[i], &value);
         napi_set_element(env, result, i, value);
     }
