@@ -8,7 +8,7 @@
     <TextView android:id="@+id/seek_status" android:layout_gravity="center_horizontal|top"
         android:layout_marginTop="30dp" android:layout_width="wrap_content"
         android:layout_height="wrap_content" android:padding="12dp" android:visibility="gone"
-        android:textSize="16sp" android:textColor="#ffb400" android:background="#de101216" />
+        android:textSize="16sp" android:textColor="#ffb400" android:background="@drawable/playback_surface" />
     <FrameLayout android:id="@+id/loading_screen"
         android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="#10131b">
@@ -31,13 +31,13 @@
                 android:layout_width="wrap_content" android:layout_height="wrap_content"
                 android:textColor="#dedede" android:textSize="14sp" />
         </LinearLayout>
-        <Button android:id="@+id/loading_back" android:text="←" android:layout_margin="16dp"
-            android:layout_width="52dp" android:layout_height="48dp" android:focusable="false"
-            android:textSize="22sp" android:textColor="#ffffff" android:background="@drawable/playback_focus"/>
+        <ImageButton android:id="@+id/loading_back" android:src="@drawable/playback_back" android:tint="@color/playback_ink" android:contentDescription="@string/playback_back" android:layout_margin="16dp"
+            android:layout_width="48dp" android:layout_height="48dp" android:focusable="false"
+            android:background="@drawable/playback_focus"/>
     </FrameLayout>
     <LinearLayout android:id="@+id/diagnostics"
         android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_margin="12dp" android:padding="12dp" android:background="#e6101216"
+        android:layout_margin="12dp" android:padding="12dp" android:background="@drawable/playback_surface"
         android:orientation="horizontal" android:visibility="gone">
         <ScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
             android:focusable="false" android:descendantFocusability="blocksDescendants">
@@ -58,23 +58,29 @@
     <LinearLayout android:id="@+id/panel"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:layout_gravity="bottom"
-        android:paddingHorizontal="16dp" android:paddingVertical="10dp"
-        android:background="#e6101216">
-        <TextView android:id="@+id/movie_title"
-            android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:singleLine="true" android:ellipsize="end"
-            android:textSize="16sp" android:textStyle="bold" android:textColor="#ffffff" />
+        android:paddingHorizontal="32dp" android:paddingTop="72dp" android:paddingBottom="22dp"
+        android:background="@drawable/playback_scrim">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical">
+            <TextView android:id="@+id/movie_title"
+                android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:singleLine="true" android:ellipsize="end" android:layout_marginEnd="16dp"
+                android:textSize="24sp" android:fontFamily="sans-serif-medium" android:textColor="#ffffff" />
             <TextView android:id="@+id/elapsed" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:textColor="#ffb400" />
-            <androidx.media3.ui.DefaultTimeBar android:id="@+id/timeline"
-                android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp"
-                android:focusable="false" app:played_color="#ffb400" app:scrubber_color="#ffb400" />
+                android:layout_height="wrap_content" android:textColor="#ffffff"
+                android:fontFamily="sans-serif-medium" android:textSize="16sp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:paddingHorizontal="8dp" android:text="/" android:textColor="#99ffffff" android:textSize="16sp"/>
             <TextView android:id="@+id/length" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:textColor="#ffffff" />
+                android:layout_height="wrap_content" android:textColor="#d0ffffff" android:textSize="16sp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/actions"
+        <androidx.media3.ui.DefaultTimeBar android:id="@+id/timeline"
+            android:layout_width="match_parent" android:layout_height="44dp"
+            android:focusable="false" app:touch_target_height="44dp" app:bar_height="4dp"
+            app:scrubber_enabled_size="12dp" app:scrubber_dragged_size="18dp"
+            app:unplayed_color="#50ffffff" app:buffered_color="#afffffff"
+            app:played_color="#ffb400" app:scrubber_color="#ffb400" />
+        <LinearLayout android:id="@+id/actions" android:gravity="center_vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content" />
     </LinearLayout>
 </FrameLayout>

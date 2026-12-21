@@ -3,7 +3,9 @@ package app.lumo.tv;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.graphics.Color;
+import android.content.res.ColorStateList;
+import android.view.Gravity;
+import android.widget.ImageButton;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -60,7 +62,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private long stalledSince, highWater;
     private boolean rendered;
     private static final OkHttpClient client = new OkHttpClient();
-    private Button toggle;
+    private ImageButton toggle;
     private DefaultTimeBar timeline;
     private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
     private static final int TAP_DELAY_MS = 180;
@@ -114,13 +116,16 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         seekStatus = findViewById(R.id.seek_status);
         timeline = findViewById(R.id.timeline);
         ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
-        button(R.string.playback_back, this::finish);
-        toggle = button(R.string.playback_pause, this::togglePlay);
-        button(R.string.playback_audio, () -> menus.audio());
-        button(R.string.playback_subs, () -> menus.subtitles());
-        button(R.string.playback_speed, () -> menus.speed());
-        button(R.string.playback_info, this::toggleInfo);
-        toggle.requestFocus();
+        LinearLayout row = findViewById(R.id.actions);
+        icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
+        toggle = icon(row, R.string.playback_pause, R.drawable.playback_pause, this::togglePlay);
+        toggle.setSelected(true);
+        row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        boolean labels = getResources().getConfiguration().screenWidthDp >= 820 * Math.max(1f, getResources().getConfiguration().fontScale);
+        action(row, labels, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
+        action(row, labels, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
+        action(row, labels, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
+        action(row, labels, R.string.playback_info, R.drawable.playback_info, this::toggleInfo);
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
                 cancelPreview();
@@ -152,18 +157,52 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         video.setOnTouchListener((v, event) -> gestures.onTouchEvent(event));
     }
 
-    private Button button(int label, Runnable action) {
-        Button b = new Button(localized);
-        b.setText(label);
-        b.setAllCaps(false);
-        b.setTextSize(13);
-        b.setTextColor(Color.WHITE);
-        b.setBackgroundResource(R.drawable.playback_focus);
-        b.setPadding(0, 0, 0, 0);
-        b.setOnClickListener(v -> { showPanel(); action.run(); });
-        LinearLayout row = findViewById(R.id.actions);
-        row.addView(b, new LinearLayout.LayoutParams(0, Math.round(48 * getResources().getDisplayMetrics().density), 1));
-        return b;
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void addControl(LinearLayout row, View control, Runnable action, int width) {
+        control.setBackgroundResource(R.drawable.playback_focus);
+        control.setStateListAnimator(null);
+        control.setOnClickListener(v -> { showPanel(); action.run(); });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, dp(48));
+        if (row.getChildCount() > 0) params.setMarginStart(dp(10));
+        row.addView(control, params);
+    }
+
+    private ImageButton icon(LinearLayout row, int label, int image, Runnable action) {
+        ImageButton control = new ImageButton(localized);
+        control.setContentDescription(localized.getString(label));
+        control.setImageResource(image);
+        control.setImageTintList(androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink));
+        addControl(row, control, action, dp(48));
+        return control;
+    }
+
+    private void action(LinearLayout row, boolean labels, int label, int image, Runnable action) {
+        if (!labels) {
+            icon(row, label, image, action);
+            return;
+        }
+        Button control = new Button(localized);
+        control.setAllCaps(false);
+        control.setSingleLine();
+        control.setText(label);
+        control.setTextSize(15);
+        control.setGravity(Gravity.CENTER);
+        control.setPadding(dp(16), 0, dp(16), 0);
+        ColorStateList ink = androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink);
+        control.setTextColor(ink);
+        var drawable = getDrawable(image).mutate();
+        drawable.setTintList(ink);
+        control.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null);
+        control.setCompoundDrawablePadding(dp(8));
+        addControl(row, control, action, LinearLayout.LayoutParams.WRAP_CONTENT);
+    }
+
+    private void updateToggle(boolean playing) {
+        toggle.setImageResource(playing ? R.drawable.playback_pause : R.drawable.playback_play);
+        toggle.setContentDescription(localized.getString(playing ? R.string.playback_pause : R.string.playback_play));
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -204,7 +243,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         menus = new PlayerMenus(localized, player, getIntent().getIntExtra("series", 0),
             localized.getResources().getConfiguration().locale.toLanguageTag());
         video.setPlayer(player);
-        toggle.setText(autoplay ? R.string.playback_pause : R.string.playback_play);
+        updateToggle(autoplay);
         player.addListener(this);
         var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
             .createMediaSource(MediaItem.fromUri(stream.toString()));
@@ -300,7 +339,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (playing && visible()) showPanel();
     }
     @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
-        toggle.setText(ready ? R.string.playback_pause : R.string.playback_play);
+        updateToggle(ready);
         if (!ready) showPanel();
     }
 
@@ -445,7 +484,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private void showPanel() {
         if (loading.getVisibility() == View.VISIBLE) return;
+        boolean opening = !visible();
         panel.setVisibility(View.VISIBLE);
+        if (opening && !panel.isInTouchMode()) toggle.requestFocus();
         handler.removeCallbacks(hide);
         if (player != null && player.getPlayWhenReady() && preview < 0 && !scrubbing && hasWindowFocus())
             handler.postDelayed(hide, 4000);
