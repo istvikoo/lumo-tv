@@ -115,6 +115,8 @@ final class PlayerStats implements AnalyticsListener {
         }
     }
 
+    long rangeFirstByteMs() { return readRate.rangeFirstByteMs; }
+
     double readBitsPerSecond() { return readRate.bitsPerSecond(); }
 
     String report() {
@@ -205,15 +207,19 @@ final class PlayerStats implements AnalyticsListener {
         private final long[] times = {-1, -1, -1, -1};
         private final long[] bytes = new long[times.length];
         private long firstRead = -1;
+        private volatile long rangeFirstByteMs = -1;
 
         @Override public void onTransferInitializing(DataSource source, DataSpec spec, boolean network) {}
-        @Override public void onTransferStart(DataSource source, DataSpec spec, boolean network) {}
+        @Override public void onTransferStart(DataSource source, DataSpec spec, boolean network) {
+            if (network) rangeFirstByteMs = -1;
+        }
         @Override public void onTransferEnd(DataSource source, DataSpec spec, boolean network) {}
 
         @Override public synchronized void onBytesTransferred(DataSource source, DataSpec spec,
                 boolean network, int count) {
             if (!network) return;
             long now = SystemClock.elapsedRealtime();
+            if (rangeFirstByteMs < 0) rangeFirstByteMs = now;
             if (firstRead < 0) firstRead = now;
             long second = now / 1000;
             int index = (int) (second % times.length);

@@ -12,6 +12,8 @@ import android.view.KeyEvent;
 import android.view.View;
 
 import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.analytics.AnalyticsListener;
 import androidx.media3.ui.PlayerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -108,11 +110,24 @@ public class StreamBenchTest {
                              long target, long timeout) {
         log(phase + "_before", sample(scenario), 0);
         long[] started = new long[1];
+        AtomicLong frame = new AtomicLong(-1);
+        AnalyticsListener listener = new AnalyticsListener() {
+            @Override public void onRenderedFirstFrame(EventTime event, Object output, long renderTimeMs) {
+                frame.compareAndSet(-1, renderTimeMs);
+            }
+        };
         scenario.onActivity(activity -> {
+            ((ExoPlayer) player(activity)).addAnalyticsListener(listener);
             started[0] = SystemClock.elapsedRealtime();
             player(activity).seekTo(target);
         });
         awaitProgress(scenario, phase, target, started[0], timeout);
+        scenario.onActivity(activity -> {
+            ((ExoPlayer) player(activity)).removeAnalyticsListener(listener);
+            long firstByte = activity.rangeFirstByteMs();
+            Log.i(TAG, phase + " range_first_byte_ms=" + (firstByte >= started[0] ? firstByte - started[0] : -1)
+                + " first_frame_ms=" + (frame.get() >= started[0] ? frame.get() - started[0] : -1));
+        });
     }
 
     private static void tap(LumoPlayerActivity activity, int key) {

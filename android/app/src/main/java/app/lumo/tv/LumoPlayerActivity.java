@@ -461,6 +461,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         showPanel();
     };
 
+    long rangeFirstByteMs() { return stats.rangeFirstByteMs(); }
+
     private void seek(long ms) {
         if (!player.isCurrentMediaItemSeekable()) return;
         // Keep the existing source and let Media3 reuse queued samples or cancel
