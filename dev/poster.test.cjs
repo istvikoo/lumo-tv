@@ -45,7 +45,7 @@ app.whenReady().then(async () => {
     ` },
     plugins: [{ name: 'offline', setup(b) {
       b.onLoad({ filter: /screens[\\/]open\.ts$/ }, () => ({
-        contents: 'export function openTorrent(){ window.plays++ } export function openRelease(){}'
+        contents: 'export function openTorrent(){ window.plays++ } export function openRelease(){} export function playOffer(){ window.plays++ }'
       }));
       b.onLoad({ filter: /api[\\/]title\.ts$/ }, () => ({
         contents: 'export async function details(type,id){ window.calls.push(id); return {} } export function recommendations(){}'
