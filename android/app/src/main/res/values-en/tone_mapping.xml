@@ -1,5 +1,5 @@
 <resources>
-    <string name="tone_title">HDR → SDR</string>
+    <string name="tone_title">HDR → SDR (experimental)</string>
     <string-array name="tone_modes">
         <item>Automatic</item>
         <item>Force on</item>
