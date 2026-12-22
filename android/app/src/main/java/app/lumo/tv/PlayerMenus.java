@@ -566,7 +566,14 @@ final class PlayerMenus {
             window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialog.show();
-        watch.post(() -> { if (!watch.isInTouchMode()) watch.requestFocus(); });
+        watch.post(() -> {
+            if (!watch.isInTouchMode()) watch.requestFocus();
+            else {
+                // Touch has no focus to show the main button.
+                watch.setBackground(choiceBackground(ACCENT));
+                watch.setTextColor(DARK_TEXT);
+            }
+        });
     }
 
     private long untilEnd() {

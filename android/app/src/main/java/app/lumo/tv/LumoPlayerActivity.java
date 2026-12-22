@@ -89,7 +89,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlayerTimeBar timeline;
     private TextView actionLabel;
     private LinearLayout badges;
-    private ImageButton next;
+    private ImageButton next, chapterList;
     private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
@@ -226,6 +226,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
         icon(row, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
         icon(row, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
+        // The remote opens the list with Up on the timeline.
+        if (!tv) {
+            chapterList = icon(row, R.string.playback_chapters, R.drawable.playback_chapters, this::chooseChapter);
+            chapterList.setVisibility(View.GONE);
+        }
         icon(row, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
         icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, overlay.open(), this::toggleStats));
         timeline.addListener(new TimeBar.OnScrubListener() {
@@ -305,6 +310,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             chapterNames[i] = Chapters.named(name) ? name : localized.getString(R.string.playback_chapter, i + 1);
         }
         timeline.setChapters(chapterStarts, chapterNames);
+        if (chapterList != null) chapterList.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
     }
 
     private void chooseChapter() {
@@ -578,9 +584,15 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         } else if (!skipOffered && end - position > 5000 && player.isPlaying()
                 && !visible() && preview < 0 && !scrubbing && hasWindowFocus()) {
             skipOffered = true;
+            placeSkip();
             skip.setVisibility(View.VISIBLE);
             handler.postDelayed(skipTimeout, 10000);
         }
+    }
+
+    /** Beside the statistics, not over them. */
+    private void placeSkip() {
+        skip.setTranslationX(overlay.open() ? -findViewById(R.id.diagnostics).getLayoutParams().width : 0);
     }
 
     private final Runnable skipTimeout = this::hideSkip;
@@ -853,6 +865,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private void toggleStats() {
         overlay.setOpen(!overlay.open());
+        placeSkip();
         if (overlay.open()) {
             hide.run();
             torrent.refresh(2000);
