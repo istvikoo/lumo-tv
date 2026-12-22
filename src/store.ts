@@ -187,6 +187,20 @@ try {
   /* ignore */
 }
 
+/** The built-in player became the default in 0.39.1. A device used before keeps the system's choice it had. */
+export function keepOldPlayer() {
+  if (read('player-default', false)) return;
+  const { remote, user } = layers();
+  const used = ['user-settings', 'remote-settings', 'history'].some((k) => localStorage.getItem(k) !== null);
+  if (used && !('playerPkg' in user) && !('playerPkg' in remote)) saveSettings({ playerPkg: '' });
+  write('player-default', true);
+}
+try {
+  keepOldPlayer();
+} catch {
+  /* no storage: nothing to keep */
+}
+
 /* ---------- bookmarks & history ---------- */
 
 const key = (c: Pick<Card, 'id' | 'type'>) => c.type + ':' + c.id;

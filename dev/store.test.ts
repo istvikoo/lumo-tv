@@ -23,6 +23,26 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   const { watchedEpisodes, isKeyWatched, isWatched, setKeyWatched, markWatched } = await import('../src/store');
   const { layout, lowPower, catalogIds, homeIds } = await import('../src/homeconfig');
   const { settings, saveSettings, unsetSetting } = await import('../src/store');
+  const { keepOldPlayer } = await import('../src/store');
+  eq('built-in player on a new device', settings().playerPkg, 'lumo');
+  const update = (user: object | null, remote: object | null = null) => {
+    for (const k of ['player-default', 'user-settings', 'remote-settings']) mem.delete(k);
+    if (user) mem.set('user-settings', JSON.stringify(user));
+    if (remote) mem.set('remote-settings', JSON.stringify(remote));
+    unsetSetting('src2Key'); // drops the cache
+    if (!user) mem.delete('user-settings');
+    keepOldPlayer();
+    return settings().playerPkg;
+  };
+  eq('updated device keeps the choice of the system', update({ lang: 'uk-UA' }), '');
+  eq('updated device keeps its player', update({ playerPkg: 'org.videolan.vlc' }), 'org.videolan.vlc');
+  eq('remote config still decides', update(null, { playerPkg: 'org.videolan.vlc' }), 'org.videolan.vlc');
+  eq('new device', update(null), 'lumo');
+  saveSettings({ lang: 'uk-UA' });
+  keepOldPlayer();
+  eq('asked only once', settings().playerPkg, 'lumo');
+  mem.clear();
+  unsetSetting('playerPkg');
   eq('maximum quality by default', settings().performanceMode, 'quality');
   for (const performanceMode of ['auto', 'eco']) {
     saveSettings({ performanceMode });

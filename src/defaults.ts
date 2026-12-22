@@ -37,7 +37,7 @@ export const DEFAULTS: Settings = {
   tsPass: env.VITE_TS_PASS || '',
   tsMode: 'remote',
   tsCacheMB: '256',
-  playerPkg: '',
+  playerPkg: 'lumo', // the built-in player (0.39.1)
   inputMode: 'auto',
   src2On: '1',
   src2Url: 'https://jac.red',
