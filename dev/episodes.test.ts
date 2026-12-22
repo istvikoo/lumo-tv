@@ -1,6 +1,8 @@
 // Run: npm run test:episodes
 import { episodeOf, episodeLabel } from '../src/episodes';
 import { episodeLine, realName } from '../src/episodeTitle';
+import { playerSeasons } from '../src/playerSeasons';
+import { settings } from '../src/store';
 type C = [string, boolean, string, string | null];
 // [path, series?, torrentTitle, expected]
 const cases: C[] = [
@@ -53,5 +55,27 @@ for (const [got, exp] of [
   if (got !== exp) bad++;
   console.log(got === exp ? 'ok ' : 'BAD', got);
 }
+// the episode list of the Android player: names arrive after the list is made
+async function menuNames() {
+  settings().tmdbKey = 'test';
+  Object.assign(globalThis, { window: globalThis });
+  globalThis.fetch = (async (url: string) => {
+    const body = /\/season\/1\?/.test(String(url))
+      ? { episodes: [{ episode_number: 1, name: 'Пілот' }, { episode_number: 2, name: 'Серія 2' }] }
+      : { genres: [], original_language: 'en', seasons: [] };
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  const items = ['S01E01', 'S01E02'].map((label, id) => ({ label, file: { id, path: label + '.mkv', length: 1 } }));
+  const queue = playerSeasons({ id: 5, type: 'tv', title: 'Show' } as any, items as any, items[0] as any, 'link',
+    undefined, new AbortController().signal)!;
+  const before = queue.episodes.names.join('|');
+  await new Promise((done) => setTimeout(done, 100));
+  const got = JSON.stringify([before, queue.episodes.names, queue.episodes.watched]);
+  const ok = got === JSON.stringify(['|', ['Пілот', ''], [false, false]]);
+  if (!ok) bad++;
+  console.log(ok ? 'ok ' : 'BAD', got);
+}
+menuNames().then(() => {
 console.log(bad ? `${bad} FAILED` : "ALL PASSED");
-if (bad) process.exit(1);
+process.exit(bad ? 1 : 0);
+});

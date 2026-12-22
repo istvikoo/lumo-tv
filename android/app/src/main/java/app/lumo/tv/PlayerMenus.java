@@ -9,16 +9,14 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.content.SharedPreferences;
-import android.text.SpannableString;
 import android.text.TextUtils;
-import android.text.style.TextAppearanceSpan;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.CheckedTextView;
-import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -55,7 +53,7 @@ final class PlayerMenus {
     private static final int DARK_TEXT = 0xff17130a;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
     private static final int[] PRESSED = {android.R.attr.state_pressed};
-    private static final int[] CHECKED = {android.R.attr.state_checked};
+    private static final int[] SELECTED = {android.R.attr.state_selected};
     private static final int[] DEFAULT = {};
     private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final ColorStateList DETAIL = new ColorStateList(new int[][] {FOCUSED, PRESSED, DEFAULT},
@@ -111,7 +109,7 @@ final class PlayerMenus {
         return tracks;
     }
 
-    private CharSequence trackName(Track track, int number, boolean supported) {
+    private Item trackItem(Track track, int number, boolean supported) {
         List<String> parts = new ArrayList<>();
         if (!track.language().isEmpty()) {
             String language = Locale.forLanguageTag(track.language()).getDisplayName(locale);
@@ -119,22 +117,19 @@ final class PlayerMenus {
         }
         if (!track.label().isEmpty()) parts.add(track.label());
         if (parts.isEmpty()) parts.add("#" + number);
-        String title = parts.remove(0);
-        String mime = track.format.sampleMimeType;
-        if (mime != null && mime.startsWith("audio/")) {
-            String channels = channelName(track.format.channelCount);
-            parts.add(codecName(track.format) + (channels.isEmpty() ? "" : " " + channels));
-        }
-        if (!supported) parts.add(activity.getString(R.string.player_menu_unsupported));
-        return twoLines(title, TextUtils.join(" · ", parts));
+        String detail = "", mime = track.format.sampleMimeType;
+        if (!supported) detail = activity.getString(R.string.player_menu_unsupported);
+        else if (mime != null && mime.startsWith("audio/"))
+            detail = (codecName(track.format) + " " + channelName(track.format.channelCount)).trim();
+        return new Item("", TextUtils.join(" · ", parts), detail, 0);
     }
 
     private static String codecName(Format format) {
         switch (format.sampleMimeType) {
-            case MimeTypes.AUDIO_AC3: return "Dolby Digital";
-            case MimeTypes.AUDIO_E_AC3: return "Dolby Digital+";
-            case MimeTypes.AUDIO_E_AC3_JOC: return "Dolby Atmos";
-            case MimeTypes.AUDIO_TRUEHD: return "Dolby TrueHD";
+            case MimeTypes.AUDIO_AC3: return "DD";
+            case MimeTypes.AUDIO_E_AC3: return "DD+";
+            case MimeTypes.AUDIO_E_AC3_JOC: return "Atmos";
+            case MimeTypes.AUDIO_TRUEHD: return "TrueHD";
             default: return PlayerStats.codec(format).toUpperCase(Locale.ROOT);
         }
     }
@@ -150,13 +145,80 @@ final class PlayerMenus {
         }
     }
 
-    private CharSequence twoLines(String title, String detail) {
-        if (detail.isEmpty()) return title;
-        SpannableString text = new SpannableString(title + "\n" + detail);
-        int size = Math.round(13 * activity.getResources().getDisplayMetrics().scaledDensity);
-        text.setSpan(new TextAppearanceSpan(null, Typeface.NORMAL, size, DETAIL, null),
-            title.length() + 1, text.length(), 0);
-        return text;
+    /** One line of a menu: number, text, and a short detail at the end. */
+    private static final class Item {
+        final String number, text, detail;
+        final int mark;
+
+        Item(String number, String text, String detail, int mark) {
+            this.number = number;
+            this.text = text;
+            this.detail = detail;
+            this.mark = mark;
+        }
+    }
+
+    private static final int DETAIL_VIEW = 2;
+
+    private TextView cell(LinearLayout row, String text, int size, ColorStateList color) {
+        TextView view = new TextView(activity);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(color);
+        view.setSingleLine();
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setDuplicateParentStateEnabled(true);
+        row.addView(view);
+        return view;
+    }
+
+    private LinearLayout row(Item item, boolean selected, boolean enabled) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), 0);
+        row.setBackground(choiceBackground(Color.TRANSPARENT));
+        TextView number = cell(row, item.number, 14, DETAIL);
+        number.setMinWidth(dp(28));
+        number.setVisibility(item.number.isEmpty() ? View.GONE : View.VISIBLE);
+        TextView text = cell(row, item.text, 15, CHOICE);
+        text.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        cell(row, item.detail, 13, DETAIL).setPadding(dp(10), 0, 0, 0);
+        int icon = item.mark != 0 ? item.mark : selected ? R.drawable.player_menu_check : 0;
+        if (icon != 0) {
+            ImageView mark = new ImageView(activity);
+            mark.setImageResource(icon);
+            mark.setImageTintList(selected ? CHOICE : DETAIL);
+            mark.setDuplicateParentStateEnabled(true);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(18), dp(18));
+            params.setMarginStart(dp(10));
+            row.addView(mark, params);
+        }
+        row.setSelected(selected);
+        row.setEnabled(enabled);
+        row.setFocusable(enabled);
+        row.setClickable(enabled);
+        // Long release names scroll while in focus.
+        row.setOnFocusChangeListener((v, focused) -> {
+            text.setEllipsize(focused ? TextUtils.TruncateAt.MARQUEE : TextUtils.TruncateAt.END);
+            text.setSelected(focused);
+        });
+        return row;
+    }
+
+    private void addRow(LinearLayout rows, View row) {
+        rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+    }
+
+    private TextView heading(int title) {
+        TextView heading = new TextView(activity);
+        heading.setText(title);
+        heading.setTextColor(TEXT);
+        heading.setTextSize(18);
+        heading.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(12), 0, dp(12), 0);
+        heading.setMinHeight(dp(44));
+        return heading;
     }
 
     /** A sheet at the right edge leaves the video in view. */
@@ -165,7 +227,7 @@ final class PlayerMenus {
         if (window == null) return;
         sideWindow(window, PANEL);
         window.setGravity(Gravity.END);
-        int width = Math.min(400, activity.getResources().getConfiguration().screenWidthDp - 56);
+        int width = Math.min(320, activity.getResources().getConfiguration().screenWidthDp - 56);
         window.setLayout(dp(width), ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
@@ -179,18 +241,34 @@ final class PlayerMenus {
 
     /** Less frequent actions. */
     void more(ToneMapper tone, Runnable statistics) {
-        float speed = player.getPlaybackParameters().speed;
-        String current = "";
-        for (int i = 0; i < SPEEDS.length; i++) if (Math.abs(speed - SPEEDS[i]) < 0.001f) current = SPEED_LABELS[i];
-        showMenu(R.string.playback_more, new CharSequence[]{
-            twoLines(activity.getString(R.string.playback_speed), current),
-            twoLines(activity.getString(R.string.tone_title), tone.modeName()),
-            activity.getString(R.string.playback_info)}, -1, index -> {
+        LinearLayout rows = showMenu(R.string.playback_more, new Item[]{
+            new Item("", activity.getString(R.string.playback_speed), speedName(), 0),
+            new Item("", "HDR → SDR", tone.modeName(), 0),
+            new Item("", activity.getString(R.string.playback_info), "", 0)}, -1, index -> {
                 if (index == 0) speed();
                 else if (index == 1) tone.menu(this);
                 else statistics.run();
-            });
+            }, 3);
+        // Left and Right change the speed in place. OK still opens the list.
+        rows.getChildAt(0).setOnKeyListener((row, key, event) -> {
+            if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
+            int next = speedIndex() + (key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+            if (next >= 0 && next < SPEEDS.length) {
+                player.setPlaybackSpeed(SPEEDS[next]);
+                ((TextView) ((LinearLayout) row).getChildAt(DETAIL_VIEW)).setText(speedName());
+            }
+            return true;
+        });
     }
+
+    private int speedIndex() {
+        float speed = player.getPlaybackParameters().speed;
+        for (int i = 0; i < SPEEDS.length; i++) if (Math.abs(speed - SPEEDS[i]) < 0.001f) return i;
+        return -1;
+    }
+
+    private String speedName() { return "‹ " + SPEED_LABELS[Math.max(0, speedIndex())] + " ›"; }
 
     void audio() { showTracks(C.TRACK_TYPE_AUDIO, R.string.player_menu_audio); }
     void subtitles() { showTracks(C.TRACK_TYPE_TEXT, R.string.player_menu_subtitles); }
@@ -206,20 +284,17 @@ final class PlayerMenus {
         return background;
     }
 
-    private void styleChoice(TextView row) {
+    private static final ColorStateList CHOICE = new ColorStateList(
+            new int[][] {DISABLED, FOCUSED, PRESSED, SELECTED, DEFAULT},
+            new int[] {0xff9aa1b1, DARK_TEXT, DARK_TEXT, ACCENT, TEXT});
+
+    private StateListDrawable choiceBackground(int resting) {
         StateListDrawable background = new StateListDrawable();
-        background.addState(FOCUSED, rounded(ACCENT, 10));
-        background.addState(PRESSED, rounded(ACCENT, 10));
-        background.addState(CHECKED, rounded(0xff30343b, 10));
-        background.addState(DEFAULT, rounded(Color.TRANSPARENT, 10));
-        row.setBackground(background);
-        row.setTextColor(new ColorStateList(new int[][] {DISABLED, FOCUSED, PRESSED, CHECKED, DEFAULT},
-                new int[] {0xff9aa1b1, DARK_TEXT, DARK_TEXT, ACCENT, TEXT}));
-        row.setPadding(dp(16), dp(8), dp(16), dp(8));
-        row.setTextSize(16);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setFocusable(true);
-        row.setClickable(true);
+        background.addState(FOCUSED, rounded(ACCENT, 8));
+        background.addState(PRESSED, rounded(ACCENT, 8));
+        background.addState(SELECTED, rounded(0xff222632, 8));
+        background.addState(DEFAULT, rounded(resting, 8));
+        return background;
     }
 
     interface Choice {
@@ -230,29 +305,44 @@ final class PlayerMenus {
         showMenu(R.string.playback_episodes, labels, current, choice);
     }
 
-    void seasons(String[] labels, int[] seasons, int current, boolean searching, Choice choice) {
+    /** `names` and `watched` may be missing or shorter: a name is optional. */
+    void seasons(String[] labels, int[] seasons, String[] names, boolean[] watched, int current,
+            boolean searching, Choice choice) {
         dismiss();
         seasonMenu = new SeasonMenu(choice);
-        seasonMenu.update(labels, seasons, current, searching);
+        seasonMenu.update(labels, seasons, names, watched, current, searching);
         seasonMenu.show();
     }
 
-    void updateSeasons(String[] labels, int[] seasons, int current, boolean searching) {
+    void updateSeasons(String[] labels, int[] seasons, String[] names, boolean[] watched, int current,
+            boolean searching) {
         if (seasonMenu != null && active == seasonMenu.dialog) {
-            seasonMenu.update(labels, seasons, current, searching);
+            seasonMenu.update(labels, seasons, names, watched, current, searching);
         }
+    }
+
+    private static final java.util.regex.Pattern EPISODE = java.util.regex.Pattern.compile("S(\\d+)E(\\d+)");
+
+    private Item episodeItem(String label, String name, boolean watched, boolean playing) {
+        int mark = playing ? R.drawable.playback_play : watched ? R.drawable.player_menu_check : 0;
+        var parts = EPISODE.matcher(label);
+        if (!parts.matches()) return new Item("", label, "", mark);
+        int number = Integer.parseInt(parts.group(2));
+        return name.isEmpty() ? new Item("", activity.getString(R.string.playback_episode, number), "", mark)
+            : new Item(String.valueOf(number), name, "", mark);
     }
 
     private final class SeasonMenu {
         final Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         final LinearLayout panel = new LinearLayout(activity);
-        final LinearLayout tabs = new LinearLayout(activity);
         final LinearLayout rows = new LinearLayout(activity);
-        final HorizontalScrollView tabScroll = new HorizontalScrollView(activity);
         final ScrollView scroll = new ScrollView(activity);
         final TextView status = new TextView(activity);
+        final TextView season = new TextView(activity);
+        final TextView previous, following;
         final Choice choice;
-        String[] labels = new String[0];
+        String[] labels = new String[0], names;
+        boolean[] watched;
         int[] numbers = new int[0];
         int current = -1;
         int selectedSeason = Integer.MIN_VALUE;
@@ -262,182 +352,152 @@ final class PlayerMenus {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             dialog.setCanceledOnTouchOutside(true);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(dp(16), dp(16), dp(16), dp(12));
+            panel.setPadding(dp(10), dp(10), dp(10), dp(10));
 
-            TextView heading = new TextView(activity);
-            heading.setText(R.string.playback_episodes);
-            heading.setTextColor(TEXT);
-            heading.setTextSize(22);
-            heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-            heading.setPadding(dp(12), dp(4), dp(12), dp(8));
-            panel.addView(heading);
-
-            tabScroll.setHorizontalScrollBarEnabled(false);
-            tabScroll.setFocusable(false);
-            tabs.setOrientation(LinearLayout.HORIZONTAL);
-            tabScroll.addView(tabs);
-            panel.addView(tabScroll);
+            LinearLayout header = new LinearLayout(activity);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.addView(heading(R.string.playback_episodes), new LinearLayout.LayoutParams(0, dp(44), 1));
+            previous = arrow(header, "‹", -1);
+            season.setTextColor(0xffb6bdcc);
+            season.setTextSize(14);
+            header.addView(season);
+            following = arrow(header, "›", 1);
+            panel.addView(header);
 
             status.setText(R.string.playback_season_searching);
-            status.setTextSize(14);
-            status.setTextColor(0xffaeb2bb);
-            status.setPadding(dp(12), dp(6), dp(12), dp(6));
+            status.setTextSize(13);
+            status.setTextColor(0xff9aa1b1);
+            status.setPadding(dp(12), 0, dp(12), dp(6));
             panel.addView(status);
 
             rows.setOrientation(LinearLayout.VERTICAL);
             scroll.setFocusable(false);
+            scroll.setVerticalScrollBarEnabled(false);
             scroll.addView(rows);
             panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
             dialog.setContentView(panel);
+            // The arrows are for touch. A remote changes the season from any row.
+            dialog.setOnKeyListener((ignored, key, event) -> {
+                if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN) turn(key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                return true;
+            });
             dialog.setOnDismissListener(ignored -> {
                 if (active == dialog) active = null;
                 if (seasonMenu == this) seasonMenu = null;
             });
         }
 
-        void update(String[] labels, int[] numbers, int current, boolean searching) {
+        private TextView arrow(LinearLayout header, String text, int step) {
+            TextView arrow = new TextView(activity);
+            arrow.setText(text);
+            arrow.setTextSize(20);
+            arrow.setTextColor(TEXT);
+            arrow.setGravity(Gravity.CENTER);
+            arrow.setOnClickListener(v -> turn(step));
+            arrow.setFocusable(false);
+            header.addView(arrow, new LinearLayout.LayoutParams(dp(40), dp(44)));
+            return arrow;
+        }
+
+        private TreeSet<Integer> available() {
+            TreeSet<Integer> available = new TreeSet<>();
+            for (int number : numbers) available.add(number);
+            return available;
+        }
+
+        private void turn(int step) {
+            Integer next = step > 0 ? available().higher(selectedSeason) : available().lower(selectedSeason);
+            if (next == null) return;
+            selectedSeason = next;
+            scroll.scrollTo(0, 0);
+            focus(render(null), -1);
+        }
+
+        void update(String[] labels, int[] numbers, String[] names, boolean[] watched, int current, boolean searching) {
             status.setVisibility(searching ? View.VISIBLE : View.GONE);
             if (Arrays.equals(this.labels, labels) && Arrays.equals(this.numbers, numbers)
+                    && Arrays.equals(this.names, names) && Arrays.equals(this.watched, watched)
                     && this.current == current && rows.getChildCount() > 0) return;
 
             View focused = dialog.getCurrentFocus();
-            Integer focusedSeason = focused != null && focused.getParent() == tabs
-                    ? (Integer) focused.getTag() : null;
-            Integer focusedIndex = focused != null && focused.getParent() == rows && focused.getTag() != null
-                    ? (Integer) focused.getTag() : null;
-            String focusedLabel = focusedIndex == null ? null : this.labels[focusedIndex];
+            String focusedLabel = focused != null && focused.getParent() == rows && focused.getTag() != null
+                    ? this.labels[(Integer) focused.getTag()] : null;
             int scrollY = scroll.getScrollY();
             this.labels = labels.clone();
             this.numbers = numbers.clone();
+            this.names = names;
+            this.watched = watched;
             this.current = current;
-            TreeSet<Integer> available = new TreeSet<>();
-            for (int number : numbers) available.add(number);
-            if (!available.contains(selectedSeason)) {
+            if (!available().contains(selectedSeason)) {
                 selectedSeason = current >= 0 && current < numbers.length ? numbers[current]
-                        : available.isEmpty() ? Integer.MIN_VALUE : available.first();
+                        : numbers.length == 0 ? Integer.MIN_VALUE : available().first();
             }
-            renderTabs(available);
-            View preferred = renderRows(focusedLabel);
-            View target = preferred;
-            if (focusedSeason != null) {
-                View tab = tabs.findViewWithTag(focusedSeason);
-                if (tab != null) target = tab;
-            }
-            if (dialog.isShowing()) restoreFocus(target, scrollY);
+            View target = render(focusedLabel);
+            if (dialog.isShowing()) focus(target, scrollY);
         }
 
-        private void renderTabs(TreeSet<Integer> available) {
-            tabs.removeAllViews();
-            for (int number : available) {
-                CheckedTextView tab = new CheckedTextView(activity);
-                tab.setId(View.generateViewId());
-                tab.setTag(number);
-                tab.setText(number == 0 ? activity.getString(R.string.playback_specials)
-                        : activity.getString(R.string.playback_season, number));
-                tab.setChecked(number == selectedSeason);
-                styleChoice(tab);
-                tab.setGravity(Gravity.CENTER);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-                params.rightMargin = dp(4);
-                tabs.addView(tab, params);
-                tab.setOnClickListener(v -> {
-                    if (selectedSeason == number) return;
-                    selectedSeason = number;
-                    for (int i = 0; i < tabs.getChildCount(); i++) {
-                        CheckedTextView item = (CheckedTextView) tabs.getChildAt(i);
-                        item.setChecked((Integer) item.getTag() == number);
-                    }
-                    renderRows(null);
-                    scroll.scrollTo(0, 0);
-                });
-            }
-        }
+        /** Returns the row to focus: the preferred one, the playing one, or the first. */
+        private View render(String preferredLabel) {
+            season.setText(numbers.length == 0 ? "" : selectedSeason == 0 ? activity.getString(R.string.playback_specials)
+                    : activity.getString(R.string.playback_season, selectedSeason));
+            boolean several = available().size() > 1;
+            previous.setVisibility(several ? View.VISIBLE : View.GONE);
+            following.setVisibility(several ? View.VISIBLE : View.GONE);
+            season.setPadding(0, 0, several ? 0 : dp(12), 0);
+            previous.setAlpha(available().lower(selectedSeason) == null ? .3f : 1);
+            following.setAlpha(available().higher(selectedSeason) == null ? .3f : 1);
 
-        private View renderRows(String preferredLabel) {
             rows.removeAllViews();
-            View preferred = null;
-            View currentRow = null;
-            View first = null;
-            int rowHeight = dp(58);
-            View activeTab = tabs.findViewWithTag(selectedSeason);
+            View preferred = null, playing = null, first = null;
             for (int i = 0; i < labels.length; i++) {
                 if (numbers[i] != selectedSeason) continue;
-                CheckedTextView row = new CheckedTextView(activity);
-                row.setId(View.generateViewId());
+                View row = row(episodeItem(labels[i], names != null && i < names.length && names[i] != null ? names[i] : "",
+                    watched != null && i < watched.length && watched[i], i == current), i == current, true);
                 row.setTag(i);
-                row.setText(labels[i]);
-                row.setMaxLines(2);
-                row.setEllipsize(TextUtils.TruncateAt.END);
-                row.setChecked(i == current);
-                StateListDrawable mark = new StateListDrawable();
-                mark.addState(CHECKED, activity.getDrawable(R.drawable.player_menu_check).mutate());
-                mark.addState(DEFAULT, new ColorDrawable(Color.TRANSPARENT));
-                row.setCheckMarkDrawable(mark);
-                row.setCheckMarkTintList(new ColorStateList(new int[][] {FOCUSED, PRESSED, DEFAULT},
-                        new int[] {DARK_TEXT, DARK_TEXT, ACCENT}));
-                styleChoice(row);
-                rows.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
+                addRow(rows, row);
                 int index = i;
                 row.setOnClickListener(v -> {
                     choice.select(index);
                     dialog.dismiss();
                 });
                 if (first == null) first = row;
-                if (i == current) currentRow = row;
+                if (i == current) playing = row;
                 if (labels[i].equals(preferredLabel)) preferred = row;
             }
-            if (first == null) {
-                TextView empty = new TextView(activity);
-                empty.setText(R.string.playback_no_episodes);
-                empty.setTextColor(0xffaeb2bb);
-                empty.setTextSize(16);
-                empty.setPadding(dp(12), dp(8), dp(12), dp(16));
-                rows.addView(empty, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
-            } else {
-                if (activeTab != null) first.setNextFocusUpId(activeTab.getId());
-            }
-            View target = preferred != null ? preferred : currentRow != null ? currentRow : first != null ? first : activeTab;
-            View down = currentRow != null ? currentRow : first;
-            for (int i = 0; i < tabs.getChildCount(); i++) {
-                tabs.getChildAt(i).setNextFocusDownId(down == null ? View.NO_ID : down.getId());
-            }
-            return target;
+            if (first == null)
+                addRow(rows, row(new Item("", activity.getString(R.string.playback_no_episodes), "", 0), false, false));
+            return preferred != null ? preferred : playing != null ? playing : first;
         }
 
         void show() {
             active = dialog;
             sheet(dialog);
             dialog.show();
-            View target = rows.findViewWithTag(current);
-            if (target == null) target = rows.getChildAt(0).isFocusable() ? rows.getChildAt(0) : tabs.findViewWithTag(selectedSeason);
-            restoreFocus(target, -1);
+            focus(rows.findViewWithTag(current), -1);
         }
 
-        private void restoreFocus(View target, int scrollY) {
-            View tab = tabs.findViewWithTag(selectedSeason);
+        private void focus(View target, int scrollY) {
+            // A key pressed before the next frame must find the new row, not the season that was removed.
+            if (target != null && !target.isInTouchMode()) target.requestFocus();
             panel.post(() -> {
                 if (active != dialog || target == null || target.getParent() == null) return;
-                if (tab != null && tab.getParent() == tabs) {
-                    tabScroll.scrollTo(Math.max(0, tab.getLeft() - (tabScroll.getWidth() - tab.getWidth()) / 2), 0);
-                }
                 if (!target.isInTouchMode()) target.requestFocus();
-                else if (scrollY >= 0) scroll.scrollTo(0, scrollY);
-                else if (target.getParent() == rows) scroll.scrollTo(0, target.getTop());
+                else scroll.scrollTo(0, scrollY >= 0 ? scrollY : target.getTop());
             });
         }
     }
 
     /** "S01E02" → "Season 1, episode 2". Other names stay as they are. */
     private String episodeLine(String label) {
-        var parts = java.util.regex.Pattern.compile("S(\\d+)E(\\d+)").matcher(label);
+        var parts = EPISODE.matcher(label);
         return !parts.matches() ? label : activity.getString(R.string.playback_episode_line,
             Integer.parseInt(parts.group(1)), Integer.parseInt(parts.group(2)));
     }
 
     /** A card in the corner. The last frame stays in view. */
-    void nextEpisode(String label, Runnable play, Runnable cancel) {
+    void nextEpisode(String label, String title, Runnable play, Runnable cancel) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -452,7 +512,7 @@ final class PlayerMenus {
         heading.setTextColor(0xffb6bdcc);
         card.addView(heading);
         TextView name = new TextView(activity);
-        name.setText(episodeLine(label));
+        name.setText(title.isEmpty() ? episodeLine(label) : episodeLine(label) + " · " + title);
         name.setTextSize(20);
         name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         name.setTextColor(TEXT);
@@ -519,12 +579,10 @@ final class PlayerMenus {
         TextView button = new TextView(activity);
         button.setText(label);
         // Same colors as a menu row, with the resting state filled.
-        styleChoice(button);
-        StateListDrawable background = new StateListDrawable();
-        background.addState(FOCUSED, rounded(ACCENT, 10));
-        background.addState(PRESSED, rounded(ACCENT, 10));
-        background.addState(DEFAULT, rounded(0xff30343b, 10));
-        button.setBackground(background);
+        button.setTextColor(CHOICE);
+        button.setTextSize(15);
+        button.setFocusable(true);
+        button.setBackground(choiceBackground(0xff30343b));
         button.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1);
         if (row.getChildCount() > 0) params.setMarginStart(dp(10));
@@ -532,78 +590,50 @@ final class PlayerMenus {
         return button;
     }
 
-    void showMenu(int title, CharSequence[] labels, int checked, Choice choice) {
-        showMenu(title, labels, checked, choice, labels.length);
+    void showMenu(int title, String[] labels, int checked, Choice choice) {
+        Item[] items = new Item[labels.length];
+        for (int i = 0; i < items.length; i++) items[i] = new Item("", labels[i], "", 0);
+        showMenu(title, items, checked, choice, items.length);
     }
 
     /** Rows from `enabled` on are shown, but cannot be chosen. */
-    private void showMenu(int title, CharSequence[] labels, int checked, Choice choice, int enabled) {
+    private LinearLayout showMenu(int title, Item[] items, int checked, Choice choice, int enabled) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCanceledOnTouchOutside(true);
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(16), dp(16), dp(12));
+        panel.setPadding(dp(10), dp(10), dp(10), dp(10));
+        panel.addView(heading(title));
 
-        TextView heading = new TextView(activity);
-        heading.setText(title);
-        heading.setTextSize(22);
-        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        heading.setTextColor(TEXT);
-        heading.setPadding(dp(12), dp(4), dp(12), dp(12));
-        panel.addView(heading);
-
-        View selectedRow = null;
+        LinearLayout rows = new LinearLayout(activity);
+        rows.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(activity);
-        if (labels.length == 0) {
-            TextView empty = new TextView(activity);
-            empty.setText(R.string.player_menu_empty);
-            empty.setTextSize(16);
-            empty.setTextColor(0xffaeb2bb);
-            empty.setPadding(dp(12), dp(8), dp(12), dp(16));
-            panel.addView(empty);
-        } else {
-            LinearLayout rows = new LinearLayout(activity);
-            rows.setOrientation(LinearLayout.VERTICAL);
-            scroll.setVerticalScrollBarEnabled(true);
-            scroll.setFocusable(false);
-            scroll.addView(rows);
-            int rowHeight = dp(62);
-            panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            for (int i = 0; i < labels.length; i++) {
-                CheckedTextView row = new CheckedTextView(activity);
-                row.setText(labels[i]);
-                row.setMaxLines(2);
-                row.setEllipsize(TextUtils.TruncateAt.END);
-                row.setChecked(i == checked);
-                StateListDrawable mark = new StateListDrawable();
-                mark.addState(CHECKED, activity.getDrawable(R.drawable.player_menu_check).mutate());
-                mark.addState(DEFAULT, new ColorDrawable(Color.TRANSPARENT));
-                row.setCheckMarkDrawable(mark);
-                row.setCheckMarkTintList(new ColorStateList(new int[][] {FOCUSED, PRESSED, DEFAULT},
-                        new int[] {DARK_TEXT, DARK_TEXT, ACCENT}));
-                styleChoice(row);
-                row.setEnabled(i < enabled);
-                row.setFocusable(i < enabled);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
-                rows.addView(row, params);
-                int index = i;
-                row.setOnClickListener(v -> {
-                    choice.select(index);
-                    dialog.dismiss();
-                });
-                if (i < enabled && (i == checked || selectedRow == null)) selectedRow = row;
-            }
+        scroll.setFocusable(false);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(rows);
+        panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        View first = null;
+        for (int i = 0; i < items.length; i++) {
+            View row = row(items[i], i == checked, i < enabled);
+            addRow(rows, row);
+            int index = i;
+            if (i < enabled) row.setOnClickListener(v -> {
+                choice.select(index);
+                dialog.dismiss();
+            });
+            if (i < enabled && (i == checked || first == null)) first = row;
         }
+        if (items.length == 0)
+            addRow(rows, row(new Item("", activity.getString(R.string.player_menu_empty), "", 0), false, false));
 
         dialog.setContentView(panel);
         dialog.setOnDismissListener(ignored -> {
             if (active == dialog) active = null;
         });
         active = dialog;
-        View initial = selectedRow;
+        View initial = first;
         sheet(dialog);
         dialog.show();
         if (initial != null) initial.post(() -> {
@@ -611,6 +641,7 @@ final class PlayerMenus {
             if (!initial.isInTouchMode()) initial.requestFocus();
             else scroll.scrollTo(0, initial.getTop());
         });
+        return rows;
     }
 
     private void showTracks(int type, int title) {
@@ -620,15 +651,15 @@ final class PlayerMenus {
         tracks.addAll(tracks(type, false));
         boolean subtitles = type == C.TRACK_TYPE_TEXT;
         int offset = subtitles ? 1 : 0;
-        CharSequence[] labels = new CharSequence[tracks.size() + offset];
+        Item[] items = new Item[tracks.size() + offset];
         int checked = subtitles ? 0 : -1;
-        if (subtitles) labels[0] = activity.getString(R.string.player_menu_off);
+        if (subtitles) items[0] = new Item("", activity.getString(R.string.player_menu_off), "", 0);
         for (int i = 0; i < tracks.size(); i++) {
             Track track = tracks.get(i);
-            labels[i + offset] = trackName(track, i + 1, i < supported);
+            items[i + offset] = trackItem(track, i + 1, i < supported);
             if (track.group.isTrackSelected(track.index)) checked = i + offset;
         }
-        showMenu(title, labels, checked, selected -> {
+        showMenu(title, items, checked, selected -> {
             Track track = selected < offset ? null : tracks.get(selected - offset);
             selectTrack(type, track);
             if (!subtitles && track != null && audioKey != null) {
@@ -682,12 +713,7 @@ final class PlayerMenus {
     }
 
     void speed() {
-        int checked = -1;
-        float speed = player.getPlaybackParameters().speed;
-        for (int i = 0; i < SPEEDS.length; i++) {
-            if (Math.abs(speed - SPEEDS[i]) < 0.001f) checked = i;
-        }
-        showMenu(R.string.player_menu_speed, SPEED_LABELS, checked, selected -> {
+        showMenu(R.string.player_menu_speed, SPEED_LABELS, speedIndex(), selected -> {
             player.setPlaybackSpeed(SPEEDS[selected]);
         });
     }

@@ -263,7 +263,6 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const queue = preview && platform === 'android'
     ? playerSeasons(card, items, x, torrent.link, opts.rel, controller.signal) : undefined;
   const loading: PlayerLoading = {
-    episodes: queue?.episodes,
     scanEpisodes: queue?.scanEpisodes,
     artwork: preview?.artwork,
     fileBytes: x.file.length,
@@ -306,6 +305,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       preview.subtitle(loading.subtitle);
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
+    loading.episodes = queue?.episodes;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
     stopped = result?.position || stopped;

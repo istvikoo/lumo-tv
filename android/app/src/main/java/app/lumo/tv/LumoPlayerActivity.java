@@ -55,6 +55,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private String[] episodes;
     private int episodeIndex;
     private int[] seasons;
+    private String[] names;
+    private boolean[] watched;
     private boolean menuOpened, searching, autoNext;
     private boolean countdown;
     private PlayerView video;
@@ -160,7 +162,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                     if (index != episodeIndex) complete(false, false, index);
                 };
                 if (seasons == null) menus.episodes(episodes, episodeIndex, choose);
-                else menus.seasons(episodes, seasons, episodeIndex, searching, choose);
+                else menus.seasons(episodes, seasons, names, watched, episodeIndex, searching, choose);
             });
         }
         icon(row, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
@@ -271,6 +273,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         episodes = data.getStringArray("episodes");
         episodeIndex = data.getInt("episodeIndex", -1);
         seasons = data.getIntArray("seasons");
+        names = data.getStringArray("names");
+        watched = data.getBooleanArray("watched");
         searching = data.getBoolean("searching");
         autoNext = data.getBoolean("autoNext");
         next.setVisibility(episodes != null && autoNext && episodeIndex + 1 < episodes.length ? View.VISIBLE : View.GONE);
@@ -283,7 +287,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             @Override protected void onReceiveResult(int code, Bundle data) {
                 if (player == null || countdown || isFinishing()) return;
                 readEpisodes(data);
-                menus.updateSeasons(episodes, seasons, episodeIndex, searching);
+                menus.updateSeasons(episodes, seasons, names, watched, episodeIndex, searching);
             }
         });
         receiver.send(1, channel);
@@ -455,6 +459,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             }
             countdown = true;
             menus.nextEpisode(episodes[episodeIndex + 1],
+                names != null && names.length > episodeIndex + 1 ? names[episodeIndex + 1] : "",
                 () -> complete(true, false, episodeIndex + 1), () -> complete(true, false));
         }
     }

@@ -142,17 +142,25 @@ public class ExternalPlayerPlugin extends Plugin {
         if (menu == null) return null;
         var labels = menu.optJSONArray("labels");
         var seasons = menu.optJSONArray("seasons");
+        var titles = menu.optJSONArray("names");
+        var seen = menu.optJSONArray("watched");
         int index = menu.optInt("index", -1);
         if (labels == null || index < 0 || index >= labels.length()) return null;
         String[] names = new String[labels.length()];
         int[] numbers = new int[names.length];
+        String[] episodeNames = new String[names.length];
+        boolean[] watched = new boolean[names.length];
         for (int i = 0; i < names.length; i++) {
             names[i] = labels.optString(i);
             numbers[i] = seasons == null ? 1 : seasons.optInt(i, 1);
+            episodeNames[i] = titles == null ? "" : titles.optString(i);
+            watched[i] = seen != null && seen.optBoolean(i);
         }
         Bundle data = new Bundle();
         data.putStringArray("episodes", names);
         data.putIntArray("seasons", numbers);
+        data.putStringArray("names", episodeNames);
+        data.putBooleanArray("watched", watched);
         data.putInt("episodeIndex", index);
         data.putBoolean("autoNext", menu.optBoolean("autoNext"));
         data.putBoolean("searching", menu.optBoolean("searching"));

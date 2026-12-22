@@ -9,6 +9,9 @@ export interface Place {
 export interface EpisodeMenu {
   labels: string[];
   seasons: number[];
+  /** '' = unknown */
+  names: string[];
+  watched: boolean[];
   index: number;
   autoNext: boolean;
   searching: boolean;

@@ -60,8 +60,7 @@ public class PlayerSeasonsTest {
             });
             await(home, "!!seasonTest.updated");
             test.waitForIdleSync();
-            for (int key : new int[]{KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_RIGHT,
-                    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_CENTER}) {
+            for (int key : new int[]{KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_CENTER}) {
                 test.sendKeyDownUpSync(key);
                 test.waitForIdleSync();
             }

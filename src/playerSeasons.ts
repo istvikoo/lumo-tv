@@ -2,13 +2,14 @@ import { details } from './api/title';
 import { isAni } from './api/anilist';
 import { showInfo } from './seasons';
 import { epName } from './episodes';
+import { seasonNames } from './episodeTitle';
 import { loadShow } from './follows';
 import { episodeQueue, seasonsToSearch } from './pickfile';
 import { autoPickOn, findShowSeason } from './picks';
 import type { EpisodeMenu, PlayerLoading } from './player';
 import { parseEp, type Offer, type Release, type ShowState } from './releases';
 import type { FileItem } from './screens/files';
-import { getProgress, type Card } from './store';
+import { getProgress, watchedEpisodes, type Card } from './store';
 
 type Entry = FileItem | { label: string; offer: Offer };
 
@@ -28,12 +29,26 @@ export function playerSeasons(card: Card, items: FileItem[], current: FileItem, 
   let busy = false;
   let opened = false;
   let earliest = 0;
+  const names = new Map<number, Map<number, string>>();
+
+  async function loadNames(season: number, done?: () => void) {
+    if (names.has(season)) return;
+    names.set(season, new Map());
+    const found = await seasonNames(card, season);
+    names.set(season, found);
+    if (found.size && !signal.aborted) done?.();
+  }
+  void loadNames(here.s);
 
   function menu(searching: boolean): EpisodeMenu {
     const queue = episodeQueue<Entry>([...entries.values()], current, true, show)!;
+    const seen = new Set(watchedEpisodes(card));
+    const eps = queue.list.map(x => parseEp(x.label)!);
     return {
       labels: queue.list.map(x => epName(x.label)),
-      seasons: queue.list.map(x => parseEp(x.label)!.s),
+      seasons: eps.map(x => x.s),
+      names: eps.map(x => names.get(x.s)?.get(x.e) || ''),
+      watched: queue.list.map(x => seen.has(x.label)),
       index: queue.index, autoNext: queue.autoNext, searching,
     };
   }
@@ -45,6 +60,8 @@ export function playerSeasons(card: Card, items: FileItem[], current: FileItem, 
     const justOpened = menuOpened && !opened;
     opened ||= menuOpened;
     const searching = () => !!pending?.length && (opened || pending[0] >= here.s);
+    // The list shows names of any season it has. Ask only once it is open.
+    if (opened) for (const label of entries.keys()) void loadNames(parseEp(label)!.s, () => send(menu(!pending || searching())));
     if (pending && !searching()) return;
     if (justOpened && pending) send(menu(true));
     if ((!playingNow && !opened) || Date.now() < earliest) return;
@@ -78,7 +95,8 @@ export function playerSeasons(card: Card, items: FileItem[], current: FileItem, 
   };
 
   return {
-    episodes: menu(discover),
+    /** read right before the player opens: names may have arrived by then */
+    get episodes() { return menu(discover); },
     scanEpisodes: discover ? scan : undefined,
     select(name: string | undefined, index: number | undefined) {
       // Another season may have arrived between the click and the activity result.
