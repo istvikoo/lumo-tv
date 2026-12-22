@@ -89,7 +89,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlayerTimeBar timeline;
     private TextView actionLabel;
     private LinearLayout badges;
-    private ImageButton next, chapterList;
+    private ImageButton next, chapterList, nextChapter;
     private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
@@ -209,6 +209,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (tv) findViewById(R.id.loading_back).setVisibility(View.GONE);
         else icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
         toggle = icon(row, R.string.playback_pause, R.drawable.playback_pause, this::togglePlay);
+        nextChapter = icon(row, R.string.playback_next_chapter, R.drawable.playback_next_chapter, () -> {
+            int index = Chapters.after(chapterStarts, player.getCurrentPosition());
+            if (index >= 0) seekToChapter(chapterStarts[index]);
+        });
+        nextChapter.setVisibility(View.GONE);
         next = icon(row, R.string.playback_next, R.drawable.playback_next,
             () -> complete(false, false, episodeIndex + 1));
         next.setVisibility(View.GONE);
@@ -310,6 +315,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             chapterNames[i] = Chapters.named(name) ? name : localized.getString(R.string.playback_chapter, i + 1);
         }
         timeline.setChapters(chapterStarts, chapterNames);
+        nextChapter.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         if (chapterList != null) chapterList.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
     }
 
@@ -705,6 +711,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 timeline.setDuration(duration > 0 ? duration : C.TIME_UNSET);
                 timeline.setBufferedPosition(player.getBufferedPosition());
                 showChapters();
+                // Dim in the last chapter. Hiding or disabling it would lose the focus.
+                nextChapter.setAlpha(Chapters.after(chapterStarts, position) < 0 ? .35f : 1);
                 displayPosition(preview >= 0 ? preview : position);
                 showBadges();
             }

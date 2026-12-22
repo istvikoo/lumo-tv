@@ -47,6 +47,11 @@ public class ChaptersTest {
         assertEquals(-1, Chapters.at(starts, 9));
         assertEquals(1, Chapters.at(starts, 89));
         assertEquals(2, Chapters.at(starts, 90));
+        long[] film = {0, 60_000, 90_000};
+        assertEquals(1, Chapters.after(film, 0));
+        assertEquals("landed on the keyframe before it", 2, Chapters.after(film, 57_500));
+        assertEquals(-1, Chapters.after(film, 90_000));
+        assertEquals(-1, Chapters.after(new long[0], 5));
     }
 
     @Test public void introEndsAtTheNextChapter() {

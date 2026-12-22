@@ -72,5 +72,11 @@ final class Chapters {
         return index;
     }
 
+    /** The chapter to jump to, -1 = this is the last one. A jump may land up to 3 s before its chapter. */
+    static int after(long[] starts, long ms) {
+        int next = at(starts, ms + 3000) + 1;
+        return next < starts.length ? next : -1;
+    }
+
     static boolean named(String name) { return !NUMBER.matcher(name).matches(); }
 }

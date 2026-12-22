@@ -263,6 +263,20 @@ public class LumoPlayerTest {
                 assertTrue(player(activity).isPlaying());
                 assertTrue("Back on the timeline", activity.findViewById(R.id.timeline).hasFocus());
             });
+            // Down to Pause, Right to the next chapter: "Credits", the last one.
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            scenario.onActivity(activity -> assertTrue(action(activity, R.string.playback_next_chapter).hasFocus()));
+            for (int i = 0; i < 2; i++) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+                Thread.sleep(2000);
+                scenario.onActivity(activity -> {
+                    long now = player(activity).getCurrentPosition();
+                    assertTrue("At Credits: " + now, now >= 67000 && now < 80000);
+                    assertTrue(action(activity, R.string.playback_next_chapter).hasFocus());
+                    assertTrue(action(activity, R.string.playback_next_chapter).getAlpha() < 1);
+                });
+            }
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }

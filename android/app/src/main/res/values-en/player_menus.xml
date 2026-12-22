@@ -16,4 +16,5 @@
     <string name="playback_chapter">Chapter %1$d</string>
     <string name="playback_chapters">Chapters</string>
     <string name="playback_skip_intro">Skip intro</string>
+    <string name="playback_next_chapter">Next chapter</string>
 </resources>
