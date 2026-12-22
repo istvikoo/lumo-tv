@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { nativeProxy, proxyBridge, type ParserGet } from './platforms/network';
 import { t } from './i18n';
 import { read, write } from './store';
 
@@ -37,14 +37,10 @@ export interface ProxyBridge {
   send(input: ProxyRequest): Promise<{ status: number; text: string }>;
   cancel(input: { id: number }): Promise<void>;
 }
-type ParserGet = Pick<ProxyRequest, 'id' | 'url' | 'headers' | 'timeout'>;
-const native = registerPlugin<ProxyBridge & {
-  parserGet(input: ParserGet): Promise<{ status: number; text: string }>;
-}>('LumoProxy');
 const unavailable = () => new Error(t('Проксі недоступний на цьому пристрої'));
 function bridge() {
-  if (window.lumo?.proxy) return window.lumo.proxy;
-  if (Capacitor.getPlatform() === 'android') return native;
+  const api = proxyBridge();
+  if (api) return api;
   throw unavailable();
 }
 export async function sealPassword(password: string, p: ProxyConfig) {
@@ -75,12 +71,12 @@ export async function androidParserGet(input: Omit<ParserGet, 'id'>, signal?: Ab
   const cancelled = new Promise<never>((_, reject) => {
     cancel = () => {
       reject(abort());
-      void native.cancel({ id }).catch(() => {});
+      void nativeProxy.cancel({ id }).catch(() => {});
     };
   });
   signal?.addEventListener('abort', cancel!);
   try {
-    return await Promise.race([native.parserGet({ ...input, id }), cancelled]);
+    return await Promise.race([nativeProxy.parserGet({ ...input, id }), cancelled]);
   } finally {
     signal?.removeEventListener('abort', cancel!);
   }

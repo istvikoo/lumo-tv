@@ -1,9 +1,8 @@
-import { isAndroid, isDesktop, isWindows } from './platform';
+import { isAndroid, isDesktop } from './platform';
 import { uiLang } from './i18n';
 
-import { registerPlugin } from '@capacitor/core';
+import { browserFetch, deviceCode, devicePlatform } from './platforms/device';
 
-const device = registerPlugin<{ code(): Promise<{ id: string }> }>('StatsDevice');
 const key = 'lumo.telemetry.v2';
 const endpoint = import.meta.env?.VITE_STATS_URL || '';
 export const statsAvailable = (isAndroid || isDesktop) && /^https:\/\/[a-z0-9.-]+(:\d+)?\/stats\/report$/i.test(endpoint);
@@ -34,19 +33,17 @@ async function send() {
   const controller = active = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 5000);
   try {
-    const id = isDesktop ? await window.lumo!.statsCode() : (await device.code()).id;
+    const id = await deviceCode();
     if (active !== controller || !statsEnabled() || !/^[0-9A-HJKMNP-TV-Z]{8}$/.test(id)) return;
     state.seq = Math.max(Date.now(), state.seq + 1);
     localStorage.setItem(key, JSON.stringify(state));
-    const platform = isDesktop ? (isWindows ? 'windows' : 'macos')
-      : matchMedia('(pointer: coarse)').matches ? 'android-touch' : 'android-tv';
+    const platform = devicePlatform();
     const body = JSON.stringify({
       ...state, id, platform, version: __APP_VERSION__, lang: uiLang(),
       width: screen.width, height: screen.height, cores: navigator.hardwareConcurrency || 0,
     });
     // Use browser fetch on Android too, so abort and redirect restrictions apply.
-    const request = (window as Window & { CapacitorWebFetch?: typeof fetch }).CapacitorWebFetch || window.fetch;
-    await request.call(window, endpoint, {
+    await browserFetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
       credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal,
     });

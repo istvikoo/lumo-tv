@@ -7,8 +7,7 @@ import { installDeepLinks } from './deeplink';
 installLogCapture();
 installDebug();
 
-import { Capacitor, registerPlugin } from '@capacitor/core';
-import { App } from '@capacitor/app';
+import { exitApp, onAppEvents, afterFirstRender } from './platforms/lifecycle';
 import { move, focusFirst, mark, type Dir } from './nav';
 import { grabbed, okDown, okRepeats, okUp, cancelHold } from './input';
 import { back, current, depth } from './router';
@@ -49,7 +48,7 @@ function goBack() {
   if (currentSection() !== 'home') return openSection('home');
   if (isDesktop) return; // on Mac quit with ⌘Q
   if (Date.now() - lastBack < 2000) {
-    if (Capacitor.isNativePlatform()) App.exitApp();
+    exitApp();
     return;
   }
   lastBack = Date.now();
@@ -154,15 +153,12 @@ if (isDesktop) {
   });
 }
 
-if (Capacitor.isNativePlatform()) {
-  App.addListener('backButton', goBack);
-  App.addListener('resume', () => {
-    syncRemote(true);
-    checkFollows();
-    remindUpdate();
-    syncNow().catch(() => {});
-  });
-}
+onAppEvents(goBack, () => {
+  syncRemote(true);
+  checkFollows();
+  remindUpdate();
+  syncNow().catch(() => {});
+});
 
 /** Pull remote config; tell the user if something actually changed. */
 async function syncRemote(notify: boolean) {
@@ -220,11 +216,5 @@ if (isLocal()) startLocal().catch(() => {});
     syncNow().catch(() => {});
     startUpdates();
   };
-  if (isAndroid) {
-    const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
-    requestAnimationFrame(() => {
-      void launch.rendered().catch(() => {});
-      setTimeout(background, 0);
-    });
-  } else background();
+  afterFirstRender(background);
 })();

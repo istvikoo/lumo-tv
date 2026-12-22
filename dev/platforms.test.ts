@@ -72,6 +72,20 @@ async function session(os: string) {
     await updater.install!('asset-url', pct => events.push(String(pct)));
     assert.deepEqual(events.splice(0), os === 'android' ? ['42', 'asset-url', 'unsubscribe'] : ['42', 'asset-url']);
   }
+  const { desktopRequest } = await import('../src/platforms/network');
+  const controller = new AbortController();
+  bridge.fetch = async (_, { id }) => {
+    assert.equal(id, 1);
+    controller.abort();
+    return { status: 200, text: 'ok' };
+  };
+  bridge.cancelFetch = id => events.push('cancel-' + id);
+  const request = desktopRequest('url', { method: 'GET', headers: {}, timeout: 1 }, controller.signal);
+  if (os === 'android' || os === 'web') assert.equal(request, undefined);
+  else {
+    assert.equal((await request)?.status, 200);
+    assert.deepEqual(events.splice(0), ['cancel-1']);
+  }
   const { player } = await import('../src/player');
   assert.equal(player.embedded(), os === 'android' || os === 'darwin');
   if (os === 'web') {

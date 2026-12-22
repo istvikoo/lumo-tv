@@ -5,8 +5,7 @@
 // macOS:   open "lumo://set?..."
 // Any app on the device can open such a link, so every change is confirmed on screen.
 
-import { App } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { onAppUrl } from './platforms/lifecycle';
 import { DEFAULTS } from './defaults';
 import { settings, saveSettings, resetUserSettings, type Settings } from './store';
 import { refreshRemote } from './remote';
@@ -86,13 +85,5 @@ export async function handleLink(url: string) {
 
 /** Listen for lumo:// links (also the one that launched the app). */
 export function installDeepLinks() {
-  if (window.lumo?.onUrl) {
-    window.lumo.onUrl((url) => handleLink(url));
-    return;
-  }
-  if (!Capacitor.isNativePlatform()) return;
-  App.addListener('appUrlOpen', (e) => handleLink(e.url));
-  App.getLaunchUrl().then((r) => {
-    if (r?.url) setTimeout(() => handleLink(r.url), 1500); // let the UI come up first
-  });
+  onAppUrl(handleLink);
 }

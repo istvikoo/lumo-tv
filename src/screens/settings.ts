@@ -11,7 +11,7 @@ import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { playerSettings } from '../ui/playerSettings';
-import { isDesktop, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
+import { isDesktop, applyInputMode, canLocalTs, localTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
@@ -563,7 +563,7 @@ export function settingsScreen(): Screen {
             { id: 'remote', label: t('Віддалений') },
             { id: 'local', label: t('Вбудований') },
           ],
-          () => void (settings().tsMode === 'local' ? startLocal() : window.lumo!.tsLocal('stop')),
+          () => void (settings().tsMode === 'local' ? startLocal() : localTs('stop')),
         ),
       );
     }
@@ -591,7 +591,7 @@ export function settingsScreen(): Screen {
       out.push(
         actionRow(t('Перезапустити'), async () => {
           status.textContent = t('Перезапускаю…');
-          show(await window.lumo!.tsLocal('restart', { cacheMB: +settings().tsCacheMB || 0 }));
+          show(await localTs('restart', { cacheMB: +settings().tsCacheMB || 0 }));
         }),
       );
     } else {

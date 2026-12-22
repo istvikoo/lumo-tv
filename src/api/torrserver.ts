@@ -1,7 +1,7 @@
 // TorrServer (MatriX) API: https://github.com/YouROK/TorrServer
 import { request, normalizeUrl, HttpError } from './http';
 import { settings } from '../store';
-import { canLocalTs, type LocalTsStatus } from '../platform';
+import { canLocalTs, localTs, type LocalTsStatus } from '../platform';
 import { t } from '../i18n';
 
 export interface TsFile {
@@ -34,7 +34,7 @@ let localUrl = '';
 
 /** Start (or reuse) the built-in TorrServer and return its URL. */
 export async function startLocal(): Promise<LocalTsStatus> {
-  const st = await window.lumo!.tsLocal('start', { cacheMB: +settings().tsCacheMB || 0 });
+  const st = await localTs('start', { cacheMB: +settings().tsCacheMB || 0 });
   localUrl = st.running ? st.url : '';
   return st;
 }
