@@ -202,6 +202,7 @@ export const EN: Record<string, string> = {
   'Спецвипуски': 'Specials',
   'Пошук інших сезонів…': 'Looking for other seasons…',
   'Серія {0}': 'Episode {0}',
+  'Попередня серія': 'Previous episode',
   'Наступна серія': 'Next episode',
   'Наступна серія через {0}': 'Next episode in {0}',
   'Дивитись': 'Watch',

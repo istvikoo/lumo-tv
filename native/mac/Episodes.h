@@ -77,6 +77,7 @@ static NSInteger episodeIndex(void) { return [episodes[@"index"] integerValue]; 
 static BOOL hasNext(void) {
     return [episodes[@"autoNext"] boolValue] && episodeIndex() + 1 < (NSInteger)[episodes[@"labels"] count];
 }
+static BOOL hasPrevious(void) { return [episodes[@"previous"] boolValue] && episodeIndex() > 0; }
 static NSArray<NSNumber *> *seasonList(void) {
     return [NSOrderedSet orderedSetWithArray:episodes[@"seasons"] ?: @[]].array;
 }

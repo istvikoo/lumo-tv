@@ -37,7 +37,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
 @property LumoStats *stats;
 @property NSButton *infoButton, *rateButton;
-@property NSButton *episodesButton, *nextButton, *chaptersButton, *previousChapter, *nextChapter;
+@property NSButton *episodesButton, *previousButton, *nextButton, *chaptersButton, *previousChapter, *nextChapter;
 @property (weak) NSView *ratePanel;
 @property double playbackRate;
 @property double subtitlePosition, keyTarget;
@@ -54,6 +54,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 - (void)showEpisodes:(id)sender;
 - (void)showChapters:(id)sender;
 - (void)next:(id)sender;
+- (void)previous:(id)sender;
 - (void)adjustVolume:(double)value;
 - (void)seekTo:(double)target;
 - (void)skipIntro:(id)sender;
@@ -161,6 +162,7 @@ static CGFloat badgeWidth(NSString *name) {
     _fullButton = [self button:@"arrow.up.left.and.arrow.down.right" size:19 action:@selector(full:) x:frame.size.width-68 y:18];
     _fullButton.autoresizingMask = NSViewMinXMargin;
     _episodesButton = [self button:@"list.bullet" size:19 action:@selector(showEpisodes:) x:190 y:18];
+    _previousButton = [self button:@"backward.end.fill" size:18 action:@selector(previous:) x:238 y:18];
     _nextButton = [self button:@"forward.end.fill" size:18 action:@selector(next:) x:238 y:18];
     _chaptersButton = [self button:@"bookmark" size:18 action:@selector(showChapters:) x:286 y:18];
     _previousChapter = [self button:@"chevron.left.to.line" size:18 action:@selector(chapterBack:) x:frame.size.width/2-146 y:18];
@@ -178,6 +180,7 @@ static CGFloat badgeWidth(NSString *name) {
     _audioButton.toolTip = [NSString stringWithFormat:@"%@ (A)", config[@"audio"] ?: @"♪"];
     _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
     _episodesButton.toolTip = [NSString stringWithFormat:@"%@ (E)", config[@"episodeList"]];
+    _previousButton.toolTip = [NSString stringWithFormat:@"%@ (P)", config[@"previous"]];
     _nextButton.toolTip = [NSString stringWithFormat:@"%@ (N)", config[@"next"]];
     _chaptersButton.toolTip = [NSString stringWithFormat:@"%@ (C)", config[@"chapters"]];
     _previousChapter.toolTip = config[@"previousChapter"];
@@ -187,13 +190,23 @@ static CGFloat badgeWidth(NSString *name) {
 // Films have no episodes and many files have no chapters: such buttons are not shown.
 - (void)arrange {
     _episodesButton.hidden = [episodes[@"labels"] count] < 2 && ![episodes[@"searching"] boolValue];
+    _previousButton.hidden = !hasPrevious();
     _nextButton.hidden = !hasNext();
     _chaptersButton.hidden = _previousChapter.hidden = _nextChapter.hidden = !chapters.count;
-    CGFloat x = 190;
-    for (NSButton *button in @[_episodesButton, _nextButton, _chaptersButton]) {
-        [button setFrameOrigin:NSMakePoint(x,18)];
-        if (!button.hidden) x += 48;
+    NSArray<NSButton *> *row = @[_episodesButton, _previousButton, _nextButton, _chaptersButton];
+    NSInteger count = 0;
+    for (NSButton *button in row) count += !button.hidden;
+    // The smallest window has no room for four full buttons before the middle ones.
+    CGFloat x = 190, room = NSWidth(self.bounds)/2 - (chapters.count ? 146 : 92) - x;
+    CGFloat step = MIN(48, room / MAX(1, count));
+    for (NSButton *button in row) {
+        button.frame = NSMakeRect(x,18,step,48);
+        if (!button.hidden) x += step;
     }
+}
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+    [super resizeSubviewsWithOldSize:oldSize];
+    [self arrange];
 }
 - (void)updateEpisodes:(NSDictionary *)menu {
     episodes = menu;
@@ -218,6 +231,7 @@ static CGFloat badgeWidth(NSString *name) {
     [self openList:LumoEpisodes.class];
 }
 - (void)showChapters:(id)sender { if (chapters.count) [self openList:LumoChapters.class]; }
+- (void)previous:(id)sender { if (hasPrevious()) openEpisode(episodeIndex() - 1); }
 - (void)next:(id)sender { if (hasNext()) openEpisode(episodeIndex() + 1); }
 - (void)toChapter:(NSInteger)index { if (index >= 0) [self seekTo:[chapters[index][@"start"] doubleValue]]; }
 - (void)chapterBack:(id)sender { [self toChapter:chapterBefore(_position)]; }
@@ -446,7 +460,8 @@ static CGFloat badgeWidth(NSString *name) {
     [_stats beginSeek];
     // Land on a nearby keyframe instead of decoding up to the exact frame.
     seekGoal = target;
-    seekSlack = [_config[@"exact"] boolValue] ? 0 : MIN(3, fabs(target - _position) / 4);
+    // A step of ten seconds is ten seconds.
+    seekSlack = [_config[@"exact"] boolValue] || fabs(target - _position) <= 60 ? 0 : MIN(3, fabs(target - _position) / 4);
     seekPlayer(target, seekSlack > 0);
     [self feedback:timestamp(target)];
 }
@@ -522,4 +537,6 @@ static CGFloat badgeWidth(NSString *name) {
     _draggingTime = _draggingSound = NO;
 }
 - (void)scrollWheel:(NSEvent *)event { [video scrollWheel:event]; }
+// The press began here, so its pressure comes here too.
+- (void)pressureChangeWithEvent:(NSEvent *)event { [video pressureChangeWithEvent:event]; }
 @end

@@ -57,6 +57,7 @@ static void hold(void);
 
 @interface LumoVideo : NSView
 @property double swipe, lastKey;
+@property BOOL pressing; // a click on the picture that may become a force click
 @property NSInteger axis, repeats;
 @property unsigned short lastCode, seekKey;
 @end
@@ -180,7 +181,10 @@ static void hold(void);
     [controls feedback:picture.forceSDR ? @"SDR" : (controls.config[@"autoMode"] ?: @"Auto")];
 }
 - (void)click {
-    if (self == video) [controls toggle:nil];
+    if (self != video) return;
+    // Still held: it may yet become a force click.
+    if (_pressing && (NSEvent.pressedMouseButtons & 1)) return [self performSelector:@selector(click) withObject:nil afterDelay:0.05];
+    [controls toggle:nil];
 }
 - (void)mouseDown:(NSEvent *)event {
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
@@ -188,10 +192,19 @@ static void hold(void);
         [self toggleHDR];
         return;
     }
+    // Not between the buttons at the bottom.
+    _pressing = controls.hiddenControls || point.y > 110;
     [controls wake];
     [NSObject cancelPreviousPerformRequestsWithTarget:self];
     if (event.clickCount == 2) [controls full:nil];
     else if (event.clickCount == 1) [self performSelector:@selector(click) withObject:nil afterDelay:NSEvent.doubleClickInterval];
+}
+// Force click: fullscreen and back. Once per press, and without the pause of a plain click.
+- (void)pressureChangeWithEvent:(NSEvent *)event {
+    if (event.stage < 2 || !_pressing) return;
+    _pressing = NO;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self];
+    [controls full:nil];
 }
 - (void)keyUp:(NSEvent *)event {
     if (_seekKey && event.keyCode == _seekKey) {
@@ -216,6 +229,7 @@ static void hold(void);
         case 34: [controls info:nil]; break;
         case 14: [controls showEpisodes:nil]; break;
         case 45: [controls next:nil]; break;
+        case 35: [controls previous:nil]; break;
         case 8: [controls showChapters:nil]; break;
         case 36:
         case 76:
@@ -724,13 +738,16 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [controls showSound];
     acceptedMoves = window.acceptsMouseMovedEvents;
     window.acceptsMouseMovedEvents = YES;
-    movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+    movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown | NSEventMaskKeyUp handler:^NSEvent *(NSEvent *event) {
         if (!revealed || event.window != window) return event;
-        // Handle Escape before AppKit consumes it to leave fullscreen.
-        if (event.type == NSEventTypeKeyDown) {
-            if (event.keyCode != 53 || (event.modifierFlags & (NSEventModifierFlagCommand |
-                NSEventModifierFlagControl | NSEventModifierFlagOption))) return event;
-            [video keyDown:event];
+        // Escape: before AppKit consumes it to leave fullscreen. Other keys: the web page
+        // or a clicked button may have the focus, but the player is what they are for.
+        if (event.type == NSEventTypeKeyDown || event.type == NSEventTypeKeyUp) {
+            if (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl | NSEventModifierFlagOption))
+                return event;
+            if (window.firstResponder != video) [window makeFirstResponder:video];
+            if (event.type == NSEventTypeKeyUp) [video keyUp:event];
+            else [video keyDown:event];
             return nil;
         }
         [controls point:[controls convertPoint:event.locationInWindow fromView:nil]];
