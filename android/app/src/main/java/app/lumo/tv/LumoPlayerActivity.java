@@ -28,6 +28,8 @@ import android.widget.ProgressBar;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackParameters;
+import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
@@ -80,6 +82,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private String[] chartLabels;
     private boolean started, autoplay = true, scrubbing;
     private long position, duration, preview = -1;
+    // Kept across onStop, which releases the player.
+    private PlaybackParameters keptSpeed;
+    private TrackSelectionParameters keptTracks;
 
     @Override public void onCreate(Bundle state) {
         String locale = getIntent().getStringExtra("locale");
@@ -299,6 +304,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
+        if (keptTracks != null) {
+            player.setPlaybackParameters(keptSpeed);
+            player.setTrackSelectionParameters(keptTracks);
+        }
         player.setPlayWhenReady(autoplay);
         rendered = false;
         stalledSince = 0;
@@ -315,6 +324,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (player == null) { super.onStop(); return; }
         snapshot();
         autoplay = player.getPlayWhenReady();
+        keptSpeed = player.getPlaybackParameters();
+        keptTracks = player.getTrackSelectionParameters();
         handler.removeCallbacksAndMessages(null);
         cancelPreview();
         endSeek();
@@ -406,12 +417,21 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     @Override public void onTracksChanged(Tracks tracks) {
+        // Without a playable video track no first frame would ever close the loading screen.
+        if (!tracks.isEmpty() && !tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) {
+            complete(false, true);
+            return;
+        }
         menus.restoreAudio();
         tone.update(tracks);
     }
     @Override public void onIsPlayingChanged(boolean playing) {
-        video.setKeepScreenOn(playing);
         if (playing && visible()) showPanel();
+    }
+    @Override public void onEvents(Player current, Player.Events events) {
+        int state = current.getPlaybackState();
+        video.setKeepScreenOn(current.getPlayWhenReady()
+            && (state == Player.STATE_BUFFERING || state == Player.STATE_READY));
     }
     @Override public void onPlayWhenReadyChanged(boolean ready, int reason) {
         updateToggle(ready);
@@ -482,7 +502,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 }
             }
             if (diagnostics.getVisibility() == View.VISIBLE) updateInfo();
-            handler.postDelayed(this, started ? 1000 : 250);
+            // Stay on second boundaries: a skipped second breaks the forecast and the chart.
+            handler.postDelayed(this, started ? 1000 - SystemClock.elapsedRealtime() % 1000 : 250);
         }
     };
 
@@ -664,7 +685,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                             timeline.setFocusable(true);
                             timeline.requestFocus();
                         }
-                    } else {
+                    } else if (timeline.hasFocus() || !panel.hasFocus()) {
                         (previousAction != null ? previousAction : toggle).requestFocus();
                         timeline.setFocusable(false);
                         previousAction = null;
@@ -674,7 +695,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 if (!timeline.hasFocus()) {
+                    boolean opening = down && !visible();
                     if (down) showPanel();
+                    if (opening) return true;
                     break;
                 }
                 // On the timeline use our preview, not DefaultTimeBar's own key handling.
@@ -694,7 +717,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_DPAD_CENTER:
                 if (visible() && !timeline.hasFocus() && panel.hasFocus()) break;
-                if (first) togglePlay();
+                if (first) {
+                    if (preview >= 0) commitPreview.run();
+                    else togglePlay();
+                }
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
             case KeyEvent.KEYCODE_SPACE:

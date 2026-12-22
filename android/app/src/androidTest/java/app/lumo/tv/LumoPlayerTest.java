@@ -120,7 +120,12 @@ public class LumoPlayerTest {
                 });
             }
             scenario.onActivity(activity -> activity.onBackPressed());
+            // The first press only opens the hidden panel.
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            scenario.onActivity(activity -> assertTrue(
+                ((android.widget.LinearLayout)activity.findViewById(R.id.actions)).getChildAt(1).hasFocus()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             Thread.sleep(650);
             scenario.onActivity(activity -> {
                 android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
@@ -216,6 +221,76 @@ public class LumoPlayerTest {
                     if (mode.equals("timer")) assertTrue(android.os.SystemClock.elapsedRealtime() - start >= 10000);
                 }
             }
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    private static void key(LumoPlayerActivity activity, int code) {
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    private static androidx.media3.common.Player player(LumoPlayerActivity activity) {
+        return ((androidx.media3.ui.PlayerView) activity.findViewById(R.id.video)).getPlayer();
+    }
+
+    @Test public void confirmSeekAndKeepChoicesAfterReturn() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("playerUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Intent intent = new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class)
+            .setData(Uri.parse(url)).putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+            });
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(intent)) {
+            scenario.onActivity(activity -> assertTrue("Awake while loading",
+                activity.findViewById(R.id.video).getKeepScreenOn()));
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            scenario.onActivity(activity -> {
+                long before = player(activity).getCurrentPosition();
+                key(activity, KeyEvent.KEYCODE_DPAD_UP);
+                key(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
+                key(activity, KeyEvent.KEYCODE_DPAD_CENTER);
+                assertTrue("OK seeks at once", player(activity).getCurrentPosition() >= before + 9500);
+                assertTrue("OK does not pause", player(activity).getPlayWhenReady());
+                player(activity).setPlaybackSpeed(1.25f);
+                player(activity).setTrackSelectionParameters(player(activity).getTrackSelectionParameters()
+                    .buildUpon().setPreferredTextLanguage("uk").build());
+            });
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED);
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED);
+            ready.clear();
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            scenario.onActivity(activity -> {
+                assertEquals(1.25f, player(activity).getPlaybackParameters().speed, .001f);
+                assertEquals("uk", player(activity).getTrackSelectionParameters().preferredTextLanguages.get(0));
+                player(activity).pause();
+            });
+            instrumentation.waitForIdleSync();
+            scenario.onActivity(activity -> assertFalse("May sleep when paused",
+                activity.findViewById(R.id.video).getKeepScreenOn()));
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    // Pass -e audioUrl with a file that has no video track.
+    @Test public void missingVideoEndsWithError() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("audioUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url)))) {
+            for (int i = 0; i < 150 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                Thread.sleep(100);
+            assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
+            assertTrue(scenario.getResult().getResultData().getBooleanExtra("error", false));
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }
