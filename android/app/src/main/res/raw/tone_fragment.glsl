@@ -3,6 +3,13 @@
 precision highp float;
 uniform highp __samplerExternal2DY2YEXT source;
 uniform bool hlg, fullRange;
+uniform float scenePeak;
+#ifdef PROFILE5
+uniform highp sampler2D curveTable;
+uniform mat3 ipt, lms;
+uniform vec3 bias;
+
+#endif
 in vec2 uv;
 out vec4 pixel;
 
@@ -18,14 +25,26 @@ vec3 nits(vec3 v) {
 
 void main() {
     vec3 yuv = texture(source, uv).rgb;
+#ifdef PROFILE5
+    vec3 u = (yuv*1023.+.5)/1024.;
+    vec3 mapped = vec3(texture(curveTable,vec2(u.x,.5)).r,texture(curveTable,vec2(u.y,.5)).g,
+                       texture(curveTable,vec2(u.z,.5)).b);
+    vec3 cones = nits(clamp(ipt*(mapped-bias),0.,1.));
+    vec3 light = mat3(3.064397,-.656131,.017361, -2.165961,1.785569,-.047245,
+                     .101557,-.129440,1.029889) * lms * cones * (100./203.);
+#else
     yuv = fullRange ? yuv-vec3(0.,.5,.5) :
         (yuv*1023.-vec3(64.,512.,512.))/vec3(876.,896.,896.);
     vec3 rgb = yuv.xxx + vec3(1.4746*yuv.z, -.164553*yuv.y-.571353*yuv.z, 1.8814*yuv.y);
     vec3 light = nits(clamp(rgb,0.,1.));
+#endif
     // Linear BT.2020 to BT.709, then a soft shoulder above 50 nits.
     vec3 c = mat3(1.6605,-.1246,-.0182, -.5876,1.1329,-.1006, -.0728,-.0083,1.1187)*light;
     float y = dot(light, vec3(.2627,.678,.0593));
-    c *= y <= 50. ? .01 : (1.-25./y)/y;
+    // Keep shadows unchanged. Adapt the shoulder to the HDR10+ scene maximum.
+    float knee = !hlg && scenePeak > 0. ? mix(80., 40., smoothstep(100., 2000., scenePeak)) : 50.;
+    float span = 100. - knee;
+    c *= y <= knee ? .01 : (1. - .01 * span * span / (span + y - knee)) / y;
     // Fit out-of-gamut highlights into SDR without clipping individual channels.
     float gray = dot(c, vec3(.2126,.7152,.0722));
     float peak = max(max(c.r,c.g),c.b);

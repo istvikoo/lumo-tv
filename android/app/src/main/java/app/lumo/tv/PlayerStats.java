@@ -38,6 +38,7 @@ final class PlayerStats implements AnalyticsListener {
     private String videoDecoder = UNKNOWN, audioDecoder = UNKNOWN;
     private String videoKind = "", audioKind = "";
     private volatile Format hdrPlusFormat;
+    volatile float scenePeak;
     private Format lastInput;
     private Format reportedVideo;
     private ColorInfo reportedColor;
@@ -69,30 +70,57 @@ final class PlayerStats implements AnalyticsListener {
             player.getPlaybackState() == Player.STATE_BUFFERING, nearEnd);
     }
 
-    PlayerStats(Context localized, ExoPlayer player, long fileBytes) {
+    final PlayerRenderers renderers;
+
+    PlayerStats(Context localized, ExoPlayer player, long fileBytes, PlayerRenderers renderers) {
+        this.renderers = renderers;
         this.context = localized;
         this.player = player;
         this.fileBytes = fileBytes;
         player.addAnalyticsListener(this);
         // Playback thread. Do not retain codec-owned buffers or update UI here.
         player.setVideoFrameMetadataListener((pts, release, input, output) -> {
+            renderers.frame(pts);
             if (lastInput != input) {
                 lastInput = input;
                 hdrPlusFormat = null;
+                scenePeak = 0;
             }
-            if (hdrPlusFormat == null && hasHdrPlus(output)) hdrPlusFormat = input;
+            ByteBuffer data = hdrPlus(output);
+            if (data != null) {
+                hdrPlusFormat = input;
+                scenePeak = maxScl(data);
+            }
         });
     }
 
-    private static boolean hasHdrPlus(MediaFormat output) {
+    private static ByteBuffer hdrPlus(MediaFormat output) {
         if (Build.VERSION.SDK_INT < 29 || output == null
-                || !output.containsKey(MediaFormat.KEY_HDR10_PLUS_INFO)) return false;
+                || !output.containsKey(MediaFormat.KEY_HDR10_PLUS_INFO)) return null;
         try {
             ByteBuffer data = output.getByteBuffer(MediaFormat.KEY_HDR10_PLUS_INFO);
-            return data != null && data.hasRemaining();
+            return data != null && data.hasRemaining() ? data : null;
         } catch (ClassCastException ignored) {
-            return false;
+            return null;
         }
+    }
+
+    // ST 2094-40, one window without a targeted-display peak grid. MaxSCL units are 0.1 nit.
+    static float maxScl(ByteBuffer data) {
+        int p = data.position();
+        if (data.remaining() < 18 || (data.get(p) & 255) != 0xb5 || data.get(p+1) != 0
+                || data.get(p+2) != 60 || data.get(p+3) != 0 || data.get(p+4) != 1
+                || data.get(p+5) != 4 || data.get(p+6) != 1 || (data.get(p+7) & 192) != 64
+                || (data.get(p+10) & 4) != 0) return 0;
+        int bit = 7 * 8 + 2 + 27 + 1;
+        int peak = 0;
+        for (int channel = 0; channel < 3; channel++) {
+            int value = 0;
+            for (int i = 0; i < 17; i++, bit++)
+                value = (value << 1) | ((data.get(p + bit / 8) >> (7 - bit % 8)) & 1);
+            peak = Math.max(peak, value);
+        }
+        return peak <= 100000 ? peak / 10f : 0;
     }
 
     private String decoderKind(String name) {
@@ -263,7 +291,9 @@ final class PlayerStats implements AnalyticsListener {
     // Matroska may omit Colour even when the HEVC SPS carries the transfer function.
     static ColorInfo streamColor(Format video) {
         ColorInfo color = video.colorInfo;
-        if (!MimeTypes.VIDEO_H265.equals(video.sampleMimeType)
+        boolean dvBase = MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)
+            && video.codecs != null && video.codecs.matches("(dvhe|dvh1|hev1|hvc1)\\.0[78]\\..*");
+        if ((!MimeTypes.VIDEO_H265.equals(video.sampleMimeType) && !dvBase)
                 || (color != null && color.colorTransfer != Format.NO_VALUE
                     && color.colorSpace != Format.NO_VALUE && color.lumaBitdepth > 0)) return color;
         for (byte[] data : video.initializationData) {

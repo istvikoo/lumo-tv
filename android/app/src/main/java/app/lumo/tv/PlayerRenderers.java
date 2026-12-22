@@ -19,6 +19,13 @@ import java.nio.ByteBuffer;
 
 @UnstableApi
 final class PlayerRenderers extends DefaultRenderersFactory {
+    private final java.util.concurrent.ConcurrentHashMap<Long,DolbyCurve> curves = new java.util.concurrent.ConcurrentHashMap<>();
+    volatile DolbyCurve currentCurve;
+
+    void frame(long pts) {
+        DolbyCurve curve = curves.remove(pts);
+        if (curve != null) currentCurve = curve;
+    }
     PlayerRenderers(Context context) {
         super(context);
     }
@@ -34,6 +41,28 @@ final class PlayerRenderers extends DefaultRenderersFactory {
         // Amlogic must allocate texture-compatible buffers when switching to GPU output.
         renderers.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(context, selector,
                 joiningMs, fallback, handler, listener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY) {
+            private boolean profile5;
+
+            @Override protected androidx.media3.exoplayer.DecoderReuseEvaluation onInputFormatChanged(
+                    androidx.media3.exoplayer.FormatHolder holder) throws androidx.media3.exoplayer.ExoPlaybackException {
+                Format f = holder.format;
+                profile5 = f != null && f.codecs != null && f.codecs.matches("(dvhe|dvh1)\\.05\\..*");
+                curves.clear();
+                currentCurve = null;
+                return super.onInputFormatChanged(holder);
+            }
+
+            @Override protected void onQueueInputBuffer(androidx.media3.decoder.DecoderInputBuffer buffer)
+                    throws androidx.media3.exoplayer.ExoPlaybackException {
+                super.onQueueInputBuffer(buffer);
+                if (!profile5 || buffer.isEncrypted()) return;
+                DolbyCurve curve = DolbyCurve.read(buffer.data);
+                if (curve != null) {
+                    if (curves.size() >= 128) curves.clear();
+                    curves.put(buffer.timeUs - getOutputStreamOffsetUs(), curve);
+                }
+            }
+
             @Override protected boolean codecNeedsSetOutputSurfaceWorkaround(String name) {
                 return name.startsWith("OMX.amlogic.") || super.codecNeedsSetOutputSurfaceWorkaround(name);
             }

@@ -282,17 +282,18 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             http.setDefaultRequestProperties(Collections.singletonMap("Authorization", auth));
             stream = stream.newBuilder().username("").password("").build();
         }
-        player = new ExoPlayer.Builder(this, new PlayerRenderers(this)).setLoadControl(load)
+        PlayerRenderers renderers = new PlayerRenderers(this);
+        player = new ExoPlayer.Builder(this, renderers).setLoadControl(load)
             .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000)
             .setAudioAttributes(AudioAttributes.DEFAULT, true).setHandleAudioBecomingNoisy(true).build();
-        stats = new PlayerStats(localized, player, getIntent().getLongExtra("fileBytes", 0));
+        stats = new PlayerStats(localized, player, getIntent().getLongExtra("fileBytes", 0), renderers);
         http.setTransferListener(stats.transfer);
         torrent = new TorrentStats(localized, client, stream, auth);
         menus = new PlayerMenus(localized, player, getIntent().getIntExtra("series", 0),
             localized.getResources().getConfiguration().locale.toLanguageTag());
         connectEpisodes();
         video.setPlayer(player);
-        tone = new ToneMapper(localized, player, video);
+        tone = new ToneMapper(localized, player, video, stats);
         updateToggle(autoplay);
         player.addListener(this);
         var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
