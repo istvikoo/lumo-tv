@@ -56,7 +56,7 @@ public class PlayerSeasonsTest {
             await(home, "!!seasonTest.ready");
             test.runOnMainSync(() -> {
                 LinearLayout actions = player.findViewById(R.id.actions);
-                actions.getChildAt(3).performClick();
+                actions.findViewWithTag(R.string.playback_episodes).performClick();
             });
             await(home, "!!seasonTest.updated");
             test.waitForIdleSync();

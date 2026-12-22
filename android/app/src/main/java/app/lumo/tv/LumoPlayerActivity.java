@@ -3,8 +3,8 @@ package app.lumo.tv;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.res.Configuration;
-import android.content.res.ColorStateList;
-import android.view.Gravity;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.widget.ImageButton;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
@@ -18,7 +18,6 @@ import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -43,7 +42,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.SeekParameters;
-import androidx.media3.ui.DefaultTimeBar;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.TimeBar;
 
@@ -73,7 +71,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private boolean rendered;
     private static final OkHttpClient client = new OkHttpClient();
     private ImageButton toggle;
-    private DefaultTimeBar timeline;
+    private PlayerTimeBar timeline;
+    private TextView actionLabel;
+    private LinearLayout badges;
+    private ImageButton next;
+    private boolean panelShown;
     private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
     private View previousAction;
@@ -131,41 +133,44 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         timeline = findViewById(R.id.timeline);
         // DefaultTimeBar enables focus in its constructor. Only Up should enter it.
         timeline.setFocusable(false);
-        timeline.setOnFocusChangeListener((view, focused) -> {
-            timeline.setScrubberColor(focused ? 0xffffffff : 0xffffb400);
-            timeline.setUnplayedColor(focused ? 0x90ffffff : 0x50ffffff);
-        });
-        ((TextView)findViewById(R.id.movie_title)).setText(getIntent().getStringExtra("title"));
+        actionLabel = findViewById(R.id.action_label);
+        badges = findViewById(R.id.badges);
+        String heading = getIntent().getStringExtra("heading"), subtitle = getIntent().getStringExtra("subtitle");
+        ((TextView)findViewById(R.id.movie_title)).setText(heading != null ? heading : getIntent().getStringExtra("title"));
+        TextView second = findViewById(R.id.movie_subtitle);
+        second.setText(subtitle);
+        second.setVisibility(subtitle == null || subtitle.isEmpty() ? View.GONE : View.VISIBLE);
         LinearLayout row = findViewById(R.id.actions);
-        icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
+        // The remote has its own Back.
+        boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        if (tv) findViewById(R.id.loading_back).setVisibility(View.GONE);
+        else icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
         toggle = icon(row, R.string.playback_pause, R.drawable.playback_pause, this::togglePlay);
-        toggle.setSelected(true);
+        next = icon(row, R.string.playback_next, R.drawable.playback_next,
+            () -> complete(false, false, episodeIndex + 1));
+        next.setVisibility(View.GONE);
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         readEpisodes(getIntent().getExtras());
-        boolean labels = getResources().getConfiguration().screenWidthDp >= (episodes == null ? 880 : 1020) * Math.max(1f, getResources().getConfiguration().fontScale);
         if (episodes != null) {
-            action(row, labels, R.string.playback_episodes, R.drawable.playback_episodes,
-                () -> {
-                    menuOpened = true;
-                    PlayerMenus.Choice choose = index -> {
-                        if (index != episodeIndex) complete(false, false, index);
-                    };
-                    if (seasons == null) menus.episodes(episodes, episodeIndex, choose);
-                    else menus.seasons(episodes, seasons, episodeIndex, searching, choose);
-                });
+            icon(row, R.string.playback_episodes, R.drawable.playback_episodes, () -> {
+                menuOpened = true;
+                PlayerMenus.Choice choose = index -> {
+                    if (index != episodeIndex) complete(false, false, index);
+                };
+                if (seasons == null) menus.episodes(episodes, episodeIndex, choose);
+                else menus.seasons(episodes, seasons, episodeIndex, searching, choose);
+            });
         }
-        action(row, labels, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
-        action(row, labels, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
-        action(row, labels, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
-        icon(row, R.string.tone_title, R.drawable.playback_tone, () -> tone.menu(menus));
-        action(row, labels, R.string.playback_info, R.drawable.playback_info, this::toggleInfo);
+        icon(row, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
+        icon(row, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
+        icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, this::toggleInfo));
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
                 cancelPreview();
                 scrubbing = true;
                 handler.removeCallbacks(hide);
             }
-            public void onScrubMove(TimeBar bar, long ms) { elapsed.setText(time(ms)); }
+            public void onScrubMove(TimeBar bar, long ms) { displayPosition(ms); }
             public void onScrubStop(TimeBar bar, long ms, boolean canceled) {
                 scrubbing = false;
                 if (!canceled && player != null) seek(ms);
@@ -194,48 +199,56 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private void addControl(LinearLayout row, View control, Runnable action, int width) {
+    private ImageButton icon(LinearLayout row, int label, int image, Runnable action) {
+        ImageButton control = new ImageButton(localized);
+        control.setTag(label);
+        control.setContentDescription(localized.getString(label));
+        if (Build.VERSION.SDK_INT >= 26) control.setTooltipText(control.getContentDescription());
+        control.setImageResource(image);
+        control.setImageTintList(androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink));
         control.setBackgroundResource(R.drawable.playback_focus);
         control.setStateListAnimator(null);
         control.setOnClickListener(v -> { showPanel(); action.run(); });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, dp(48));
+        control.setOnFocusChangeListener((v, focused) -> showLabel(focused ? v : null));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
         if (row.getChildCount() > 0) params.setMarginStart(dp(10));
         row.addView(control, params);
-    }
-
-    private ImageButton icon(LinearLayout row, int label, int image, Runnable action) {
-        ImageButton control = new ImageButton(localized);
-        control.setContentDescription(localized.getString(label));
-        control.setImageResource(image);
-        control.setImageTintList(androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink));
-        addControl(row, control, action, dp(48));
         return control;
     }
 
-    private void action(LinearLayout row, boolean labels, int label, int image, Runnable action) {
-        if (!labels) {
-            icon(row, label, image, action);
-            return;
+    /** The name of the focused button, centered below it. */
+    private void showLabel(View focused) {
+        actionLabel.setText(focused == null ? "" : focused.getContentDescription());
+        if (focused == null) return;
+        actionLabel.post(() -> {
+            float center = findViewById(R.id.actions).getLeft() + focused.getLeft() + focused.getWidth() / 2f;
+            float half = actionLabel.getPaint().measureText(actionLabel.getText().toString()) / 2;
+            actionLabel.setTranslationX(Math.max(half, Math.min(panel.getWidth() - half, center)) - half - actionLabel.getLeft());
+        });
+    }
+
+    private void showBadges() {
+        String text = android.text.TextUtils.join("\n", stats.badges());
+        if (text.equals(badges.getTag())) return;
+        badges.setTag(text);
+        badges.removeAllViews();
+        for (String name : stats.badges()) {
+            TextView badge = new TextView(this);
+            badge.setText(name);
+            badge.setTextSize(13);
+            badge.setTextColor(0xffb6bdcc);
+            badge.setBackgroundResource(R.drawable.playback_badge);
+            badge.setPadding(dp(8), dp(1), dp(8), dp(2));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+            params.setMarginStart(dp(6));
+            badges.addView(badge, params);
         }
-        Button control = new Button(localized);
-        control.setAllCaps(false);
-        control.setSingleLine();
-        control.setText(label);
-        control.setTextSize(15);
-        control.setGravity(Gravity.CENTER);
-        control.setPadding(dp(16), 0, dp(16), 0);
-        ColorStateList ink = androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink);
-        control.setTextColor(ink);
-        var drawable = getDrawable(image).mutate();
-        drawable.setTintList(ink);
-        control.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable, null, null, null);
-        control.setCompoundDrawablePadding(dp(8));
-        addControl(row, control, action, LinearLayout.LayoutParams.WRAP_CONTENT);
     }
 
     private void updateToggle(boolean playing) {
         toggle.setImageResource(playing ? R.drawable.playback_pause : R.drawable.playback_play);
         toggle.setContentDescription(localized.getString(playing ? R.string.playback_pause : R.string.playback_play));
+        if (toggle.hasFocus()) showLabel(toggle);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -244,6 +257,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
                 View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
             if (panel != null && visible()) showPanel();
+        } else if (panel != null && visible()) {
+            // A menu covers the right side. Leave only the video beside it.
+            handler.removeCallbacks(hide);
+            fade(panel, false, null);
         }
     }
 
@@ -254,6 +271,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         seasons = data.getIntArray("seasons");
         searching = data.getBoolean("searching");
         autoNext = data.getBoolean("autoNext");
+        next.setVisibility(episodes != null && autoNext && episodeIndex + 1 < episodes.length ? View.VISIBLE : View.GONE);
     }
 
     private void connectEpisodes() {
@@ -468,11 +486,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (!ready) showPanel();
     }
 
-    private static String time(long ms) {
-        long s = Math.max(0, ms / 1000);
-        return String.format(Locale.ROOT, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60);
-    }
-
     // Stop only a real stall. A paused stream or a growing buffer can wait indefinitely.
     private boolean stalled() {
         if (!player.getPlayWhenReady() || player.getPlaybackState() != Player.STATE_BUFFERING) {
@@ -515,7 +528,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 timeline.setDuration(duration > 0 ? duration : C.TIME_UNSET);
                 timeline.setBufferedPosition(player.getBufferedPosition());
                 displayPosition(preview >= 0 ? preview : position);
-                length.setText(duration > 0 ? time(duration) : "–");
+                showBadges();
             }
             if (loading.getVisibility() == View.VISIBLE) {
                 torrent.refresh(2000);
@@ -551,7 +564,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             if (preview < 0 && !scrubbing && !diagnostics.isShown()) {
                 long buffered = player.getTotalBufferedDuration();
                 int pct = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
-                seekStatus.setText(time(player.getCurrentPosition()) + "   ·   " +
+                seekStatus.setText(PlayerTimeBar.time(player.getCurrentPosition()) + "   ·   " +
                     localized.getString(R.string.playback_wait) + (buffered > 0 ? " " + pct + "%" : ""));
                 seekStatus.setVisibility(View.VISIBLE);
             } else seekStatus.setVisibility(View.GONE);
@@ -608,13 +621,30 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     private void displayPosition(long ms) {
-        elapsed.setText(time(ms));
+        if (player == null) return;
+        boolean moving = preview >= 0 || scrubbing;
+        timeline.setMoving(moving);
         timeline.setPosition(ms);
+        // The bubble shows the target. The line below keeps the real position.
+        long now = moving ? player.getCurrentPosition() : ms;
+        elapsed.setText(PlayerTimeBar.time(now));
+        long left = duration - now;
+        long ends = System.currentTimeMillis() + (long)(left / player.getPlaybackParameters().speed);
+        length.setText(duration <= 0 ? "" : localized.getString(R.string.playback_remaining,
+            PlayerTimeBar.time(left), android.text.format.DateFormat.getTimeFormat(this).format(ends)));
     }
 
-    private boolean visible() { return panel.getVisibility() == View.VISIBLE; }
+    private boolean visible() { return panelShown; }
+
+    private void fade(View view, boolean shown, Runnable end) {
+        var animation = view.animate().alpha(shown ? 1 : 0).translationY(shown ? 0 : dp(12)).setDuration(shown ? 180 : 150);
+        // An interrupted fade must not run the old end action.
+        animation.withEndAction(end).withLayer();
+    }
+
     private final Runnable hide = () -> {
-        panel.setVisibility(View.GONE);
+        panelShown = false;
+        fade(panel, false, () -> { if (!panelShown) panel.setVisibility(View.GONE); });
         timeline.setFocusable(false);
         previousAction = null;
     };
@@ -622,7 +652,13 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private void showPanel() {
         if (loading.getVisibility() == View.VISIBLE) return;
         boolean opening = !visible();
-        panel.setVisibility(View.VISIBLE);
+        panelShown = true;
+        if (panel.getVisibility() != View.VISIBLE) {
+            panel.setAlpha(0);
+            panel.setTranslationY(dp(12));
+            panel.setVisibility(View.VISIBLE);
+        }
+        if (hasWindowFocus() && (opening || panel.getAlpha() < 1)) fade(panel, true, null);
         if (opening && !panel.isInTouchMode()) toggle.requestFocus();
         handler.removeCallbacks(hide);
         if (player != null && player.getPlayWhenReady() && preview < 0 && !scrubbing && hasWindowFocus())

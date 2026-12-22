@@ -18,6 +18,9 @@ export interface PlayerLoading {
   signal: AbortSignal;
   artwork?(): string;
   fileBytes?: number;
+  /** two lines for the panel of the Android player */
+  heading?: string;
+  subtitle?: string;
   episodes?: EpisodeMenu;
   scanEpisodes?(menuOpened: boolean, playing: boolean, send: (menu: EpisodeMenu) => void): void;
   requestStats?(id: number): void;

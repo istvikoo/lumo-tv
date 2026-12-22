@@ -9,4 +9,7 @@
     <string name="playback_buffer">Buffer</string>
     <string name="playback_seconds">s</string>
     <string name="playback_wait">Buffering…</string>
+    <string name="playback_next">Next episode</string>
+    <string name="playback_more">More</string>
+    <string name="playback_remaining">%1$s left · ends at %2$s</string>
 </resources>

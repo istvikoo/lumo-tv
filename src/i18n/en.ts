@@ -535,6 +535,7 @@ export const EN: Record<string, string> = {
   'Перевір перші й останні символи адреси перед надсиланням.': 'Check the first and last characters of the address before sending.',
   'Копіювати': 'Copy',
   'OVA / спешли': 'OVA / specials',
+  'Сезон {0}, серія {1}': 'Season {0}, episode {1}',
   'Сезон {0}': 'Season {0}',
   '⟳ Ще раз': '⟳ Try again',
   'Шукаю серії…': 'Looking for episodes…',

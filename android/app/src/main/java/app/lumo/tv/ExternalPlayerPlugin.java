@@ -175,6 +175,8 @@ public class ExternalPlayerPlugin extends Plugin {
         Intent intent = new Intent(getContext(), LumoPlayerActivity.class);
         intent.setData(Uri.parse(url));
         intent.putExtra("title", title);
+        intent.putExtra("heading", call.getString("heading"));
+        intent.putExtra("subtitle", call.getString("subtitle"));
         Object position = call.getData().opt("position");
         intent.putExtra("position", position instanceof Number ? ((Number) position).longValue() : 0L);
         int series = call.getInt("series", 0);

@@ -1,5 +1,6 @@
 // Run: npm run test:episodes
 import { episodeOf, episodeLabel } from '../src/episodes';
+import { episodeLine, realName } from '../src/episodeTitle';
 type C = [string, boolean, string, string | null];
 // [path, series?, torrentTitle, expected]
 const cases: C[] = [
@@ -39,6 +40,18 @@ for (const [p, series, title, exp] of cases) {
   const ok = got === exp;
   if (!ok) bad++;
   console.log(ok ? 'ok ' : 'BAD', String(got).padEnd(7), '←', p.slice(-70));
+}
+// the second line of the Android player
+for (const [got, exp] of [
+  [episodeLine('S01E02', 'Пілот'), 'Сезон 1, серія 2 · Пілот'],
+  [episodeLine('S01E02', ''), 'Сезон 1, серія 2'],
+  [episodeLine('S00E101', ''), 'OVA 1'],
+  [realName('Серія 2'), ''],
+  [realName('Episode 12'), ''],
+  [realName('Episode of Bardock'), 'Episode of Bardock'],
+]) {
+  if (got !== exp) bad++;
+  console.log(got === exp ? 'ok ' : 'BAD', got);
 }
 console.log(bad ? `${bad} FAILED` : "ALL PASSED");
 if (bad) process.exit(1);

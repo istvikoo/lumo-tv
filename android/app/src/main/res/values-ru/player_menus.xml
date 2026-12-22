@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="player_menu_audio">Аудиодорожки</string>
+    <string name="player_menu_audio">Озвучка</string>
     <string name="player_menu_subtitles">Субтитры</string>
     <string name="player_menu_speed">Скорость воспроизведения</string>
     <string name="player_menu_off">Выключено</string>
@@ -12,4 +12,5 @@
     <string name="playback_specials">Спецвыпуски</string>
     <string name="playback_season_searching">Поиск других сезонов…</string>
     <string name="playback_no_episodes">Нет серий</string>
+    <string name="player_menu_unsupported">не поддерживается</string>
 </resources>

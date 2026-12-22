@@ -123,18 +123,20 @@ public class LumoPlayerTest {
             // The first press only opens the hidden panel.
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             scenario.onActivity(activity -> assertTrue(
-                ((android.widget.LinearLayout)activity.findViewById(R.id.actions)).getChildAt(1).hasFocus()));
+                action(activity, R.string.playback_pause).hasFocus()));
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             Thread.sleep(650);
             scenario.onActivity(activity -> {
-                android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
-                assertTrue("Right moves to audio", actions.getChildAt(3).hasFocus());
+                assertTrue("Right moves to audio", action(activity, R.string.playback_audio).hasFocus());
                 androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
                 assertTrue(video.getPlayer().getCurrentPosition() < first.getLong("position") + 5000);
             });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
-            scenario.onActivity(activity -> assertTrue(activity.findViewById(R.id.timeline).hasFocus()));
+            scenario.onActivity(activity -> {
+                assertTrue(activity.findViewById(R.id.timeline).hasFocus());
+                assertEquals("No button name", 0, ((android.widget.TextView)activity.findViewById(R.id.action_label)).length());
+            });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             Thread.sleep(650);
             queue.clear();
@@ -143,13 +145,16 @@ public class LumoPlayerTest {
             assertTrue(next.getLong("position") >= first.getLong("position") + 9500);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             scenario.onActivity(activity -> {
-                android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
-                assertTrue("Down restores audio focus", actions.getChildAt(3).hasFocus());
+                assertTrue("Down restores audio focus", action(activity, R.string.playback_audio).hasFocus());
             });
             for (int i = 0; i < 2; i++)
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            // More, then its first row: speed.
             awaitPlayerFocus(scenario, false);
+            Thread.sleep(400);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            Thread.sleep(400);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
             instrumentation.waitForIdleSync();
@@ -160,6 +165,7 @@ public class LumoPlayerTest {
             });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             instrumentation.waitForIdleSync();
+            Thread.sleep(400);
             scenario.onActivity(activity -> assertFalse(activity.findViewById(R.id.panel).isShown()));
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
             for (int i = 0; i < 50 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
@@ -197,8 +203,7 @@ public class LumoPlayerTest {
                     long start = android.os.SystemClock.elapsedRealtime();
                     scenario.onActivity(activity -> {
                         if (menu) {
-                            android.widget.LinearLayout actions = activity.findViewById(R.id.actions);
-                            actions.getChildAt(3).performClick();
+                                        action(activity, R.string.playback_episodes).performClick();
                         } else {
                             androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
                             var player = video.getPlayer();
@@ -224,6 +229,10 @@ public class LumoPlayerTest {
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }
+    }
+
+    private static android.view.View action(LumoPlayerActivity activity, int label) {
+        return activity.findViewById(R.id.actions).findViewWithTag(label);
     }
 
     private static void key(LumoPlayerActivity activity, int code) {

@@ -270,7 +270,35 @@ final class PlayerStats implements AnalyticsListener {
             + (audio.averageBitrate > 0 ? " · " + rate(audio.averageBitrate) : "");
     }
 
-    private static String codec(Format format) {
+    /** Short facts for the panel: resolution, dynamic range, surround sound. */
+    java.util.List<String> badges() {
+        java.util.List<String> badges = new ArrayList<>();
+        Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        if (video != null) {
+            String size = resolution(video.width, video.height), range = shortRange(video, video.equals(hdrPlusFormat));
+            if (!size.isEmpty()) badges.add(size);
+            if (!range.isEmpty()) badges.add(range);
+        }
+        if (audio != null && audio.channelCount > 2) badges.add(audio.channelCount == 6 ? "5.1"
+            : audio.channelCount == 8 ? "7.1" : context.getString(R.string.stats_channels, audio.channelCount));
+        return badges;
+    }
+
+    // Films are often cropped, so either side may tell the class.
+    static String resolution(int width, int height) {
+        if (width >= 3200 || height >= 2000) return "4K";
+        if (width >= 1800 || height >= 1000) return "1080p";
+        if (width >= 1200 || height >= 700) return "720p";
+        return height > 0 ? height + "p" : "";
+    }
+
+    static String shortRange(Format video, boolean plus) {
+        String range = dynamicRange(video, plus);
+        for (String name : new String[]{"Dolby Vision", "HDR10+", "HDR10"}) if (range.startsWith(name)) return name;
+        return range.startsWith("HDR (HLG)") ? "HLG" : range.startsWith("HDR") ? "HDR" : "";
+    }
+
+    static String codec(Format format) {
         if (format.sampleMimeType == null) return UNKNOWN;
         switch (format.sampleMimeType) {
             case MimeTypes.VIDEO_H264: return "H.264";

@@ -8,6 +8,7 @@ import { img } from '../api/tmdb';
 import { current, type Screen } from '../router';
 import { getPosition, getProgress, isWatched, updateProgress, watchedEpisodes, watchKey, type Card } from '../store';
 import { episodeLabel, episodeOf, epName } from '../episodes';
+import { episodeLine, episodeTitle } from '../episodeTitle';
 import { animeEpisode, fixLabel } from '../anime';
 import { animeOf } from '../api/anilist';
 import { play, type Play } from '../playback';
@@ -165,6 +166,8 @@ export async function openTorrent(s: Screen, card: Card, torrent: Torrent, opts:
 
 async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: () => boolean, status?: Wait['status']): Promise<Ready | null> {
   const { link, title } = torrent;
+  const expected = opts.target || getProgress(card)?.label;
+  if (platform === 'android' && embeddedPlayer() && expected) void episodeTitle(card, expected);
   const readd = link ? async () => (await ts.add(link, card.title, img(card.poster, 'w342'))).hash : undefined;
   const [r, anime] = await Promise.all([ts.waitFiles(torrent.hash, gone, readd, undefined, status), animeOf(card)]);
   if (gone()) return null;
@@ -264,6 +267,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     scanEpisodes: queue?.scanEpisodes,
     artwork: preview?.artwork,
     fileBytes: x.file.length,
+    heading: card.title,
     async requestStats(id) {
       if (pendingStats) return;
       pendingStats = true;
@@ -294,6 +298,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   let failed = false;
   let stopped = opts.from;
   try {
+    if (preview && platform === 'android' && x.label) {
+      // It was asked for while the torrent was being prepared. Never hold the video for a name.
+      const name = await Promise.race([episodeTitle(card, x.label), new Promise<string>((done) => setTimeout(done, 400, ''))]);
+      loading.subtitle = episodeLine(x.label, name);
+    }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
     failed = result?.endBy === 'error';

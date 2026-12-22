@@ -49,6 +49,8 @@ final class ToneMapper {
         if (deferred) player.clearVideoSurfaceView(direct);
     }
 
+    String modeName() { return context.getResources().getStringArray(R.array.tone_modes)[mode]; }
+
     void menu(PlayerMenus menus) {
         menus.showMenu(R.string.tone_title, context.getResources().getStringArray(R.array.tone_modes),
             mode, selected -> {
