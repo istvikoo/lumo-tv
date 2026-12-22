@@ -24,6 +24,7 @@ import { t } from '../i18n';
 import { buffering, embeddedPlayer } from '../ui/buffering';
 import { openTorrents } from './torrents';
 import { askChoice } from '../ui/modal';
+import { sendPlayerStats } from '../platforms/desktop/player';
 import type { PlayerLoading } from '../player';
 
 export interface OpenOptions {
@@ -267,7 +268,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       pendingStats = true;
       const tor = await ts.get(torrent.hash).catch(() => null);
       pendingStats = false;
-      window.lumo?.playerStats?.(id, tor?.download_speed, tor?.active_peers,
+      sendPlayerStats(id, tor?.download_speed, tor?.active_peers,
         tor?.upload_speed, tor?.connected_seeders, tor?.loaded_size, tor?.torrent_size);
     },
     signal: controller.signal,

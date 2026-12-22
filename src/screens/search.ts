@@ -1,6 +1,6 @@
 import { h, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
-import { askText } from '../ui/modal';
+import { promptText } from '../ui/modal';
 import { keyboardEl } from '../ui/keyboard';
 import { gridEl, rowEl } from '../ui/card';
 import { homeRows, searchRow, tmdbReady } from '../api/tmdb';
@@ -9,7 +9,7 @@ import { read, settings, write, type Card } from '../store';
 import { openTorrents } from './torrents';
 import { contentReady, current, type Screen } from '../router';
 import { noKeyBox } from './sections';
-import { isAndroid, isDesktop } from '../platform';
+import { isDesktop } from '../platform';
 import { focusEl } from '../nav';
 import { t } from '../i18n';
 
@@ -229,7 +229,7 @@ export function searchScreen(): Screen {
   /** Android's own dialog: system keyboard and voice. */
   const system = async () => {
     const label = t('Назва фільму чи серіалу');
-    const v = isAndroid ? window.prompt(label, lastQuery) : await askText(label, lastQuery);
+    const v = await promptText(label, lastQuery);
     if (v !== null) setQuery(v, true);
   };
 

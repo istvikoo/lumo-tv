@@ -10,8 +10,8 @@ import { tmdb } from '../api/tmdb';
 import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
-import { SYSTEM_CHOICE, installedPlayers } from '../player';
-import { isDesktop, isAndroid, isWindows, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
+import { playerSettings } from '../ui/playerSettings';
+import { isDesktop, applyInputMode, canLocalTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
@@ -20,7 +20,7 @@ import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signe
 import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, fbSignOut, tvPairing, type FbAuth } from '../fb';
 import { qrSvg } from '../ui/qr';
 import { links, refreshLinks, walletUri, copyText } from '../links';
-import { askText, askChoice } from '../ui/modal';
+import { askText, askChoice, promptText } from '../ui/modal';
 import { available, canUpdate, checkUpdate, installUpdate, lastCheck } from '../update';
 import { t, locale, refreshLang } from '../i18n';
 
@@ -119,7 +119,7 @@ export function settingsScreen(): Screen {
     const shown = v ? (extra.secret ? '•'.repeat(Math.min(v.length, 10)) : v) : extra.placeholder || '—';
     return row(label, shown, async () => {
       const cur = String(settings()[key] ?? '');
-      const nv = isAndroid ? window.prompt(label, cur) : await askText(label, cur, extra.secret);
+      const nv = await promptText(label, cur, extra.secret);
       if (nv === null) return;
       saveSettings({ [key]: nv.trim() } as Partial<Settings>);
       redraw();
@@ -258,18 +258,7 @@ export function settingsScreen(): Screen {
 
   function watch(): HTMLElement[] {
     const out: HTMLElement[] = [];
-    if (isDesktop) {
-      out.push(desktopPlayerRow());
-      out.push(
-        note(
-          isWindows
-            ? t('«Авто» бере перший встановлений: VLC → PotPlayer → MPC-HC → MPC-BE → mpv.')
-            : t('«Авто» бере перший встановлений: IINA → VLC → Infuse → mpv.'),
-        ),
-      );
-    } else if (isAndroid) {
-      out.push(playerRow());
-    }
+    out.push(...playerSettings(row, note, redraw));
     out.push(
       choiceRow(t('Вважати переглянутим після'), 'watchedPercent',
         [50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100].map((n) => ({ id: String(n), label: `${n} %` })),
@@ -297,54 +286,6 @@ export function settingsScreen(): Screen {
     }
     out.push(note(t('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.')));
     return out;
-  }
-
-  /** Mac / Windows: the players this computer has (the main process looks for them), and «Авто». */
-  function desktopPlayerRow(): HTMLElement {
-    const cur = settings().desktopPlayer.trim();
-    const r = row(t('Плеєр'), cur ? '…' : t('Авто'), async () => {
-      const list = (await window.lumo!.players()).filter((p) => p.installed);
-      const now = settings().desktopPlayer.trim();
-      const v = await askChoice(t('Плеєр'), [{ id: '', label: t('Авто') }, ...list.map((p) => ({ id: p.id, label: p.name }))], now);
-      if (v === null || v === now) return;
-      saveSettings({ desktopPlayer: v });
-      redraw();
-    }, { key: 'desktopPlayer' });
-    const val = r.querySelector('.set-val') as HTMLElement;
-    if (cur)
-      window.lumo!.players().then((all) => {
-        const p = all.find((x) => x.id === cur);
-        val.textContent = p ? (p.installed ? p.name : t('{0} — не встановлено', p.name)) : t('Авто');
-      });
-    return r;
-  }
-
-  /** Android: only the players installed here, and the system's own choice. */
-  function playerRow(): HTMLElement {
-    const cur = settings().playerPkg.trim();
-    const r = row(t('Плеєр'), '…', async () => {
-      const list = await installedPlayers(true);
-      const now = settings().playerPkg.trim();
-      const gone = !!now && !list.some((p) => p.pkg === now);
-      const v = await askChoice(t('Плеєр'), [SYSTEM_CHOICE, ...list].map((p) => ({ id: p.pkg, label: p.name })), gone ? '' : now);
-      if (v === null || v === now) return;
-      saveSettings({ playerPkg: v });
-      redraw();
-    }, { key: 'playerPkg' });
-    const val = r.querySelector('.set-val') as HTMLElement;
-    const n = note(t('Вибраний відкривається одразу. Lumo Player і Vimu повідомляють, скільки переглянуто (для ✓ і «Продовжити»), інші можуть мовчати.'));
-    installedPlayers(true).then((list) => {
-      const p = list.find((x) => x.pkg === cur);
-      if (!cur) val.textContent = SYSTEM_CHOICE.name;
-      else if (p) val.textContent = p.name;
-      else {
-        val.textContent = SYSTEM_CHOICE.name;
-        n.textContent = t('Вибраного раніше плеєра тут немає, тому Android пропонує вибір. Вибери один зі списку.');
-      }
-      if (!list.length) n.textContent = t('Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.');
-    });
-    const box = h('div', null, r, n);
-    return box;
   }
 
   /** Trackers of the sources that are set up (the list is refreshed when it is opened). */
@@ -397,7 +338,7 @@ export function settingsScreen(): Screen {
   let pairing: { url: string; code: string } | null = null;
 
   const ask = async (label: string, secret = false) => {
-    const v = isAndroid ? window.prompt(label, '') : await askText(label, '', secret);
+    const v = await promptText(label, '', secret);
     return v === null ? null : v.trim();
   };
 
@@ -813,7 +754,7 @@ export function settingsScreen(): Screen {
       row(label, p[key] ? t('Так') : t('Ні'), () => update({ [key]: !p[key] }));
     const field = (label: string, key: 'host' | 'port' | 'user') =>
       row(label, p[key] || '—', async () => {
-        const input = isAndroid ? window.prompt(label, p[key]) : await askText(label, p[key]);
+        const input = await promptText(label, p[key]);
         if (input === null) return;
         const value = input.trim();
         if (key === 'host' && value.includes('://')) {

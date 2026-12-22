@@ -1,3 +1,4 @@
+import { isAndroid } from '../platforms';
 import { h } from './dom';
 import { focusEl, move } from '../nav';
 import { grabKeys } from '../input';
@@ -89,4 +90,9 @@ export function askChoice<T extends string>(
     });
     focusEl(box.querySelector<HTMLElement>('.btn.current') || box.querySelector<HTMLElement>('.btn')!);
   });
+}
+
+/** Android's system prompt supports the TV keyboard and voice input. */
+export async function promptText(label: string, value: string, secret = false) {
+  return isAndroid ? window.prompt(label, value) : askText(label, value, secret);
 }

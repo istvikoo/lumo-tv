@@ -1,7 +1,6 @@
 import { h } from './dom';
 import { focusEl } from '../nav';
-import { askText } from './modal';
-import { isAndroid } from '../platform';
+import { promptText } from './modal';
 import { t } from '../i18n';
 
 /**
@@ -32,7 +31,7 @@ export function textField(opts: {
       'data-autofocus': opts.autofocus ? '' : null,
       onclick: async () => {
         // TV: native Android dialog (system keyboard + voice); elsewhere: our own dialog
-        const v = isAndroid ? window.prompt(opts.label, opts.value()) : await askText(opts.label, opts.value(), opts.secret);
+        const v = await promptText(opts.label, opts.value(), opts.secret);
         if (v === null) return;
         opts.onChange(v.trim());
         render();

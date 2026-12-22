@@ -72,3 +72,7 @@ export const recover: RecoverPlayer = (p, complete, discard) => {
   if (p.last) complete({ code: -1, ...p.last });
   else discard();
 };
+
+export const desktopPlayers = () => window.lumo!.players();
+export const sendPlayerStats = (...stats: Parameters<NonNullable<import('./bridge').DesktopBridge['playerStats']>>) =>
+  window.lumo?.playerStats?.(...stats);
