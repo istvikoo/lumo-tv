@@ -28,7 +28,10 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 #include "Stats.h"
 
 @interface LumoControls : NSView
-@property NSString *title, *resolution, *range;
+@property NSString *title, *range, *rangeName;
+@property NSArray<NSString *> *badges;
+@property NSRect rangeRect;
+@property double nextBadges;
 @property (nonatomic, copy) NSDictionary *config;
 @property (weak) LumoTracks *panel;
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
@@ -78,7 +81,43 @@ static BOOL correctSeek(void) {
 
 #include "Episodes.h"
 
+static CGFloat badgeWidth(NSString *name) {
+    return ceil([name sizeWithAttributes:@{NSFontAttributeName:[NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightMedium]}].width) + 20;
+}
+
 @implementation LumoControls
+// Short facts, as PlayerStats.badges on Android: resolution, codec, frame rate, dynamic range, surround sound.
+- (void)updateBadges {
+    if (uptime() < _nextBadges) return;
+    _nextBadges = uptime() + 1;
+    NSMutableArray *found = [NSMutableArray array];
+    double width = metric("width"), height = metric("height");
+    // Films are often cropped, so either side may tell the class.
+    if (width >= 3200 || height >= 2000) [found addObject:@"4K"];
+    else if (width >= 1800 || height >= 1000) [found addObject:@"1080p"];
+    else if (width >= 1200 || height >= 700) [found addObject:@"720p"];
+    else if (height > 0) [found addObject:[NSString stringWithFormat:@"%.0fp", height]];
+    NSString *format = mpvText(@"video-format");
+    NSString *codec = @{@"h264":@"H.264", @"hevc":@"HEVC", @"av1":@"AV1", @"vp9":@"VP9", @"vp8":@"VP8",
+        @"mpeg2video":@"MPEG-2", @"mpeg4":@"MPEG-4", @"vc1":@"VC-1"}[format] ?: format.uppercaseString;
+    if (codec.length) [found addObject:codec];
+    double fps = metric("container-fps");
+    if (!(fps > 0)) fps = metric("estimated-vf-fps");
+    if (fps > 0) [found addObject:[NSString stringWithFormat:@"%.0f fps", fps]];
+    if (_range) {
+        BOOL pq = [mpvText(@"video-params/gamma") isEqual:@"pq"];
+        _rangeName = metric("current-tracks/video/dolby-vision-profile") > 0 ? @"Dolby Vision"
+            : !pq ? @"HLG" : metric("video-params/scene-max-r") > 0 ? @"HDR10+"
+            : [mpvText(@"video-params/primaries") isEqual:@"bt.2020"] ? @"HDR10" : @"HDR";
+        // Say so when the picture is converted.
+        [found addObject:[_range hasSuffix:@"SDR"] ? [_rangeName stringByAppendingString:@" → SDR"] : _rangeName];
+    }
+    double channels = metric("current-tracks/audio/demux-channel-count"); // NaN without sound
+    if (channels > 2) [found addObject:channels == 6 ? @"5.1" : channels == 8 ? @"7.1" : [NSString stringWithFormat:@"%.0f ch", channels]];
+    if ([found isEqual:_badges]) return;
+    _badges = found;
+    [self setNeedsDisplay:YES];
+}
 - (NSButton *)button:(NSString *)name size:(CGFloat)size action:(SEL)action x:(CGFloat)x y:(CGFloat)y {
     NSButton *button = [NSButton buttonWithImage:symbol(name, size) target:self action:action];
     button.bordered = NO;
@@ -280,15 +319,20 @@ static BOOL correctSeek(void) {
     [shade drawInRect:NSMakeRect(0,0,w,190) angle:90];
     [shade drawInRect:NSMakeRect(0,h-155,w,155) angle:270];
     NSString *subtitle = _config[@"subtitle"];
-    label(subtitle ? _config[@"heading"] : _title, NSMakeRect(80,h-(subtitle ? 74 : 82),w-(_range ? 400 : 260),30), 21, YES);
-    if (subtitle) label(subtitle, NSMakeRect(80,h-96,w-(_range ? 400 : 260),20), 14, YES);
-    if (_range) {
-        pill(NSMakeRect(w-296,h-80,125,28), [NSColor colorWithWhite:1 alpha:0.14]);
-        label(_range, NSMakeRect(w-296,h-75,125,18), 13, NO);
-    }
-    if (_resolution) {
-        pill(NSMakeRect(w-159,h-80,129,28), [NSColor colorWithWhite:1 alpha:0.14]);
-        label(_resolution, NSMakeRect(w-159,h-75,129,18), 13, NO);
+    CGFloat titleWidth = w - 80 - 40;
+    for (NSString *name in _badges) titleWidth -= badgeWidth(name) + 6;
+    label(subtitle ? _config[@"heading"] : _title, NSMakeRect(80,h-(subtitle ? 74 : 82),titleWidth,30), 21, YES);
+    if (subtitle) label(subtitle, NSMakeRect(80,h-96,titleWidth,20), 14, YES);
+    CGFloat x = w - 24;
+    _rangeRect = NSZeroRect;
+    for (NSString *name in _badges.reverseObjectEnumerator) {
+        CGFloat width = badgeWidth(name);
+        x -= width;
+        NSRect rect = NSMakeRect(x,h-80,width,26);
+        pill(rect, [NSColor colorWithWhite:1 alpha:0.14]);
+        label(name, NSMakeRect(x,h-76,width,18), 13, NO);
+        if (_range && [name hasPrefix:_rangeName]) _rangeRect = rect;
+        x -= 6;
     }
     NSRect bar = self.track;
     double fraction = _duration > 0 ? MIN(1, MAX(0, _position/_duration)) : 0;
@@ -349,6 +393,7 @@ static BOOL correctSeek(void) {
     }
     int paused = 0;
     mpv_get_property(player, "pause", MPV_FORMAT_FLAG, &paused);
+    if (holding) paused = 0; // waiting for data is not a pause
     if (_paused != paused) {
         _paused = paused;
         _pauseButton.image = symbol(paused ? @"play.fill" : @"pause.fill", 25);
@@ -374,15 +419,7 @@ static BOOL correctSeek(void) {
         mpv_set_property_async(player, 0, "sub-pos", MPV_FORMAT_DOUBLE, &pos);
     }
     if (_hiddenControls) return;
-    if (!_resolution) {
-        int64_t width = 0, height = 0;
-        mpv_get_property(player, "width", MPV_FORMAT_INT64, &width);
-        mpv_get_property(player, "height", MPV_FORMAT_INT64, &height);
-        if (width > 0 && height > 0) {
-            _resolution = [NSString stringWithFormat:@"%lld × %lld", width, height];
-            [self setNeedsDisplay:YES];
-        }
-    }
+    [self updateBadges];
     _buffered = 0;
     mpv_get_property(player, "demuxer-cache-duration", MPV_FORMAT_DOUBLE, &_buffered);
     BOOL full = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
@@ -404,6 +441,8 @@ static BOOL correctSeek(void) {
     if (_duration <= 0 || [mpvText(@"seekable") isEqual:@"no"]) return;
     target = MIN(_duration, MAX(0, target));
     _keyTarget = target;
+    // Outside the buffer: do not play a scrap of sound before the wait.
+    if (target < _position || target > metric("demuxer-cache-time") - 3) hold();
     [_stats beginSeek];
     // Land on a nearby keyframe instead of decoding up to the exact frame.
     seekGoal = target;
@@ -422,6 +461,8 @@ static BOOL correctSeek(void) {
 }
 - (void)toggle:(id)sender {
     [self wake];
+    // Already paused inside: now it is the viewer's pause.
+    if (holding) return stopWaiting();
     mpv_command_string(player, "cycle pause");
 }
 - (void)full:(id)sender {

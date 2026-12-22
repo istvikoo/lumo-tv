@@ -13,16 +13,26 @@ static NSView *video;
 static NSOpenGLContext *glContext;
 static NSOpenGLPixelFormat *glFormat;
 static __weak NSResponder *previous;
+static BOOL landed;             // the seek has shown its frame, the data may still be short
 static BOOL stopped, presented, restarted, revealed;
 static BOOL finished;           // the chosen episode comes after the end of this one
 static BOOL windowedBefore;     // fullscreen was entered in the player, episodes ago
 static NSProgressIndicator *spinner;
+static NSView *waitView;        // the spinner and what it waits for, above the controls
+static NSTextField *waitLabel;
+static BOOL holding;            // paused by us until there is enough to go on
 
 // While the web loading screen is visible, let its Back button receive clicks.
 @interface LumoSurface : NSView
 @end
 @implementation LumoSurface
 - (NSView *)hitTest:(NSPoint)point { return revealed ? [super hitTest:point] : nil; }
+@end
+// Never takes a click.
+@interface LumoPill : NSView
+@end
+@implementation LumoPill
+- (NSView *)hitTest:(NSPoint)point { return nil; }
 @end
 static mpv_handle *player;
 static mpv_render_context *renderer;
@@ -41,6 +51,8 @@ static NSString *timestamp(int seconds) {
     return [NSString stringWithFormat:@"%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60];
 }
 
+static void stopWaiting(void);
+static void hold(void);
 #include "Controls.h"
 
 @interface LumoVideo : NSView
@@ -164,6 +176,7 @@ static NSString *timestamp(int seconds) {
     picture.forceSDR = !picture.forceSDR;
     picture.dirtyColor = YES;
     [picture updateColor];
+    controls.nextBadges = 0;
     [controls feedback:picture.forceSDR ? @"SDR" : (controls.config[@"autoMode"] ?: @"Auto")];
 }
 - (void)click {
@@ -171,8 +184,7 @@ static NSString *timestamp(int seconds) {
 }
 - (void)mouseDown:(NSEvent *)event {
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
-    if (controls.range && !controls.hiddenControls &&
-        NSPointInRect(point, NSMakeRect(NSWidth(self.bounds)-296,NSHeight(self.bounds)-80,125,28))) {
+    if (controls.range && !controls.hiddenControls && NSPointInRect(point, controls.rangeRect)) {
         [self toggleHDR];
         return;
     }
@@ -280,6 +292,8 @@ static void cleanup(void) {
     }
     [spinner stopAnimation:nil];
     spinner = nil;
+    waitView = nil;
+    waitLabel = nil;
     [overlay removeFromSuperview];
     if (previous) [window makeFirstResponder:previous];
     previous = nil;
@@ -299,7 +313,7 @@ static void cleanup(void) {
 // One stream per overlay. Keep extra headroom for the rest of an unstable
 // session so a full cache (idle reads) cannot cause oscillation.
 static struct {
-    double bytesPerSecond, nextSample, startupBegan;
+    double bytesPerSecond, nextSample;
     int slowSamples;
     BOOL expanded;
 } cacheState;
@@ -341,24 +355,6 @@ static void adaptForwardCache(void) {
     }
 }
 
-// Keep the cancellable loading screen up during a slow UHD start.
-// Use the actual queued duration, including after resuming partway through a file.
-static BOOL waitingForStartupBuffer(void) {
-    if (!cacheState.bytesPerSecond || [controls.config[@"immediate"] boolValue]) return NO;
-    double now = uptime();
-    if (!cacheState.startupBegan) {
-        if (!(metric("width") >= 3840 || metric("height") >= 2160)) return NO;
-        cacheState.startupBegan = now;
-    }
-    double elapsed = now - cacheState.startupBegan;
-    if (elapsed >= 5) return NO;
-    double queued = metric("demuxer-cache-duration");
-    if (!(queued >= 0 && queued < 3)) return NO;
-    if (metric("duration") - metric("time-pos") <= queued + 0.5) return NO;
-    if (elapsed >= 2.25 && queued >= 1.5) return NO;
-    return !(queued >= 1 && metric("cache-speed") >= 1.6 * cacheState.bytesPerSecond);
-}
-
 // The stream broke off or nothing arrives. While the swarm delivers data, wait for it.
 static struct {
     double since, highWater, loadBegan;
@@ -372,6 +368,114 @@ static int waitKind(void) { // 0 none, 1 start, 2 seek, 3 stall
     if (!revealed) return 1;
     if (controls.stats.seekStart) return 2;
     return stream.reloading || controls.stats.buffering ? 3 : 0;
+}
+
+// How much to collect before playing, as StreamLoadControl does on Android. libmpv goes on
+// after a second of data, so a slow stream would stop again at once.
+static struct {
+    double since, initial, firstData, firstAhead, seek;
+    int fast;
+    BOOL deficit;
+} refill;
+
+static double queued(void) {
+    double value = metric("demuxer-cache-duration");
+    return value > 0 ? value / controls.playbackRate : 0;
+}
+
+static double baseReserve(int kind, double demand, double read) {
+    BOOL known = demand > 0 && read > 0, slow = known && read < demand * 1.25;
+    if (kind == 2) return !known ? 1.5 : slow ? 2.5 : demand >= 2e6 ? 1.8 : 0.9;
+    if (kind == 3) return slow ? 5 : 3;
+    return !known ? 1.5 : read >= demand * 2 ? 0.9 : slow ? 3 : 1.5;
+}
+
+// Judge the new place on its own: the speed before the seek may describe a full, idle buffer.
+static double seekReserve(double base, double delay, double elapsed, double gained, BOOL heavy) {
+    // A delayed range may arrive in a fast burst followed by another gap.
+    if (delay >= 1) return 4.5;
+    if (elapsed < 0.25) return base;
+    if (gained >= elapsed * 2.5) return heavy ? 1.4 : 0.75;
+    if (gained < elapsed * 1.25) return 4.5;
+    return heavy ? 1.8 : 0.9;
+}
+
+static double reserve(double ahead) {
+    int kind = waitKind();
+    double now = uptime(), demand = cacheState.bytesPerSecond * controls.playbackRate;
+    double target = baseReserve(kind, demand, metric("cache-speed"));
+    if (ahead <= 0) return target;
+    if (kind == 2) {
+        if (refill.seek != controls.stats.seekStart) {
+            memset(&refill, 0, sizeof(refill));
+            refill.seek = controls.stats.seekStart;
+            refill.firstData = now;
+            refill.firstAhead = ahead;
+        }
+        target = seekReserve(target, refill.firstData - refill.seek, now - refill.firstData,
+                             ahead - refill.firstAhead, demand <= 0 || demand >= 2e6);
+    }
+    // One fast batch after a long pause is not a recovery yet.
+    if (!refill.since || ahead < refill.initial) {
+        refill.since = now;
+        refill.initial = ahead;
+        refill.fast = 0;
+        refill.deficit = NO;
+    }
+    double elapsed = now - refill.since;
+    if (elapsed >= 0.75) {
+        double gained = ahead - refill.initial;
+        refill.fast = gained >= 1.5 * elapsed ? refill.fast + 1 : 0;
+        if (gained < elapsed) refill.deficit = YES;
+        else if (refill.fast >= 2) refill.deficit = NO;
+        refill.since = now;
+        refill.initial = ahead;
+    }
+    return refill.deficit ? MAX(target, 8.5) : refill.fast >= 2 ? MIN(target, 3) : target;
+}
+
+static int waitPercent; // -1 = nothing has arrived
+static BOOL enough(void) {
+    if ([controls.config[@"immediate"] boolValue] || [controls.config[@"baseline"] boolValue]) return YES;
+    double ahead = queued(), target = reserve(ahead);
+    waitPercent = ahead > 0 ? MIN(99, (int)(100 * ahead / target)) : -1;
+    // The buffer is full, the rest of the file is here, or the stream broke off (then eof-reached follows).
+    BOOL full = [mpvText(@"demuxer-cache-idle") isEqual:@"yes"];
+    if (ahead < target && !full && metric("duration") - metric("time-pos") > ahead * controls.playbackRate + 0.5) return NO;
+    memset(&refill, 0, sizeof(refill));
+    return YES;
+}
+
+static void hold(void) {
+    if (holding || !revealed || controls.paused || [controls.config[@"immediate"] boolValue] ||
+        [controls.config[@"baseline"] boolValue]) return;
+    holding = YES;
+    mpv_set_property_string(player, "pause", "yes");
+}
+static void stopWaiting(void) {
+    holding = NO;
+    [controls.stats restart];
+    [controls.stats cachePaused:NO];
+}
+
+static void showWait(void) {
+    static double since;
+    int kind = waitKind();
+    if (kind < 2 || (controls.paused && !stream.reloading) || controls.previewingKey) since = 0;
+    else if (!since) since = uptime();
+    // Short waits would only flicker.
+    BOOL visible = since && uptime() - since >= 0.3;
+    if (waitView.hidden == !visible && !visible) return;
+    waitView.hidden = !visible;
+    if (!visible) return [spinner stopAnimation:nil];
+    [spinner startAnimation:nil];
+    NSString *text = controls.config[@"buffering"] ?: @"…";
+    if (waitPercent > 0 && !stream.reloading) text = fill(controls.config[@"bufferingPercent"], @[@(waitPercent)]);
+    if (kind == 2) text = [NSString stringWithFormat:@"%@   ·   %@", timestamp(controls.keyTarget), text];
+    waitLabel.stringValue = text;
+    CGFloat width = ceil(waitLabel.fittingSize.width) + 4;
+    waitLabel.frame = NSMakeRect(46,12,width,20);
+    waitView.frame = NSMakeRect(NSMidX(overlay.bounds) - (width+64)/2, NSMidY(overlay.bounds) - 22, width+64, 44);
 }
 
 // Stop only a real stall. A paused stream or a growing buffer can wait indefinitely.
@@ -432,13 +536,22 @@ static int pollPlayer(void) {
         }
         if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             restarted = YES;
-            stream.reloading = NO;
-            if (!correctSeek()) [controls.stats restart];
+            // The wait ends below, when enough has arrived.
+            if (!correctSeek()) {
+                landed = YES;
+                if (stream.reloading) [controls.stats cachePaused:YES];
+                stream.reloading = NO;
+            }
         }
         if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             mpv_event_property *change = event->data;
             if (change->format == MPV_FORMAT_FLAG && change->data)
-                [controls.stats cachePaused:*(int *)change->data];
+            {
+                // libmpv takes a second of data for enough.
+                if (*(int *)change->data) [controls.stats cachePaused:YES];
+                if (controls.stats.buffering) hold();
+                if (!*(int *)change->data && !holding) [controls.stats cachePaused:NO];
+            }
         }
         if (event->event_id == MPV_EVENT_END_FILE) {
             mpv_event_end_file *end = event->data;
@@ -451,7 +564,8 @@ static int pollPlayer(void) {
         }
     }
     if (presented) [(LumoPicture *)video.layer updateColor];
-    if (!revealed && presented && restarted && !waitingForStartupBuffer()) {
+    if (!revealed && presented && restarted && enough()) {
+        landed = NO;
         mpv_set_property_string(player, "pause", "no");
         controls.stats.firstFrame = uptime() - controls.stats.started;
         revealed = YES;
@@ -463,8 +577,15 @@ static int pollPlayer(void) {
         } completionHandler:nil];
     }
     if (stalled()) return 3;
-    if (revealed && (controls.stats.buffering || stream.reloading)) [spinner startAnimation:nil];
-    else [spinner stopAnimation:nil];
+    if (revealed && !stream.reloading && (landed || holding) && (landed || !controls.stats.seekStart)) {
+        if (enough()) {
+            BOOL held = holding;
+            landed = NO;
+            stopWaiting();
+            if (held) mpv_set_property_string(player, "pause", "no");
+        } else hold();
+    }
+    showWait();
     int ended = 0;
     mpv_get_property(player, "eof-reached", MPV_FORMAT_FLAG, &ended);
     // keep-open sends no END_FILE: a stream broken before its first frame would load forever.
@@ -504,7 +625,9 @@ static int pollPlayer(void) {
 static BOOL start(NSView *host, const char *url, double from, NSDictionary *config) {
     double began = uptime();
     BOOL continuing = chosen != nil;
-    stopped = presented = restarted = revealed = finished = NO;
+    stopped = presented = restarted = revealed = finished = holding = landed = NO;
+    waitPercent = -1;
+    memset(&refill, 0, sizeof(refill));
     menuOpened = creditsDismissed = skipOffered = NO;
     chosen = nil;
     seekGoal = -1;
@@ -519,11 +642,11 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
-    // A track switch can make mpv demux the same MKV clusters again. Keep the
-    // original bytes behind the demuxer (up to 192 MiB ahead plus seek margin).
+    // Some room to demux the same MKV clusters again after a track switch. Keep it small:
+    // libmpv downloads everything on the way of a forward seek shorter than this buffer.
     NSString *extension = [NSURL URLWithString:@(url)].pathExtension.lowercaseString;
     if ([extension isEqual:@"mkv"] && ![config[@"baseline"] boolValue])
-        mpv_set_option_string(player, "stream-buffer-size", "256MiB");
+        mpv_set_option_string(player, "stream-buffer-size", "4MiB");
     // Bound speculative reads until FILE_LOADED supplies the average bitrate.
     if (![config[@"baseline"] boolValue]) mpv_set_option_string(player, "demuxer-max-bytes", "32MiB");
     // Let the first frame establish the display color space before advancing the clock.
@@ -549,7 +672,6 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     overlay.layer.backgroundColor = NSColor.blackColor.CGColor;
     overlay.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     [host addSubview:overlay positioned:NSWindowAbove relativeTo:nil];
-    CGFloat width = overlay.bounds.size.width;
     NSOpenGLPixelFormatAttribute attrs[] = {NSOpenGLPFAAccelerated, NSOpenGLPFADoubleBuffer,
         NSOpenGLPFAOpenGLProfile, NSOpenGLProfileVersion3_2Core,
         NSOpenGLPFAColorFloat, NSOpenGLPFAColorSize, 64, NSOpenGLPFAAlphaSize, 16, 0};
@@ -576,11 +698,10 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     if (mpv_render_context_create(&renderer, player, params) < 0) return NO;
     mpv_render_context_set_update_callback(renderer, redraw, NULL);
 
-    spinner = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(width/2-16, overlay.bounds.size.height/2-16, 32, 32)];
+    spinner = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(16,12,20,20)];
     spinner.style = NSProgressIndicatorStyleSpinning;
+    spinner.controlSize = NSControlSizeSmall;
     spinner.displayedWhenStopped = NO;
-    spinner.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
-    [overlay addSubview:spinner];
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
     controls.startedFullscreen = !windowedBefore;
@@ -589,6 +710,17 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     mpv_observe_property(player, 1, "paused-for-cache", MPV_FORMAT_FLAG);
     controls.title = config[@"title"] ?: @"Lumo";
     [overlay addSubview:controls];
+    waitView = [[LumoPill alloc] initWithFrame:NSMakeRect(0,0,200,44)];
+    waitView.hidden = YES;
+    waitView.wantsLayer = YES;
+    waitView.layer.cornerRadius = 22;
+    waitView.layer.backgroundColor = [NSColor colorWithSRGBRed:0.065 green:0.075 blue:0.10 alpha:0.85].CGColor;
+    waitView.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
+    waitLabel = [NSTextField labelWithString:@""];
+    waitLabel.font = [NSFont monospacedDigitSystemFontOfSize:15 weight:NSFontWeightMedium];
+    [waitView addSubview:waitLabel];
+    [waitView addSubview:spinner];
+    [overlay addSubview:waitView];
     [controls showSound];
     acceptedMoves = window.acceptsMouseMovedEvents;
     window.acceptsMouseMovedEvents = YES;
@@ -663,7 +795,7 @@ static napi_value poll(napi_env env, napi_callback_info info) {
     }
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
-    if (!status && !revealed) mpv_get_property(player, "cache-buffering-state", MPV_FORMAT_INT64, &percent);
+    if (!status && !revealed) percent = waitPercent;
     BOOL playing = !status && revealed && !controls.paused && !controls.stats.buffering;
     // The rest of this file is here: the next episode may use the network.
     BOOL prepareNext = !status && card && !card.deadline &&

@@ -39,6 +39,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     episodeList: t('Серії'), season: t('Сезон {0}', '{0}'), specials: t('Спецвипуски'),
     searching: t('Пошук інших сезонів…'), episode: t('Серія {0}', '{0}'), episodeLine: t('Сезон {0}, серія {1}', '{0}', '{1}'),
     next: t('Наступна серія'), nextIn: t('Наступна серія через {0}', '{0}'), watch: t('Дивитись'), cancel: t('Скасувати'),
+    buffering: t('Буферизація…'), bufferingPercent: t('Буферизація · {0}%', '{0}'),
     chapters: t('Розділи'), chapter: t('Розділ {0}', '{0}'), skipIntro: t('Пропустити заставку'),
     nextChapter: t('Наступний розділ'), previousChapter: t('Попередній розділ'),
     playbackRate: t('Швидкість відтворення'),

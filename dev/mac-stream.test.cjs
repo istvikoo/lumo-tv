@@ -1,4 +1,4 @@
-// A slow or broken stream in the macOS player. Cases (stall, drop, cold) may be given as arguments. Run bash scripts/mac-player.sh first. Requires ffmpeg.
+// A slow or broken stream in the macOS player. Cases (stall, drop, cold, slow) may be given as arguments. Run bash scripts/mac-player.sh first. Requires ffmpeg.
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -25,12 +25,27 @@ async function test() {
   await win.loadURL('about:blank');
   const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
     '-t', '12', '-c:v', 'libx264', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 20000000 });
+  const film = !process.argv.includes('slow') && process.argv.some(a => /^(stall|drop|cold)$/.test(a)) ? null
+    : execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24,noise=alls=20:allf=t',
+      '-t', '60', '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '3M', '-maxrate', '3M', '-bufsize', '3M', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 60000000 });
   const quarter = Math.floor(video.length / 4);
-  const cases = process.argv.slice(2).filter(name => /^(stall|drop|cold)$/.test(name));
+  const cases = process.argv.slice(2).filter(name => /^(stall|drop|cold|slow)$/.test(name));
   const wanted = name => !cases.length || cases.includes(name);
   let opened = Infinity; // when the rest of the file becomes available
   const server = http.createServer((req, res) => {
     const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] || 0);
+    if (req.url === '/slow') {
+      // Always a little slower than the film plays.
+      let at = start;
+      res.writeHead(206, { 'Content-Range': `bytes ${start}-${film.length - 1}/${film.length}`, 'Accept-Ranges': 'bytes' });
+      const timer = setInterval(() => {
+        const next = Math.min(film.length, at + Math.ceil(film.length / 60 * 0.7 / 10));
+        res.write(film.subarray(at, next));
+        at = next;
+        if (at === film.length) { clearInterval(timer); res.end(); }
+      }, 100);
+      return res.on('close', () => clearInterval(timer));
+    }
     const drop = req.url !== '/stall';
     const cut = req.url === '/cold' ? 3000 : quarter;
     if (drop && start >= cut && Date.now() < opened) return req.socket.destroy();
@@ -67,7 +82,7 @@ async function test() {
       assert.match(dead.journal, /stall 0:0\d .* unfinished$/);
       const live = await watch('/stall', true, [3, 30], 10000);
       assert.equal(live.endBy, 'playback_completion', live.journal);
-      assert.match(live.journal, /stalls [1-9].*stall 0:0\d \d+\.\ds \[read [\d.]+, swarm 0\.8 Mbit\/s/);
+      assert.match(live.journal, /(start|stall) 0:0\d \d+\.\ds \[read [\d.]+, swarm 0\.8 Mbit\/s/);
     }
     if (wanted('drop')) {
       // Longer than libmpv retries by itself: the stream is opened again at the same place.
@@ -83,7 +98,19 @@ async function test() {
       assert(cold.places[0] > 4900 && cold.places[0] < 7500, 'started at ' + cold.places[0]);
       assert.match(cold.journal, /start 0:06 1\d\.\ds/);
     }
-    console.log('OK: journal,', cases.join(', ') || 'stall, drop, cold');
+    if (wanted('slow')) {
+      // Few long waits instead of a stop every second or two.
+      const count = async immediate => {
+        const session = await player.open(`http://127.0.0.1:${server.address().port}/slow`, 'T', 0, () => {}, win, () => {}, { immediate });
+        setTimeout(session.stop, 28000);
+        const { journal, position } = await session.done;
+        console.log(immediate ? 'libmpv' : 'Lumo', Math.round(position), journal);
+        return +/stalls (\d+)/.exec(journal)[1];
+      };
+      const plain = await count(true), ours = await count(false);
+      assert(ours <= 2 && ours < plain, `${plain} -> ${ours}`);
+    }
+    console.log('OK: journal,', cases.join(', ') || 'stall, drop, cold, slow');
   } finally {
     server.closeAllConnections();
     server.close();
