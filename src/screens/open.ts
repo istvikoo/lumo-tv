@@ -39,6 +39,8 @@ export interface OpenOptions {
   file?: number;
   /** from the beginning, even if it was stopped in the middle */
   fresh?: boolean;
+  /** go on from here, ms: a retry after the player failed */
+  from?: number;
 }
 
 export interface Torrent {
@@ -226,7 +228,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const wkey = keyOf(r, x);
   const place = getPosition(wkey);
   const fresh = opts.fresh || (card.type === 'movie' && isWatched(torrent.hash, x.file.id, wkey));
-  const from = canResume() ? startAt(place, fresh) : undefined;
+  const from = canResume() ? opts.from ?? startAt(place, fresh) : undefined;
   const p: Play = {
     card,
     hash: torrent.hash,
@@ -290,10 +292,12 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   }
   let selected: ReturnType<NonNullable<typeof queue>['select']>;
   let failed = false;
+  let stopped = opts.from;
   try {
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
+    stopped = result?.position || stopped;
     if (!failed) selected = queue?.select(result?.episodeName, result?.episodeIndex);
   } catch {
     return; // no player: already told
@@ -309,10 +313,10 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       if (current() === s) s.onShow?.();
       return;
     }
-    return playItem(s, { ...r, preview: undefined, opts: { ...opts, fresh: false } }, selected);
+    return playItem(s, { ...r, preview: undefined, opts: { ...opts, fresh: false, from: undefined } }, selected);
   }
   if (failed && current() === s && await retryPlayback(s, card, x.label, t('Не вдалося відтворити відео'))) {
-    return playItem(s, r, x);
+    return playItem(s, { ...r, opts: { ...opts, from: stopped } }, x);
   }
   // the player is closed and the page is still here: new ticks, the next episode
   if (current() === s) s.onShow?.();
