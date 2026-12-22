@@ -23,6 +23,13 @@
 | Вибір пакета та встановлення | `src/platforms/update.ts`, адаптери Android і Electron |
 | Системні події, мережа та інформація про пристрій | `src/platforms/lifecycle.ts`, `network.ts`, `device.ts` |
 
+## Як простежити виклик
+
+- **Запуск.** `src/platforms/index.ts` викликає `detectPlatform`. Спочатку перевіряється міст Electron, далі Capacitor, решта — браузер. `src/platform.ts` застосовує класи інтерфейсу. Телефон і TV мають спільний адаптер Android. Режим введення залежить від налаштування та типу вказівника. На десктопі немає класів `m-touch` і `m-remote`.
+- **Плеєр.** `src/playback.ts` керує сеансами. `src/player.ts` вибирає реалізацію `PlayerAdapter` з `src/core/playback/types.ts`. При одночасних запусках лише останній володіє записом для відновлення після збою. Перевір, що пізня відповідь попереднього сеансу не стирає новий запис. Правила позиції — `src/core/playback/resume.ts`, `src/resume.ts` реекспортує їх.
+- **Electron.** Типи моста — `src/platforms/desktop/bridge.ts`. Вибір профілю — `src/platforms/desktop/profile.ts` (старі мости без OS отримують macOS). Локальний TorrServer вимкнений прапорцем `LOCAL_TS_ENABLED` у `src/platforms/desktop/torrserver.ts`.
+- **Оновлення.** Простежуй отримання даних у `src/update.ts`, правила вибору релізу в `src/core/updates.ts` і встановлення через `src/platforms/update.ts`. Адаптери — `src/platforms/android/update.ts` і `src/platforms/desktop/update.ts`.
+
 ## Як додати платформну функцію
 
 1. Опиши дані й правила, які однакові для всіх пристроїв, у спільному модулі.
