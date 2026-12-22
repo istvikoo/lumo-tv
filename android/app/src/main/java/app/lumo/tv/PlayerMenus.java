@@ -588,6 +588,12 @@ final class PlayerMenus {
         return button;
     }
 
+    void chapters(String[] names, long[] starts, int current, Choice choice) {
+        Item[] items = new Item[names.length];
+        for (int i = 0; i < items.length; i++) items[i] = new Item("", names[i], PlayerTimeBar.time(starts[i]), 0);
+        showMenu(R.string.playback_chapters, items, current, choice, items.length);
+    }
+
     void showMenu(int title, String[] labels, int checked, Choice choice) {
         Item[] items = new Item[labels.length];
         for (int i = 0; i < items.length; i++) items[i] = new Item("", labels[i], "", 0);

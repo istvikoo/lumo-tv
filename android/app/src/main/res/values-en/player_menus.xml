@@ -13,4 +13,6 @@
     <string name="playback_season_searching">Searching for other seasons…</string>
     <string name="playback_no_episodes">No episodes</string>
     <string name="player_menu_unsupported">not supported</string>
+    <string name="playback_chapter">Chapter %1$d</string>
+    <string name="playback_chapters">Chapters</string>
 </resources>

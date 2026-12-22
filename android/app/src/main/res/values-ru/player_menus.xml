@@ -13,4 +13,6 @@
     <string name="playback_season_searching">Поиск других сезонов…</string>
     <string name="playback_no_episodes">Нет серий</string>
     <string name="player_menu_unsupported">не поддерживается</string>
+    <string name="playback_chapter">Глава %1$d</string>
+    <string name="playback_chapters">Главы</string>
 </resources>

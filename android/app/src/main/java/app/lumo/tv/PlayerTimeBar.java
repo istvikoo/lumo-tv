@@ -5,6 +5,9 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Region;
+import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.AttributeSet;
 
 import androidx.media3.common.C;
@@ -17,12 +20,14 @@ import java.util.Locale;
 @UnstableApi
 public final class PlayerTimeBar extends DefaultTimeBar {
     private static final int ACCENT = 0xffffb400, INK = 0xff15120a;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final float density = getResources().getDisplayMetrics().density;
     private final ValueAnimator grow = ValueAnimator.ofFloat(0, 1).setDuration(150);
     private long position, buffered, duration;
     private float focus;
     private boolean moving;
+    private long[] starts = {};
+    private String[] names = {};
 
     public PlayerTimeBar(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -44,6 +49,12 @@ public final class PlayerTimeBar extends DefaultTimeBar {
     /** Show the target time while a seek is being chosen, also without focus. */
     void setMoving(boolean value) {
         moving = value;
+        invalidate();
+    }
+
+    void setChapters(long[] starts, String[] names) {
+        this.starts = starts;
+        this.names = names;
         invalidate();
     }
 
@@ -73,13 +84,22 @@ public final class PlayerTimeBar extends DefaultTimeBar {
         // The same insets as the superclass uses for touch.
         float left = 9 * density, right = getWidth() - left, y = getHeight() - 9 * density;
         float half = (2 + 2 * focus) * density, now = x(position, left, right - left);
+        canvas.save();
+        for (long start : starts) {
+            float gap = x(start, left, right - left);
+            // clipOutRect needs Android 8.
+            if (start > 0 && start < duration) canvas.clipRect(gap - density, y - half, gap + density, y + half, Region.Op.DIFFERENCE);
+        }
         bar(canvas, 0x40ffffff, left, right, y, half);
         bar(canvas, 0x60ffffff, left, Math.max(now, x(buffered, left, right - left)), y, half);
         bar(canvas, ACCENT, left, now, y, half);
+        canvas.restore();
         paint.setColor(isFocused() ? 0xffffffff : ACCENT);
         canvas.drawCircle(now, y, (5 + 4 * focus) * density, paint);
         if (!isFocused() && !moving) return;
         String label = time(position);
+        int chapter = Chapters.at(starts, position);
+        if (chapter >= 0) label = TextUtils.ellipsize(names[chapter], paint, getWidth() / 2f, TextUtils.TruncateAt.END) + " · " + label;
         float side = paint.measureText(label) / 2 + 10 * density;
         float center = Math.max(side, Math.min(getWidth() - side, now));
         paint.setColor(ACCENT);

@@ -65,7 +65,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private boolean countdown;
     // The card over the credits: on screen, or closed by the viewer.
     private boolean creditsCard, creditsDismissed;
-    private java.util.concurrent.atomic.AtomicLong creditsChapter;
+    private Chapters chapters;
+    private java.util.List<Chapters.Chapter> shownChapters;
+    private long[] chapterStarts = {};
+    private String[] chapterNames = {};
     private PlayerView video;
     private PlayerMenus menus;
     private ResultReceiver receiver;
@@ -283,6 +286,29 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         });
     }
 
+    private void showChapters() {
+        var list = chapters.list;
+        if (list == shownChapters) return;
+        shownChapters = list;
+        // One chapter is the whole film.
+        int count = list.size() < 2 ? 0 : list.size();
+        chapterStarts = new long[count];
+        chapterNames = new String[count];
+        for (int i = 0; i < count; i++) {
+            chapterStarts[i] = list.get(i).start;
+            String name = list.get(i).name;
+            chapterNames[i] = Chapters.named(name) ? name : localized.getString(R.string.playback_chapter, i + 1);
+        }
+        timeline.setChapters(chapterStarts, chapterNames);
+    }
+
+    private void chooseChapter() {
+        if (chapterStarts.length == 0) return;
+        cancelPreview();
+        menus.chapters(chapterNames, chapterStarts, Chapters.at(chapterStarts, player.getCurrentPosition()),
+            index -> seek(chapterStarts[index]));
+    }
+
     private void showBadges() {
         String text = android.text.TextUtils.join("\n", stats.badges());
         if (text.equals(badges.getTag())) return;
@@ -383,8 +409,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         tone = new ToneMapper(localized, player, video, stats);
         updateToggle(autoplay);
         player.addListener(this);
-        creditsChapter = new java.util.concurrent.atomic.AtomicLong(-1);
-        var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory(creditsChapter)).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
+        chapters = new Chapters(localized.getResources().getConfiguration().locale.getISO3Language());
+        var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory(chapters)).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
         if (keptTracks != null) {
@@ -539,7 +565,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private void offerDuringCredits() {
         if (duration <= 0 || !hasNext() || creditsCard) return;
-        if (position < creditsAt(creditsChapter.get(), duration)) {
+        if (position < creditsAt(chapters.credits(), duration)) {
             creditsDismissed = false;
             return;
         }
@@ -632,6 +658,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 timeline.setEnabled(player.isCurrentMediaItemSeekable());
                 timeline.setDuration(duration > 0 ? duration : C.TIME_UNSET);
                 timeline.setBufferedPosition(player.getBufferedPosition());
+                showChapters();
                 displayPosition(preview >= 0 ? preview : position);
                 showBadges();
             }
@@ -822,7 +849,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                             previousAction = panel.findFocus();
                             timeline.setFocusable(true);
                             timeline.requestFocus();
-                        }
+                        } else if (timeline.hasFocus()) chooseChapter();
                     } else if (timeline.hasFocus() || !panel.hasFocus()) {
                         (previousAction != null ? previousAction : toggle).requestFocus();
                         timeline.setFocusable(false);

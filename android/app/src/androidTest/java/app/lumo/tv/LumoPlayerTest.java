@@ -231,6 +231,43 @@ public class LumoPlayerTest {
         }
     }
 
+    // Pass -e chaptersUrl with a Matroska file: "Opening" 0 s, "Chapter 02" 20 s, "Part B" 45 s, "Credits" 70 s.
+    @Test public void chapterMarksAndList() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("chaptersUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("title", "Chapters")
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    }))) {
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            Thread.sleep(1200);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            scenario.onActivity(activity -> assertTrue(activity.findViewById(R.id.timeline).hasFocus()));
+            Thread.sleep(1500);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+            awaitPlayerFocus(scenario, false);
+            Thread.sleep(1500);
+            for (int i = 0; i < 2; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            awaitPlayerFocus(scenario, true);
+            Thread.sleep(1500);
+            scenario.onActivity(activity -> {
+                long now = player(activity).getCurrentPosition();
+                assertTrue("At Part B: " + now, now >= 42000 && now < 52000);
+                assertTrue(player(activity).isPlaying());
+                assertTrue("Back on the timeline", activity.findViewById(R.id.timeline).hasFocus());
+            });
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
     // Pass -e creditsUrl with a 90 s Matroska file that has a chapter "Credits" at 70 s.
     @Test public void creditsOfferNextEpisode() throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("creditsUrl");
