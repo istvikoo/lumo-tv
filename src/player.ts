@@ -1,7 +1,9 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { settings } from './store';
 import { toast } from './ui/dom';
-import { platform, type Place } from './platform';
+import { platform } from './platform';
+import type { Place, PlayerLoading, EpisodeMenu } from './core/playback/types';
+export type { PlayerLoading, EpisodeMenu } from './core/playback/types';
 import type { PlayResult } from './releases';
 import { t, tNative, locale } from './i18n';
 
@@ -59,23 +61,6 @@ export function chosenPlayer(): string {
   return pkg && installed && !installed.some((p) => p.pkg === pkg) ? '' : pkg;
 }
 
-export interface EpisodeMenu {
-  labels: string[];
-  seasons: number[];
-  index: number;
-  autoNext: boolean;
-  searching: boolean;
-}
-
-export interface PlayerLoading {
-  signal: AbortSignal;
-  artwork?(): string;
-  fileBytes?: number;
-  episodes?: EpisodeMenu;
-  scanEpisodes?(menuOpened: boolean, playing: boolean, send: (menu: EpisodeMenu) => void): void;
-  requestStats?(id: number): void;
-  update(ready: boolean, percent: number): void;
-}
 /** Desktop players by the id the main process gave them. */
 const open = new Map<number, { loading?: PlayerLoading; progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
 /** An end that came before the opening was answered. */

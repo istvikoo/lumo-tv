@@ -1,0 +1,12 @@
+export type Platform = 'android' | 'desktop' | 'web';
+
+/** The Electron preload takes precedence. Older desktop bridges omit os. */
+export function detectPlatform(bridge: { os?: string } | undefined, native: () => boolean) {
+  const platform: Platform = bridge ? 'desktop' : native() ? 'android' : 'web';
+  return {
+    platform,
+    isDesktop: platform === 'desktop',
+    isWindows: bridge?.os === 'win32',
+    isAndroid: platform === 'android',
+  };
+}
