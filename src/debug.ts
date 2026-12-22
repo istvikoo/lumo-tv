@@ -8,6 +8,7 @@ import { DEFAULTS } from './defaults';
 import { refreshRemote, remoteUpdatedAt } from './remote';
 import { logEntries, clearLog, log } from './log';
 import { applyInputMode, platform } from './platform';
+import { clearPlayerLog, playerLog } from './playback';
 import { depth } from './router';
 import { openSection, currentSection, type Section } from './screens/sections';
 import { checkFollows, follows, statusOf } from './follows';
@@ -93,11 +94,12 @@ export const lumoDebug = {
   },
 
   logs(since = 0) {
-    return logEntries(since);
+    return [...playerLog().filter((e) => e.t > since), ...logEntries(since)].sort((a, b) => a.t - b.t);
   },
 
   clearLogs() {
     clearLog();
+    clearPlayerLog();
     return true;
   },
 

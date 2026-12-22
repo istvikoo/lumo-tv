@@ -451,6 +451,7 @@ export interface PlayResult {
   started?: boolean; // embedded Android player
   endBy?: string; // MX Player: "user" / "playback_completion"
   errorName?: string; // embedded Android player, for the log
+  journal?: string; // embedded Android player: start, seeks and stalls
 }
 
 const CANCELED = 0; // Android's RESULT_CANCELED

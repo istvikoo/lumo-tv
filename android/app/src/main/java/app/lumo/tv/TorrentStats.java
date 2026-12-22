@@ -5,7 +5,10 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Call;
 import okhttp3.Callback;
@@ -15,6 +18,7 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -27,7 +31,7 @@ final class TorrentStats {
     private boolean closed;
     private long lastRefresh = Long.MIN_VALUE / 2;
     private volatile JSONObject latest;
-    private volatile long receivedAt;
+    private volatile long receivedAt, aheadBytes = -1;
     private long received = -1;
 
     TorrentStats(Context localized, OkHttpClient client, HttpUrl stream, String auth) {
@@ -41,7 +45,7 @@ final class TorrentStats {
         String path = stream.encodedPath();
         int index = path.endsWith("/stream") ? path.length() - 7 : path.lastIndexOf("/stream/");
         if (index < 0 || hash == null || hash.isEmpty()) return null;
-        HttpUrl endpoint = stream.newBuilder().encodedPath(path.substring(0, index) + "/torrents")
+        HttpUrl endpoint = stream.newBuilder().encodedPath(path.substring(0, index) + "/cache")
             .query(null).fragment(null).build();
         try {
             JSONObject json = new JSONObject().put("action", "get").put("hash", hash);
@@ -66,7 +70,11 @@ final class TorrentStats {
                 JSONObject stats = null;
                 try (Response result = response) {
                     if (result.isSuccessful() && result.body() != null) {
-                        stats = new JSONObject(result.body().string());
+                        // The cache state includes the same torrent status as /torrents.
+                        JSONObject cache = new JSONObject(result.body().string());
+                        stats = cache.optJSONObject("Torrent");
+                        if (stats == null) throw new JSONException("No torrent status");
+                        stats.put("ahead", ahead(cache));
                         // TorrServer leaves zero values out of its answer.
                         for (String field : new String[]{"download_speed", "upload_speed", "active_peers", "connected_seeders"})
                             if (!stats.has(field)) stats.put(field, 0);
@@ -89,6 +97,7 @@ final class TorrentStats {
                 if (received >= 0 && bytes != received) receivedAt = SystemClock.elapsedRealtime();
                 received = bytes;
             }
+            aheadBytes = stats == null ? -1 : stats.optLong("ahead", -1);
             latest = stats;
         }
     }
@@ -104,6 +113,24 @@ final class TorrentStats {
     boolean alive() {
         long at = receivedAt;
         return at > 0 && SystemClock.elapsedRealtime() - at < 20000;
+    }
+
+    /** Data the server already holds past the piece being read. -1 = unknown. */
+    long aheadBytes() { return aheadBytes; }
+
+    private static long ahead(JSONObject cache) {
+        JSONArray readers = cache.optJSONArray("Readers");
+        JSONObject pieces = cache.optJSONObject("Pieces");
+        // With several readers there is no telling which one is ours.
+        if (readers == null || readers.length() != 1 || pieces == null) return -1;
+        Set<Integer> complete = new HashSet<>();
+        for (Iterator<String> ids = pieces.keys(); ids.hasNext(); ) {
+            JSONObject piece = pieces.optJSONObject(ids.next());
+            if (piece != null && piece.optBoolean("Completed")) complete.add(piece.optInt("Id"));
+        }
+        int next = readers.optJSONObject(0).optInt("Reader") + 1, first = next;
+        while (complete.contains(next)) next++;
+        return (next - first) * cache.optLong("PiecesLength");
     }
 
     float downloadMbps() {

@@ -70,6 +70,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlayerStats stats;
     private ToneMapper tone;
     private TorrentStats torrent;
+    private final StreamJournal journal = new StreamJournal();
     private StreamLoadControl load;
     private long stalledSince, highWater, recoveredAt;
     private String errorName;
@@ -375,6 +376,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         player.setPlayWhenReady(autoplay);
         rendered = false;
         stalledSince = 0;
+        journal.begin("start", SystemClock.elapsedRealtime(), position);
         player.prepare();
         handler.post(tick);
     }
@@ -395,6 +397,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (player == null) return;
         snapshot();
         autoplay = player.getPlayWhenReady();
+        journal.end(SystemClock.elapsedRealtime());
         keptSpeed = player.getPlaybackParameters();
         keptTracks = player.getTrackSelectionParameters();
         handler.removeCallbacksAndMessages(null);
@@ -435,7 +438,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (selected >= 0) result.putExtra("episodeIndex", selected).putExtra("episodeName", episodes[selected]);
         setResult(RESULT_OK, result.putExtra("position", position).putExtra("duration", duration)
             .putExtra("started", started).putExtra("ended", ended).putExtra("error", error)
-            .putExtra("errorName", errorName));
+            .putExtra("errorName", errorName)
+            .putExtra("journal", journal.text(SystemClock.elapsedRealtime())));
         super.finish();
     }
 
@@ -484,7 +488,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED;
     }
     @Override public void onPlaybackStateChanged(int state) {
+        if (state == Player.STATE_BUFFERING && !journal.waiting() && player.getPlayWhenReady())
+            journal.begin("stall", SystemClock.elapsedRealtime(), player.getCurrentPosition());
         if (state == Player.STATE_READY) {
+            journal.end(SystemClock.elapsedRealtime());
             errorName = null;
             endSeek();
             revealVideo();
@@ -506,6 +513,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             stalledSince = 0;
             waitingForSeek = player.getPlaybackState() != Player.STATE_READY;
             load.seeking(waitingForSeek);
+            if (waitingForSeek) journal.begin("seek", SystemClock.elapsedRealtime(), after.positionMs);
             handler.removeCallbacks(seekProgress);
             seekStatus.setVisibility(View.GONE);
             if (waitingForSeek) handler.postDelayed(seekProgress, 300);
@@ -553,6 +561,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             load.sample(player.getDuration(), stats.readBitsPerSecond(), stats.rangeFirstByteMs());
+            journal.sample(stats.readBitsPerSecond() / 1e6, torrent.downloadMbps(), torrent.aheadBytes());
             if (stalled()) {
                 complete(false, true);
                 return;

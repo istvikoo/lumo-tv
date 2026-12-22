@@ -10,7 +10,7 @@ import { notStarted, playedEnough, type PlayResult, type Release } from './relea
 import { notePlayed, watchedChanged } from './follows';
 import { afterPlay } from './resume';
 import { details } from './api/title';
-import { log } from './log';
+import { log, type LogEntry } from './log';
 import { toast } from './ui/dom';
 import { type Place } from './platform';
 import { t } from './i18n';
@@ -74,8 +74,23 @@ export async function play(p: Play, url: string, title: string, loading?: Player
   }
 }
 
+const JOURNAL = 20; // viewings
+
+/** The player's own journal outlives the app, unlike the rest of the log. */
+function notePlayer(msg: string) {
+  const entry: LogEntry = { t: Date.now(), level: 'info', msg };
+  write('player-log', [...playerLog(), entry].slice(-JOURNAL));
+}
+
+export const playerLog = () => read<LogEntry[]>('player-log', []);
+export const clearPlayerLog = () => write('player-log', []);
+
 function finish(p: Play, watched: boolean, result: PlayResult | null) {
-  if (result) log('info', 'player:', p.label || p.torrent, result, watched ? '→ watched' : '→ not watched');
+  if (result) {
+    const { journal, ...rest } = result;
+    log('info', 'player:', p.label || p.torrent, rest, watched ? '→ watched' : '→ not watched');
+    if (journal) notePlayer(`stream: ${p.label || p.torrent}: ${journal}`);
+  }
   if (notStarted(result, Date.now() - p.at)) return; // no tick, no history, no progress
   const place = afterPlay(result, watched, p.from, Date.now());
   if (place !== undefined) setPosition(p.wkey, place);

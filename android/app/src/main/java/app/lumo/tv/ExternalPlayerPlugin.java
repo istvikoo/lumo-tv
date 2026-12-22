@@ -299,6 +299,7 @@ public class ExternalPlayerPlugin extends Plugin {
             }
             if (ex != null && ex.containsKey("episodeName")) ret.put("episodeName", ex.getString("episodeName"));
             if (ex != null && ex.containsKey("episodeIndex")) ret.put("episodeIndex", ex.getInt("episodeIndex"));
+            if (ex != null && ex.getString("journal") != null) ret.put("journal", ex.getString("journal"));
             ret.put("started", ex != null && ex.getBoolean("started"));
             if (ex != null && ex.getBoolean("error")) {
                 ret.put("endBy", "error");
