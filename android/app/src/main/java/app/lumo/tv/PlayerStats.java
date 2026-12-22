@@ -18,6 +18,7 @@ import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.Player;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.container.NalUnitUtil;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.TransferListener;
@@ -38,6 +39,8 @@ final class PlayerStats implements AnalyticsListener {
     private String videoKind = "", audioKind = "";
     private volatile Format hdrPlusFormat;
     private Format lastInput;
+    private Format reportedVideo;
+    private ColorInfo reportedColor;
     private long firstFrame = -1, stallStart = -1, stallMs;
     private long seekStart = -1, lastSeekMs = -1;
     private int stalls, seeks;
@@ -221,7 +224,11 @@ final class PlayerStats implements AnalyticsListener {
     private String videoDetails(Format video) {
         String resolution = video.width > 0 && video.height > 0 ? video.width + "×" + video.height : UNKNOWN;
         String fps = video.frameRate > 0 ? context.getString(R.string.stats_fps, video.frameRate) : UNKNOWN;
-        String range = dynamicRange(video, video.equals(hdrPlusFormat));
+        if (reportedVideo != video) {
+            reportedVideo = video;
+            reportedColor = streamColor(video);
+        }
+        String range = dynamicRange(video, video.equals(hdrPlusFormat), reportedColor);
         String details = resolution + " · " + fps + " · " + range;
         return (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType) ? details : codec(video) + " · " + details)
             + (video.averageBitrate > 0 ? " · " + rate(video.averageBitrate) : "");
@@ -253,8 +260,43 @@ final class PlayerStats implements AnalyticsListener {
         }
     }
 
-    static String dynamicRange(Format video, boolean plus) {
+    // Matroska may omit Colour even when the HEVC SPS carries the transfer function.
+    static ColorInfo streamColor(Format video) {
         ColorInfo color = video.colorInfo;
+        if (!MimeTypes.VIDEO_H265.equals(video.sampleMimeType)
+                || (color != null && color.colorTransfer != Format.NO_VALUE
+                    && color.colorSpace != Format.NO_VALUE && color.lumaBitdepth > 0)) return color;
+        for (byte[] data : video.initializationData) {
+            boolean[] prefixFlags = new boolean[3];
+            int start = NalUnitUtil.findNalUnit(data, 0, data.length, prefixFlags);
+            while (start + 5 < data.length) {
+                int end = NalUnitUtil.findNalUnit(data, start + 3, data.length, prefixFlags);
+                if (NalUnitUtil.getH265NalUnitType(data, start) == 33) {
+                    try {
+                        NalUnitUtil.H265SpsData sps = NalUnitUtil.parseH265SpsNalUnit(data, start + 3, end);
+                        ColorInfo.Builder result = color == null ? new ColorInfo.Builder() : color.buildUpon();
+                        if (color == null || color.colorTransfer == Format.NO_VALUE)
+                            result.setColorTransfer(sps.colorTransfer);
+                        if (color == null || color.colorSpace == Format.NO_VALUE)
+                            result.setColorSpace(sps.colorSpace);
+                        if (color == null || color.lumaBitdepth <= 0)
+                            result.setLumaBitdepth(8 + sps.bitDepthLumaMinus8);
+                        return result.build();
+                    } catch (RuntimeException malformedSps) {
+                        // A truncated parameter set must not break the statistics panel.
+                    }
+                }
+                start = end;
+            }
+        }
+        return color;
+    }
+
+    static String dynamicRange(Format video, boolean plus) {
+        return dynamicRange(video, plus, streamColor(video));
+    }
+
+    private static String dynamicRange(Format video, boolean plus, ColorInfo color) {
         String range;
         if (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)) {
             range = "Dolby Vision" + (video.codecs == null ? "" : " (" + video.codecs + ")");

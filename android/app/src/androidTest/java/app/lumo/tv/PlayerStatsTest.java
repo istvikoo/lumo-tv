@@ -19,6 +19,20 @@ public class PlayerStatsTest {
             .setColorInfo(color).build();
     }
 
+    @Test public void readsMissingColorFromHevcSps() {
+        // Annex B SPS from a 1920x1080 x265 BT.2020 PQ 10-bit frame.
+        byte[] sps = android.util.Base64.decode(
+            "AAAAAUIBAQIgAAADAJAAAAMAAAMAeKADwIAQ5NllZpJMrwFqEiASCAAAAwAIAAADAMhA", 0);
+        Format stream = new Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H265)
+            .setInitializationData(java.util.Collections.singletonList(sps)).build();
+        assertEquals("HDR10 (PQ) 10-bit", PlayerStats.dynamicRange(stream, false));
+        ColorInfo explicit = new ColorInfo.Builder().setColorTransfer(C.COLOR_TRANSFER_SDR).build();
+        assertEquals("SDR 10-bit", PlayerStats.dynamicRange(
+            stream.buildUpon().setColorInfo(explicit).build(), false));
+        assertEquals("—", PlayerStats.dynamicRange(stream.buildUpon().setInitializationData(
+            java.util.Collections.singletonList(java.util.Arrays.copyOf(sps, 8))).build(), false));
+    }
+
     @Test public void distinguishesPqAndDynamicMetadata() {
         Format pq = video(C.COLOR_TRANSFER_ST2084, C.COLOR_SPACE_BT2020, 10);
         assertEquals("HDR10 (PQ) 10-bit", PlayerStats.dynamicRange(pq, false));
