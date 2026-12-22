@@ -12,6 +12,13 @@ public class StreamLoadControlTest {
         assertEquals(64 * mib, StreamLoadControl.budgetBytes(512L * mib));
     }
 
+    @Test public void largeReserveNeedsMemory() {
+        long mib = 1024 * 1024;
+        assertTrue(StreamLoadControl.roomy(11300 * mib, 256 * mib));
+        org.junit.Assert.assertFalse(StreamLoadControl.roomy(1900 * mib, 256 * mib));
+        org.junit.Assert.assertFalse(StreamLoadControl.roomy(3900 * mib, 192 * mib));
+    }
+
     @Test public void startAndRecovery() {
         assertEquals(1500, StreamLoadControl.threshold(false, false, 0, 100));
         assertEquals(900, StreamLoadControl.threshold(false, false, 10, 25));

@@ -1,6 +1,7 @@
 package app.lumo.tv;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
@@ -342,7 +343,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             return;
         }
         boolean local = stream.host().equals("127.0.0.1") || stream.host().equals("localhost") || stream.host().equals("::1");
-        load = new StreamLoadControl(Runtime.getRuntime().maxMemory(), local, getIntent().getLongExtra("fileBytes", 0));
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        ((ActivityManager)getSystemService(ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        long heap = Runtime.getRuntime().maxMemory();
+        load = new StreamLoadControl(heap, StreamLoadControl.roomy(memory.totalMem, heap), local, getIntent().getLongExtra("fileBytes", 0));
         OkHttpClient media = client.newBuilder()
             .connectTimeout(local ? 3 : 8, TimeUnit.SECONDS)
             .readTimeout(local ? 12 : 18, TimeUnit.SECONDS).build();

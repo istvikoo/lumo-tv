@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.upstream.DefaultAllocator;
 final class StreamLoadControl extends DefaultLoadControl {
     private static final int MIB = 1024 * 1024;
     private final int budget;
+    private final long maxUs;
     private final boolean local;
     private final long fileBytes;
     private volatile long durationMs;
@@ -25,18 +26,26 @@ final class StreamLoadControl extends DefaultLoadControl {
 
     void preventStall(boolean risk) { preventive = risk; }
 
-    StreamLoadControl(long heapBytes, boolean local, long fileBytes) {
-        this(budgetBytes(heapBytes), local, fileBytes);
+    /** @param roomy the device can spare a larger reserve, see {@link #roomy} */
+    StreamLoadControl(long heapBytes, boolean roomy, boolean local, long fileBytes) {
+        // A TorrServer on the same device already caches the stream in its memory.
+        this(roomy && !local ? 96 * MIB : budgetBytes(heapBytes), roomy && !local ? 60000 : 36000, local, fileBytes);
     }
 
-    private StreamLoadControl(int bytes, boolean local, long fileBytes) {
+    private StreamLoadControl(int bytes, int maxMs, boolean local, long fileBytes) {
         super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
             // Remote ranges may need another round trip after a ten-second skip.
             // Refill before that skip would consume the normal twelve-second reserve.
-            local ? 12000 : 22000, 36000, 1500, 3000, bytes, false, 0, false);
+            local ? 12000 : maxMs - 14000, maxMs, 1500, 3000, bytes, false, 0, false);
         this.budget = bytes;
+        this.maxUs = maxMs * 1000L;
         this.local = local;
         this.fileBytes = fileBytes;
+    }
+
+    /** More than 3 GB of memory and at least 256 MB for the app. Buffers live in the app's heap. */
+    static boolean roomy(long totalBytes, long heapBytes) {
+        return totalBytes > 3072L * MIB && heapBytes >= 256L * MIB;
     }
 
     static int budgetBytes(long heap) {
@@ -185,7 +194,7 @@ final class StreamLoadControl extends DefaultLoadControl {
         // for its low-water mark. Never exceed the normal allocator or time limits.
         if (preventive || seeking) {
             resting = false;
-            return p.bufferedDurationUs < 36_000_000L && getAllocator().getTotalBytesAllocated() < budget;
+            return p.bufferedDurationUs < maxUs && getAllocator().getTotalBytesAllocated() < budget;
         }
         if (!load || !local || expanded) return load;
         double rate = demand(p.playbackSpeed);
