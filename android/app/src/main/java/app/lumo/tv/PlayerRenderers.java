@@ -34,19 +34,25 @@ final class PlayerRenderers extends DefaultRenderersFactory {
             androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector, boolean fallback,
             android.os.Handler handler, androidx.media3.exoplayer.video.VideoRendererEventListener listener,
             long joiningMs, java.util.ArrayList<androidx.media3.exoplayer.Renderer> renderers) {
-        if (!"MiTV-AFKR0".equals(Build.MODEL)) {
-            super.buildVideoRenderers(context, extensions, selector, fallback, handler, listener, joiningMs, renderers);
-            return;
-        }
-        // Amlogic must allocate texture-compatible buffers when switching to GPU output.
-        renderers.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(context, selector,
+        boolean mi = "MiTV-AFKR0".equals(Build.MODEL);
+        renderers.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(context, getCodecAdapterFactory(), selector,
                 joiningMs, fallback, handler, listener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY) {
             private boolean profile5;
+
+            @Override protected int supportsFormat(androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector,
+                    Format format) throws MediaCodecUtil.DecoderQueryException {
+                return super.supportsFormat(selector, playable(selector, format));
+            }
 
             @Override protected androidx.media3.exoplayer.DecoderReuseEvaluation onInputFormatChanged(
                     androidx.media3.exoplayer.FormatHolder holder) throws androidx.media3.exoplayer.ExoPlaybackException {
                 Format f = holder.format;
-                profile5 = f != null && f.codecs != null && f.codecs.matches("(dvhe|dvh1)\\.05\\..*");
+                try {
+                    if (f != null) holder.format = playable(selector, f);
+                } catch (MediaCodecUtil.DecoderQueryException ignored) {
+                    // The original format reports the decoder error itself.
+                }
+                profile5 = mi && f != null && f.codecs != null && f.codecs.matches("(dvhe|dvh1)\\.05\\..*");
                 curves.clear();
                 currentCurve = null;
                 return super.onInputFormatChanged(holder);
@@ -63,10 +69,29 @@ final class PlayerRenderers extends DefaultRenderersFactory {
                 }
             }
 
+            // Amlogic must allocate texture-compatible buffers when switching to GPU output.
             @Override protected boolean codecNeedsSetOutputSurfaceWorkaround(String name) {
-                return name.startsWith("OMX.amlogic.") || super.codecNeedsSetOutputSurfaceWorkaround(name);
+                return (mi && name.startsWith("OMX.amlogic.")) || super.codecNeedsSetOutputSurfaceWorkaround(name);
             }
         });
+    }
+
+    // Media3 has no HEVC fallback for Profile 7, though its base layer is ordinary HDR10.
+    // Profile 5 has no compatible base layer: HEVC would show wrong colors.
+    static Format baseLayer(Format format) {
+        if (!MimeTypes.VIDEO_DOLBY_VISION.equals(format.sampleMimeType) || format.codecs == null
+                || !format.codecs.matches("(dvhe|dvh1)\\.07\\..*")) return format;
+        return format.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build();
+    }
+
+    private static Format playable(androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector, Format format)
+            throws MediaCodecUtil.DecoderQueryException {
+        Format base = baseLayer(format);
+        if (base == format) return format;
+        for (var decoder : selector.getDecoderInfos(format.sampleMimeType, false, false)) {
+            if (decoder.isFormatFunctionallySupported(format)) return format;
+        }
+        return base;
     }
 
     @Override protected AudioSink buildAudioSink(Context context, boolean floatOutput, boolean playbackParams) {
