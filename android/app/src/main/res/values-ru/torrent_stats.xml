@@ -2,8 +2,10 @@
     <string name="torrent_download_speed">↓ %1$.1f МБ/с</string>
     <string name="torrent_upload_speed">↑ %1$.1f МБ/с</string>
     <string name="torrent_peers">Пиров · %1$d</string>
-    <string name="torrent_seeds">Сидов · %1$d</string>
-    <string name="torrent_loaded_total">Загружено · %1$.2f / %2$.2f ГБ</string>
-    <string name="torrent_loaded">Загружено · %1$.2f ГБ</string>
-    <string name="torrent_total">Размер · %1$.2f ГБ</string>
+    <string name="torrent_peers_seeds">Пиры · сиды</string>
+    <string name="torrent_loaded">Загружено</string>
+    <string name="torrent_of">%1$.1f из %2$.1f ГБ</string>
+    <string name="torrent_size">%1$.1f ГБ</string>
+    <string name="torrent_total">Размер</string>
+    <string name="torrent_upload">Отдача</string>
 </resources>

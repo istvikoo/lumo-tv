@@ -103,36 +103,36 @@ final class TorrentStats {
 
     String summary() {
         JSONObject stats = latest;
-        return stats == null ? "" : speeds(stats, false);
+        return stats == null ? "" : speeds(stats);
     }
 
-    String report() {
+    /** -1 = unknown */
+    long peers() {
         JSONObject stats = latest;
-        if (stats == null) return "";
-        List<String> lines = new ArrayList<>();
-        String speeds = speeds(stats, true);
-        if (!speeds.isEmpty()) lines.add(speeds);
-        List<String> peers = new ArrayList<>();
-        addNumber(peers, stats, "active_peers", R.string.torrent_peers);
-        addNumber(peers, stats, "connected_seeders", R.string.torrent_seeds);
-        if (!peers.isEmpty()) lines.add(TextUtils.join("   ", peers));
-        double loaded = stats.optDouble("loaded_size", -1);
-        double total = stats.optDouble("torrent_size", -1);
-        if (loaded >= 0 && total > 0) {
-            lines.add(localized.getString(R.string.torrent_loaded_total, loaded / 1073741824, total / 1073741824));
-        } else if (loaded >= 0) {
-            lines.add(localized.getString(R.string.torrent_loaded, loaded / 1073741824));
-        } else if (total > 0) {
-            lines.add(localized.getString(R.string.torrent_total, total / 1073741824));
-        }
-        return TextUtils.join("\n", lines);
+        return stats == null ? -1 : stats.optLong("active_peers", -1);
     }
 
-    private String speeds(JSONObject stats, boolean report) {
+    List<String[]> rows() {
+        List<String[]> rows = new ArrayList<>();
+        JSONObject stats = latest;
+        if (stats == null) return rows;
+        long peers = stats.optLong("active_peers", -1), seeds = stats.optLong("connected_seeders", -1);
+        if (peers >= 0 || seeds >= 0) rows.add(new String[]{localized.getString(R.string.torrent_peers_seeds),
+            (peers < 0 ? "—" : peers) + " · " + (seeds < 0 ? "—" : seeds)});
+        double loaded = stats.optDouble("loaded_size", -1) / 1073741824, total = stats.optDouble("torrent_size", -1) / 1073741824;
+        if (loaded >= 0) rows.add(new String[]{localized.getString(R.string.torrent_loaded),
+            total > 0 ? localized.getString(R.string.torrent_of, loaded, total) : localized.getString(R.string.torrent_size, loaded)});
+        else if (total > 0) rows.add(new String[]{localized.getString(R.string.torrent_total), localized.getString(R.string.torrent_size, total)});
+        double upload = stats.optDouble("upload_speed", -1);
+        if (upload >= 0) rows.add(new String[]{localized.getString(R.string.torrent_upload),
+            localized.getString(R.string.torrent_upload_speed, upload / 1048576)});
+        return rows;
+    }
+
+    private String speeds(JSONObject stats) {
         List<String> fields = new ArrayList<>();
         addSpeed(fields, stats, "download_speed", R.string.torrent_download_speed);
-        if (report) addSpeed(fields, stats, "upload_speed", R.string.torrent_upload_speed);
-        else addNumber(fields, stats, "active_peers", R.string.torrent_peers);
+        addNumber(fields, stats, "active_peers", R.string.torrent_peers);
         return TextUtils.join("   ", fields);
     }
 

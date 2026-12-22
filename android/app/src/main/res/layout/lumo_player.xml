@@ -42,25 +42,42 @@
             android:layout_width="48dp" android:layout_height="48dp" android:focusable="false"
             android:background="@drawable/playback_focus"/>
     </FrameLayout>
-    <LinearLayout android:id="@+id/diagnostics"
-        android:layout_width="wrap_content" android:layout_height="wrap_content"
-        android:layout_margin="12dp" android:padding="12dp" android:background="@drawable/playback_surface"
-        android:orientation="horizontal" android:visibility="gone">
-        <ScrollView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-            android:focusable="false" android:descendantFocusability="blocksDescendants">
-            <TextView android:id="@+id/stream_info" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textSize="14sp"
-                android:lineSpacingExtra="2dp" android:textColor="#ffffff" />
-        </ScrollView>
-        <LinearLayout android:id="@+id/chart_column" android:orientation="vertical"
-            android:layout_width="256dp" android:layout_height="match_parent" android:layout_marginStart="12dp">
-            <TextView android:id="@+id/chart_status" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textColor="#ffb400" android:textSize="13sp"/>
-            <app.lumo.tv.StreamChart android:id="@+id/chart" android:layout_width="match_parent"
-                android:layout_height="0dp" android:layout_weight="1"/>
-            <TextView android:id="@+id/chart_demand" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:textColor="#dddddd" android:textSize="12sp"/>
+    <TextView android:id="@+id/stats_strip" android:layout_width="wrap_content"
+        android:layout_height="wrap_content" android:layout_marginStart="48dp" android:layout_marginTop="28dp"
+        android:layout_marginEnd="48dp" android:paddingHorizontal="14dp" android:paddingVertical="8dp"
+        android:background="@drawable/playback_surface" android:fontFeatureSettings="tnum"
+        android:textColor="#eef0f4" android:textSize="14sp" android:visibility="gone" />
+    <LinearLayout android:id="@+id/diagnostics" android:descendantFocusability="blocksDescendants"
+        android:layout_gravity="end" android:orientation="vertical"
+        android:layout_width="340dp" android:layout_height="match_parent"
+        android:paddingHorizontal="18dp" android:paddingVertical="10dp"
+        android:background="#f20f1115" android:visibility="gone">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical">
+            <TextView android:id="@+id/stats_title" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:fontFamily="sans-serif-medium"
+                android:textColor="#eef0f4" android:textSize="18sp" />
+            <TextView android:id="@+id/stats_state" android:layout_width="wrap_content"
+                android:layout_height="wrap_content" android:textColor="#eef0f4" android:textSize="13sp" />
         </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp">
+            <TextView android:id="@+id/stats_buffer" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:background="@drawable/stats_card"
+                android:paddingHorizontal="10dp" android:paddingVertical="6dp"
+                android:textColor="#eef0f4" android:textSize="12sp" />
+            <TextView android:id="@+id/stats_speed" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:background="@drawable/stats_card"
+                android:paddingHorizontal="10dp" android:paddingVertical="6dp"
+                android:textColor="#eef0f4" android:textSize="12sp" android:layout_marginStart="8dp" />
+        </LinearLayout>
+        <app.lumo.tv.StreamChart android:id="@+id/chart" android:layout_width="match_parent"
+            android:layout_height="72dp" android:layout_marginTop="8dp" />
+        <TextView android:id="@+id/chart_demand" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:textColor="#9aa1b1" android:textSize="12sp" />
+        <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:focusable="false" android:scrollbars="none">
+            <LinearLayout android:id="@+id/stats_rows" android:orientation="vertical"
+                android:layout_width="match_parent" android:layout_height="wrap_content" />
+        </ScrollView>
     </LinearLayout>
     <LinearLayout android:id="@+id/panel"
         android:layout_width="match_parent" android:layout_height="wrap_content"

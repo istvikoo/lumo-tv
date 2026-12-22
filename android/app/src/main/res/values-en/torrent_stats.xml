@@ -2,8 +2,10 @@
     <string name="torrent_download_speed">↓ %1$.1f MB/s</string>
     <string name="torrent_upload_speed">↑ %1$.1f MB/s</string>
     <string name="torrent_peers">Peers · %1$d</string>
-    <string name="torrent_seeds">Seeds · %1$d</string>
-    <string name="torrent_loaded_total">Downloaded · %1$.2f / %2$.2f GB</string>
-    <string name="torrent_loaded">Downloaded · %1$.2f GB</string>
-    <string name="torrent_total">Size · %1$.2f GB</string>
+    <string name="torrent_peers_seeds">Peers · seeds</string>
+    <string name="torrent_loaded">Downloaded</string>
+    <string name="torrent_of">%1$.1f of %2$.1f GB</string>
+    <string name="torrent_size">%1$.1f GB</string>
+    <string name="torrent_total">Size</string>
+    <string name="torrent_upload">Upload</string>
 </resources>

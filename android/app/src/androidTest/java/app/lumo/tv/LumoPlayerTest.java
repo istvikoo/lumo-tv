@@ -106,10 +106,14 @@ public class LumoPlayerTest {
             Thread.sleep(400);
             scenario.onActivity(activity -> {
                 assertFalse(activity.findViewById(R.id.loading_screen).isShown());
-                activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO));
-                android.widget.TextView info = activity.findViewById(R.id.stream_info);
-                assertTrue(info.isShown());
-                assertTrue(info.getText().toString().split("\n").length >= (artwork == null ? 9 : 12));
+                key(activity, KeyEvent.KEYCODE_INFO);
+                android.widget.TextView strip = activity.findViewById(R.id.stats_strip);
+                assertTrue(strip.isShown() && strip.length() > 0);
+                assertFalse(activity.findViewById(R.id.diagnostics).isShown());
+                key(activity, KeyEvent.KEYCODE_INFO);
+                assertTrue(activity.findViewById(R.id.diagnostics).isShown());
+                android.widget.LinearLayout rows = activity.findViewById(R.id.stats_rows);
+                assertTrue(rows.getChildCount() >= (artwork == null ? 12 : 15));
             });
             if (artwork != null) {
                 Thread.sleep(3000);

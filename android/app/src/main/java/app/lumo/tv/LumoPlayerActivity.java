@@ -6,9 +6,6 @@ import android.content.res.Configuration;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.widget.ImageButton;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -78,14 +75,12 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private LinearLayout badges;
     private ImageButton next;
     private boolean panelShown, loadingShown = true;
-    private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
+    private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
     private View previousAction;
     private long seekOrigin;
     private boolean waitingForSeek;
-    private View diagnostics;
-    private StreamChart chart;
-    private String[] chartLabels;
+    private StatsOverlay overlay;
     private boolean started, autoplay = true, scrubbing;
     private long position, duration, preview = -1;
     // Kept across onStop, which releases the player.
@@ -118,18 +113,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"), client);
         elapsed = findViewById(R.id.elapsed);
         length = findViewById(R.id.length);
-        info = findViewById(R.id.stream_info);
-        chart = findViewById(R.id.chart);
-        chartStatus = findViewById(R.id.chart_status);
-        chartDemand = findViewById(R.id.chart_demand);
-        chartLabels = new String[]{localized.getString(R.string.chart_buffer),
-            localized.getString(R.string.chart_read), localized.getString(R.string.chart_download)};
-        diagnostics = findViewById(R.id.diagnostics);
-        float density = getResources().getDisplayMetrics().density;
-        int width = Math.min(780, getResources().getConfiguration().screenWidthDp - 24);
-        diagnostics.getLayoutParams().width = Math.round(width * density);
-        findViewById(R.id.chart_column).getLayoutParams().width = Math.round(width * .38f * density);
-        if (getResources().getConfiguration().screenHeightDp < 420 || width < 670) info.setTextSize(12);
+        overlay = new StatsOverlay(this, localized);
         seekStatus = findViewById(R.id.seek_status);
         timeline = findViewById(R.id.timeline);
         // DefaultTimeBar enables focus in its constructor. Only Up should enter it.
@@ -167,7 +151,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
         icon(row, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
         icon(row, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
-        icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, this::toggleInfo));
+        icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, overlay.level(), this::nextStats));
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
                 cancelPreview();
@@ -520,8 +504,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             }
             snapshot();
             if (started) {
-                if (player.getPlayWhenReady() || diagnostics.isShown())
-                    torrent.refresh(diagnostics.isShown() ? 2000 : 6000);
+                if (player.getPlayWhenReady() || overlay.level() > 0)
+                    torrent.refresh(overlay.level() > 0 ? 2000 : 6000);
                 stats.sample(torrent.downloadMbps());
                 load.preventStall(stats.forecast.boosted());
             }
@@ -556,7 +540,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                         torrent.searching() ? R.string.playback_peers : R.string.playback_wait));
                 }
             }
-            if (diagnostics.getVisibility() == View.VISIBLE) updateInfo();
+            overlay.update(stats, torrent, tone.status());
             // Stay on second boundaries: a skipped second breaks the forecast and the chart.
             handler.postDelayed(this, started ? 1000 - SystemClock.elapsedRealtime() % 1000 : 250);
         }
@@ -572,7 +556,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private final Runnable seekProgress = new Runnable() {
         @Override public void run() {
             if (!waitingForSeek || player == null) return;
-            if (preview < 0 && !scrubbing && !diagnostics.isShown()) {
+            if (preview < 0 && !scrubbing && overlay.level() == 0) {
                 long buffered = player.getTotalBufferedDuration();
                 int pct = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
                 seekStatus.setText(PlayerTimeBar.time(player.getCurrentPosition()) + "   ·   " +
@@ -655,6 +639,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private final Runnable hide = () -> {
         panelShown = false;
+        overlay.setCovered(false);
         fade(panel, false, () -> { if (!panelShown) panel.setVisibility(View.GONE); });
         timeline.setFocusable(false);
         previousAction = null;
@@ -664,6 +649,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (loadingShown) return;
         boolean opening = !visible();
         panelShown = true;
+        overlay.setCovered(true);
         if (panel.getVisibility() != View.VISIBLE) {
             panel.setAlpha(0);
             panel.setTranslationY(dp(12));
@@ -681,57 +667,13 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         showPanel();
     }
 
-    private void updateInfo() {
-        String network = torrent.report();
-        SpannableStringBuilder report = new SpannableStringBuilder();
-        String mapping = tone.status();
-        section(report, "Lumo Player", stats.report() + (mapping.isEmpty() ? "" : "\n" + mapping));
-        if (!network.isEmpty()) section(report, "TorrServer", network);
-        info.setText(report);
-        StreamHistory history = stats.history;
-        chart.update(chartLabels, history.samples, history.demand,
-            localized.getString(R.string.chart_sec), localized.getString(R.string.chart_rate));
-        int eta = stats.forecast.etaSeconds();
-        int status = eta > 0 && history.state == StreamHistory.State.STABLE
-            ? R.string.chart_falling : statusLabel(history.state);
-        chartStatus.setText(localized.getString(R.string.chart_history) + " · " + localized.getString(status));
-        String caption = Float.isNaN(history.demand) ? "" : localized.getString(R.string.chart_demand, history.demand);
-        if (stats.forecast.boosted()) {
-            String warning = eta > 0 ? localized.getString(R.string.chart_risk, eta)
-                : localized.getString(R.string.chart_refill);
-            caption = warning + (caption.isEmpty() ? "" : "\n" + caption);
-        }
-        chartDemand.setText(caption);
-    }
-
-    private int statusLabel(StreamHistory.State state) {
-        switch (state) {
-            case PAUSED: return R.string.chart_paused;
-            case SEEKING: return R.string.chart_seeking;
-            case BUFFERING: return R.string.chart_buffering;
-            case DROPS: return R.string.chart_drops;
-            case SLOW_TORRENT: return R.string.chart_slow_torrent;
-            case SLOW_READ: return R.string.chart_slow_read;
-            case LOW: return R.string.chart_low;
-            case STABLE: return R.string.chart_stable;
-            default: return R.string.chart_waiting;
-        }
-    }
-
-    private void section(SpannableStringBuilder report, String heading, String body) {
-        if (report.length() > 0) report.append('\n');
-        int start = report.length();
-        report.append(heading);
-        report.setSpan(new ForegroundColorSpan(0xffffb400), start, report.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        report.append('\n').append(body);
-    }
-
-    private void toggleInfo() {
-        if (diagnostics.getVisibility() == View.VISIBLE) diagnostics.setVisibility(View.GONE);
-        else {
+    /** Off, the strip, the panel, and off again. */
+    private void nextStats() {
+        overlay.setLevel((overlay.level() + 1) % 3);
+        if (overlay.level() > 0) {
             hide.run();
-            updateInfo();
-            diagnostics.setVisibility(View.VISIBLE);
+            torrent.refresh(2000);
+            overlay.update(stats, torrent, tone.status());
         }
     }
 
@@ -740,8 +682,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             cancelPreview();
             displayPosition(player.getCurrentPosition());
             showPanel();
-        } else if (diagnostics.getVisibility() == View.VISIBLE) toggleInfo();
-        else if (visible()) hide.run();
+        } else if (visible()) hide.run();
+        else if (overlay.level() > 0) overlay.setLevel(0);
         else finish();
     }
 
@@ -812,7 +754,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 if (first) togglePlay();
                 return true;
             case KeyEvent.KEYCODE_INFO:
-                if (first) toggleInfo();
+                if (first) nextStats();
                 return true;
         }
         return super.dispatchKeyEvent(event);

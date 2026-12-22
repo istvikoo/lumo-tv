@@ -240,11 +240,12 @@ final class PlayerMenus {
     }
 
     /** Less frequent actions. */
-    void more(ToneMapper tone, Runnable statistics) {
+    void more(ToneMapper tone, int statisticsLevel, Runnable statistics) {
         LinearLayout rows = showMenu(R.string.playback_more, new Item[]{
             new Item("", activity.getString(R.string.playback_speed), speedName(), 0),
             new Item("", "HDR → SDR", tone.modeName(), 0),
-            new Item("", activity.getString(R.string.playback_info), "", 0)}, -1, index -> {
+            new Item("", activity.getString(R.string.playback_info), activity.getString(
+                new int[]{R.string.stats_off, R.string.stats_strip, R.string.stats_panel}[statisticsLevel]), 0)}, -1, index -> {
                 if (index == 0) speed();
                 else if (index == 1) tone.menu(this);
                 else statistics.run();

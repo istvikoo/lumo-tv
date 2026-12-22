@@ -222,52 +222,48 @@ final class PlayerStats implements AnalyticsListener {
 
     double readBitsPerSecond() { return readRate.bitsPerSecond(); }
 
-    String report() {
+    private static void add(java.util.List<String[]> rows, Context context, int label, String value) {
+        rows.add(new String[]{context.getString(label), value});
+    }
+
+    /** What is playing. */
+    void media(java.util.List<String[]> rows) {
         Format video = player.getVideoFormat(), audio = player.getAudioFormat();
+        String picture = UNKNOWN, range = UNKNOWN, sound = UNKNOWN;
+        if (video != null) {
+            if (reportedVideo != video) {
+                reportedVideo = video;
+                reportedColor = streamColor(video);
+            }
+            range = dynamicRange(video, video.equals(hdrPlusFormat), reportedColor);
+            picture = codec(video)
+                + (video.width > 0 && video.height > 0 ? " · " + video.width + "×" + video.height : "")
+                + (video.frameRate > 0 ? " · " + context.getString(R.string.stats_fps, video.frameRate) : "");
+        }
+        if (audio != null) sound = codec(audio)
+            + (audio.channelCount > 0 ? " · " + context.getString(R.string.stats_channels, audio.channelCount) : "")
+            + (audio.sampleRate > 0 ? " · " + context.getString(R.string.stats_khz, audio.sampleRate / 1000.0) : "")
+            + (audio.language == null || audio.language.equals("und") ? "" : " · " + audio.language);
+        add(rows, context, R.string.stats_video, picture);
+        add(rows, context, R.string.stats_range, range);
+        add(rows, context, R.string.stats_audio, sound);
         DecoderCounters counters = player.getVideoDecoderCounters();
-        long now = SystemClock.elapsedRealtime();
+        if (counters != null) counters.ensureUpdated();
+        add(rows, context, R.string.stats_frames, counters == null ? UNKNOWN : context.getString(
+            R.string.stats_frame_counts, counters.renderedOutputBufferCount, counters.droppedBufferCount));
+    }
+
+    /** Rarely needed facts, for reports about problems. */
+    void diagnostics(java.util.List<String[]> rows) {
+        long now = SystemClock.elapsedRealtime(), duration = player.getDuration();
         long elapsedStall = stallMs + (stallStart < 0 ? 0 : now - stallStart);
-        long duration = player.getDuration();
-        String totalRate = fileBytes > 0 && duration > 0
-            ? "≈" + rate(fileBytes * 8000.0 / duration) : UNKNOWN;
-        String frames = UNKNOWN;
-        if (counters != null) {
-            counters.ensureUpdated();
-            frames = context.getString(R.string.stats_frame_counts, counters.renderedOutputBufferCount,
-                counters.droppedBufferCount);
-        }
-        return context.getString(R.string.stats_video, video == null ? UNKNOWN : videoDetails(video))
-            + "\n" + context.getString(R.string.stats_audio, audio == null ? UNKNOWN : audioDetails(audio))
-            + "\n" + context.getString(R.string.stats_video_decoder, videoDecoder + videoKind)
-            + "\n" + context.getString(R.string.stats_audio_decoder, audioDecoder + audioKind)
-            + "\n" + context.getString(R.string.stats_display_hdr, displayHdr())
-            + "\n" + context.getString(R.string.stats_frames, frames)
-            + "\n" + context.getString(R.string.stats_rates, totalRate, rate(readRate.bitsPerSecond()))
-            + "\n" + context.getString(R.string.stats_buffer_speed, seconds(player.getTotalBufferedDuration()),
-                player.getPlaybackParameters().speed)
-            + "\n" + context.getString(R.string.stats_start_stalls, seconds(firstFrame), stalls, seconds(elapsedStall))
-            + "\n" + context.getString(R.string.stats_seeks, seeks, seconds(seekStart < 0 ? lastSeekMs : now - seekStart));
-    }
-
-    private String videoDetails(Format video) {
-        String resolution = video.width > 0 && video.height > 0 ? video.width + "×" + video.height : UNKNOWN;
-        String fps = video.frameRate > 0 ? context.getString(R.string.stats_fps, video.frameRate) : UNKNOWN;
-        if (reportedVideo != video) {
-            reportedVideo = video;
-            reportedColor = streamColor(video);
-        }
-        String range = dynamicRange(video, video.equals(hdrPlusFormat), reportedColor);
-        String details = resolution + " · " + fps + " · " + range;
-        return (MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType) ? details : codec(video) + " · " + details)
-            + (video.averageBitrate > 0 ? " · " + rate(video.averageBitrate) : "");
-    }
-
-    private String audioDetails(Format audio) {
-        String channels = audio.channelCount > 0 ? context.getString(R.string.stats_channels, audio.channelCount) : UNKNOWN;
-        String sampleRate = audio.sampleRate > 0 ? context.getString(R.string.stats_khz, audio.sampleRate / 1000.0) : UNKNOWN;
-        return codec(audio) + " · " + channels + " · " + sampleRate
-            + (audio.language == null || audio.language.equals("und") ? "" : " · " + audio.language)
-            + (audio.averageBitrate > 0 ? " · " + rate(audio.averageBitrate) : "");
+        add(rows, context, R.string.stats_video_decoder, videoDecoder + videoKind);
+        add(rows, context, R.string.stats_audio_decoder, audioDecoder + audioKind);
+        add(rows, context, R.string.stats_display_hdr, displayHdr());
+        add(rows, context, R.string.stats_rates, (fileBytes > 0 && duration > 0
+            ? "≈" + rate(fileBytes * 8000.0 / duration) : UNKNOWN) + " · " + rate(readRate.bitsPerSecond()));
+        add(rows, context, R.string.stats_start_stalls, seconds(firstFrame) + " · " + stalls + " (" + seconds(elapsedStall) + ")");
+        add(rows, context, R.string.stats_seeks, seeks + " (" + seconds(seekStart < 0 ? lastSeekMs : now - seekStart) + ")");
     }
 
     /** Short facts for the panel: resolution, dynamic range, surround sound. */

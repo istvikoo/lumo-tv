@@ -1,25 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stats_video">Видео: %1$s</string>
     <string name="stats_hw">аппаратный</string>
     <string name="stats_sw">программный</string>
-    <string name="stats_display_hdr">Поддержка HDR экраном: %1$s</string>
     <string name="stats_hdr_none">не заявлена</string>
-    <string name="stats_audio">Аудио: %1$s</string>
-    <string name="stats_video_decoder">Видеодекодер: %1$s</string>
-    <string name="stats_audio_decoder">Аудиодекодер: %1$s</string>
-    <string name="stats_frames">Кадры: %1$s</string>
     <string name="stats_frame_counts">%1$d показано · %2$d пропущено</string>
-    <string name="stats_rates">Битрейт файла: %1$s · Чтение: %2$s</string>
-    <string name="stats_buffer_speed">Буфер: %1$s · Скорость: %2$.2f×</string>
-    <string name="stats_start_stalls">Первый кадр: %1$s · Остановки: %2$d (%3$s)</string>
-    <string name="stats_seeks">Перемотки: %1$d · До готовности: %2$s</string>
     <string name="stats_fps">%1$.2f кадр/с</string>
     <string name="stats_channels">%1$d кан.</string>
     <string name="stats_khz">%1$.1f кГц</string>
     <string name="stats_mbps">%1$.2f Мбит/с</string>
     <string name="stats_seconds">%1$.1f с</string>
-    <string name="chart_history">За последние 60 с</string>
     <string name="chart_buffer">Запас видео</string>
     <string name="chart_read">Чтение</string>
     <string name="chart_download">Загрузка</string>
@@ -37,5 +26,24 @@
     <string name="chart_demand">Пунктир — нужно ≈ %1$.1f Мбит/с</string>
     <string name="chart_risk">Риск остановки через ≈ %1$d с</string>
     <string name="chart_refill">Увеличенный запас буфера</string>
-    <string name="chart_falling">Запас уменьшается</string>
+    <string name="stats_video">Видео</string>
+    <string name="stats_range">Диапазон</string>
+    <string name="stats_audio">Звук</string>
+    <string name="stats_frames">Кадры</string>
+    <string name="stats_video_decoder">Видеодекодер</string>
+    <string name="stats_audio_decoder">Аудиодекодер</string>
+    <string name="stats_display_hdr">HDR экрана</string>
+    <string name="stats_rates">Файл · чтение</string>
+    <string name="stats_start_stalls">Первый кадр · остановки</string>
+    <string name="stats_seeks">Перемотки</string>
+    <string name="stats_ahead">Запас</string>
+    <string name="stats_needed">Нужно</string>
+    <string name="stats_peers">Пиры</string>
+    <string name="stats_media">Видео и звук</string>
+    <string name="stats_torrent">Раздача</string>
+    <string name="stats_diagnostics">Для диагностики</string>
+    <string name="stats_conversion">Преобразование</string>
+    <string name="stats_strip">Лента</string>
+    <string name="stats_panel">Панель</string>
+    <string name="stats_off">Выключено</string>
 </resources>

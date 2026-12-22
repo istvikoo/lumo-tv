@@ -1,25 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stats_video">Video: %1$s</string>
     <string name="stats_hw">hardware</string>
     <string name="stats_sw">software</string>
-    <string name="stats_display_hdr">Display HDR support: %1$s</string>
     <string name="stats_hdr_none">none reported</string>
-    <string name="stats_audio">Audio: %1$s</string>
-    <string name="stats_video_decoder">Video decoder: %1$s</string>
-    <string name="stats_audio_decoder">Audio decoder: %1$s</string>
-    <string name="stats_frames">Frames: %1$s</string>
     <string name="stats_frame_counts">%1$d rendered · %2$d dropped</string>
-    <string name="stats_rates">File bitrate: %1$s · Read rate: %2$s</string>
-    <string name="stats_buffer_speed">Buffer: %1$s · Speed: %2$.2f×</string>
-    <string name="stats_start_stalls">First frame: %1$s · Stalls: %2$d (%3$s)</string>
-    <string name="stats_seeks">Seeks: %1$d · Time to ready: %2$s</string>
     <string name="stats_fps">%1$.2f fps</string>
     <string name="stats_channels">%1$d ch.</string>
     <string name="stats_khz">%1$.1f kHz</string>
     <string name="stats_mbps">%1$.2f Mbps</string>
     <string name="stats_seconds">%1$.1f s</string>
-    <string name="chart_history">Last 60 s</string>
     <string name="chart_buffer">Playback buffer</string>
     <string name="chart_read">Read</string>
     <string name="chart_download">Download</string>
@@ -37,5 +26,24 @@
     <string name="chart_demand">Dashed line — needs ≈ %1$.1f Mbps</string>
     <string name="chart_risk">Possible stall in ≈ %1$d s</string>
     <string name="chart_refill">Higher buffer target</string>
-    <string name="chart_falling">Buffer draining</string>
+    <string name="stats_video">Video</string>
+    <string name="stats_range">Range</string>
+    <string name="stats_audio">Audio</string>
+    <string name="stats_frames">Frames</string>
+    <string name="stats_video_decoder">Video decoder</string>
+    <string name="stats_audio_decoder">Audio decoder</string>
+    <string name="stats_display_hdr">Display HDR</string>
+    <string name="stats_rates">File · read</string>
+    <string name="stats_start_stalls">First frame · stalls</string>
+    <string name="stats_seeks">Seeks</string>
+    <string name="stats_ahead">Buffer</string>
+    <string name="stats_needed">Needs</string>
+    <string name="stats_peers">Peers</string>
+    <string name="stats_media">Video and audio</string>
+    <string name="stats_torrent">Torrent</string>
+    <string name="stats_diagnostics">Diagnostics</string>
+    <string name="stats_conversion">Conversion</string>
+    <string name="stats_strip">Strip</string>
+    <string name="stats_panel">Panel</string>
+    <string name="stats_off">Off</string>
 </resources>
