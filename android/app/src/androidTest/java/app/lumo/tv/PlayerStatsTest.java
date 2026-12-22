@@ -33,6 +33,32 @@ public class PlayerStatsTest {
             .setColorInfo(color).build();
     }
 
+    // Matroska rounds timestamps to 1 ms.
+    private static float measure(double fps, int dropped, long jumpUs) {
+        PlayerStats.FrameRate rate = new PlayerStats.FrameRate();
+        for (int i = 0; i < 80; i++) {
+            if (i != dropped) rate.add(Math.round(i * 1000 / fps) * 1000 + (i < 20 ? 0 : jumpUs));
+        }
+        return rate.value;
+    }
+
+    @Test public void measuresFrameRate() {
+        for (double fps : new double[]{23.976, 25, 29.97, 50, 59.94}) {
+            assertEquals(fps, measure(fps, -1, 0), .1);
+            assertEquals("dropped frame", fps, measure(fps, 30, 0), .1);
+            assertEquals("seek forward", fps, measure(fps, -1, 60_000_000), .1);
+            assertEquals("seek back", fps, measure(fps, -1, -60_000_000), .1);
+        }
+    }
+
+    @Test public void namesCodecUnderDolbyVision() {
+        Format.Builder dv = new Format.Builder().setSampleMimeType(MimeTypes.VIDEO_DOLBY_VISION);
+        assertEquals("HEVC", PlayerStats.baseCodec(dv.setCodecs("dvhe.08.06").build()));
+        assertEquals("H.264", PlayerStats.baseCodec(dv.setCodecs("dvav.09.05").build()));
+        assertEquals("AV1", PlayerStats.baseCodec(dv.setCodecs("dav1.10.06").build()));
+        assertEquals("H.264", PlayerStats.baseCodec(new Format.Builder().setSampleMimeType(MimeTypes.VIDEO_H264).build()));
+    }
+
     @Test public void readsMissingColorFromHevcSps() {
         // Annex B SPS from a 1920x1080 x265 BT.2020 PQ 10-bit frame.
         byte[] sps = android.util.Base64.decode(

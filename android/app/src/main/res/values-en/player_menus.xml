@@ -7,7 +7,7 @@
     <string name="player_menu_empty">No tracks</string>
     <string name="player_menu_channels">%1$d ch</string>
     <string name="playback_episodes">Episodes</string>
-    <string name="playback_next_episode">Next episode in %1$d s</string>
+    <string name="playback_next_episode">Next episode in %1$s</string>
     <string name="playback_season">Season %1$d</string>
     <string name="playback_specials">Specials</string>
     <string name="playback_season_searching">Searching for other seasons…</string>

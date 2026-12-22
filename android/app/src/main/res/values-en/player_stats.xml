@@ -36,14 +36,10 @@
     <string name="stats_rates">File · read</string>
     <string name="stats_start_stalls">First frame · stalls</string>
     <string name="stats_seeks">Seeks</string>
-    <string name="stats_ahead">Buffer</string>
-    <string name="stats_needed">Needs</string>
-    <string name="stats_peers">Peers</string>
     <string name="stats_media">Video and audio</string>
     <string name="stats_torrent">Torrent</string>
     <string name="stats_diagnostics">Diagnostics</string>
     <string name="stats_conversion">Conversion</string>
-    <string name="stats_strip">Strip</string>
-    <string name="stats_panel">Panel</string>
+    <string name="stats_on">On</string>
     <string name="stats_off">Off</string>
 </resources>

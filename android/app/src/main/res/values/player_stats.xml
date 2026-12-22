@@ -36,14 +36,10 @@
     <string name="stats_rates">Файл · читання</string>
     <string name="stats_start_stalls">Перший кадр · зупинки</string>
     <string name="stats_seeks">Перемотування</string>
-    <string name="stats_ahead">Запас</string>
-    <string name="stats_needed">Потрібно</string>
-    <string name="stats_peers">Піри</string>
     <string name="stats_media">Відео і звук</string>
     <string name="stats_torrent">Роздача</string>
     <string name="stats_diagnostics">Для діагностики</string>
     <string name="stats_conversion">Перетворення</string>
-    <string name="stats_strip">Стрічка</string>
-    <string name="stats_panel">Панель</string>
+    <string name="stats_on">Увімкнено</string>
     <string name="stats_off">Вимкнено</string>
 </resources>

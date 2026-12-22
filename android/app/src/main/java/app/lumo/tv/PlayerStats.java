@@ -40,6 +40,7 @@ final class PlayerStats implements AnalyticsListener {
     private volatile Format hdrPlusFormat;
     volatile float scenePeak;
     private Format lastInput;
+    private volatile FrameRate frameRate = new FrameRate();
     private Format reportedVideo;
     private ColorInfo reportedColor;
     private long firstFrame = -1, stallStart = -1, stallMs;
@@ -85,7 +86,9 @@ final class PlayerStats implements AnalyticsListener {
                 lastInput = input;
                 hdrPlusFormat = null;
                 scenePeak = 0;
+                frameRate = new FrameRate();
             }
+            frameRate.add(pts);
             ByteBuffer data = hdrPlus(output);
             if (data != null) {
                 hdrPlusFormat = input;
@@ -238,7 +241,7 @@ final class PlayerStats implements AnalyticsListener {
             range = dynamicRange(video, video.equals(hdrPlusFormat), reportedColor);
             picture = codec(video)
                 + (video.width > 0 && video.height > 0 ? " · " + video.width + "×" + video.height : "")
-                + (video.frameRate > 0 ? " · " + context.getString(R.string.stats_fps, video.frameRate) : "");
+                + (fps(video) > 0 ? " · " + context.getString(R.string.stats_fps, fps(video)) : "");
         }
         if (audio != null) sound = codec(audio)
             + (audio.channelCount > 0 ? " · " + context.getString(R.string.stats_channels, audio.channelCount) : "")
@@ -266,13 +269,18 @@ final class PlayerStats implements AnalyticsListener {
         add(rows, context, R.string.stats_seeks, seeks + " (" + seconds(seekStart < 0 ? lastSeekMs : now - seekStart) + ")");
     }
 
-    /** Short facts for the panel: resolution, dynamic range, surround sound. */
+    private float fps(Format video) { return video.frameRate > 0 ? video.frameRate : frameRate.value; }
+
+    /** Short facts for the panel: resolution, codec, frame rate, dynamic range, surround sound. */
     java.util.List<String> badges() {
         java.util.List<String> badges = new ArrayList<>();
         Format video = player.getVideoFormat(), audio = player.getAudioFormat();
         if (video != null) {
             String size = resolution(video.width, video.height), range = shortRange(video, video.equals(hdrPlusFormat));
             if (!size.isEmpty()) badges.add(size);
+            String codec = baseCodec(video);
+            if (!codec.equals(UNKNOWN)) badges.add(codec);
+            if (fps(video) > 0) badges.add(Math.round(fps(video)) + " fps");
             if (!range.isEmpty()) badges.add(range);
         }
         if (audio != null && audio.channelCount > 2) badges.add(audio.channelCount == 6 ? "5.1"
@@ -294,11 +302,25 @@ final class PlayerStats implements AnalyticsListener {
         return range.startsWith("HDR (HLG)") ? "HLG" : range.startsWith("HDR") ? "HDR" : "";
     }
 
+    // Dolby Vision has its own badge, so name the codec under it.
+    static String baseCodec(Format video) {
+        if (!MimeTypes.VIDEO_DOLBY_VISION.equals(video.sampleMimeType)) return codec(video);
+        String codecs = video.codecs == null ? "" : video.codecs;
+        return codecs.startsWith("dvh") ? "HEVC" : codecs.startsWith("dva") ? "H.264"
+            : codecs.startsWith("dav1") ? "AV1" : UNKNOWN;
+    }
+
     static String codec(Format format) {
         if (format.sampleMimeType == null) return UNKNOWN;
         switch (format.sampleMimeType) {
             case MimeTypes.VIDEO_H264: return "H.264";
             case MimeTypes.VIDEO_H265: return "HEVC";
+            case MimeTypes.VIDEO_AV1: return "AV1";
+            case MimeTypes.VIDEO_VP9: return "VP9";
+            case MimeTypes.VIDEO_VP8: return "VP8";
+            case MimeTypes.VIDEO_MPEG2: return "MPEG-2";
+            case MimeTypes.VIDEO_MP4V: return "MPEG-4";
+            case MimeTypes.VIDEO_VC1: return "VC-1";
             case MimeTypes.VIDEO_DOLBY_VISION: return "Dolby Vision";
             case MimeTypes.AUDIO_AAC: return "AAC";
             case MimeTypes.AUDIO_AC3: return "AC-3";
@@ -377,6 +399,39 @@ final class PlayerStats implements AnalyticsListener {
 
     private String seconds(long ms) {
         return ms < 0 ? UNKNOWN : context.getString(R.string.stats_seconds, ms / 1000.0);
+    }
+
+    /** Matroska streams carry no frame rate, so measure it once from the frame timestamps. */
+    static final class FrameRate {
+        private final long[] steps = new long[48];
+        private int count;
+        private long last = C.TIME_UNSET;
+        volatile float value;
+
+        void add(long ptsUs) {
+            if (value > 0) return;
+            long step = ptsUs - last;
+            boolean first = last == C.TIME_UNSET;
+            last = ptsUs;
+            if (first) return;
+            // A seek starts the measurement again.
+            if (step <= 0 || step > 250_000) {
+                count = 0;
+                return;
+            }
+            steps[count++] = step;
+            if (count < steps.length) return;
+            long[] sorted = steps.clone();
+            java.util.Arrays.sort(sorted);
+            float usual = sorted[count / 2];
+            long frames = 0, time = 0;
+            for (long item : steps) {
+                // A dropped frame leaves a step of two frames.
+                frames += Math.max(1, Math.round(item / usual));
+                time += item;
+            }
+            value = frames * 1_000_000f / time;
+        }
     }
 
     // Recent wall-clock read throughput includes idle time between HTTP reads.

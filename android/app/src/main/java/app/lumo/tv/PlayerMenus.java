@@ -158,8 +158,6 @@ final class PlayerMenus {
         }
     }
 
-    private static final int DETAIL_VIEW = 2;
-
     private TextView cell(LinearLayout row, String text, int size, ColorStateList color) {
         TextView view = new TextView(activity);
         view.setText(text);
@@ -240,27 +238,14 @@ final class PlayerMenus {
     }
 
     /** Less frequent actions. */
-    void more(ToneMapper tone, int statisticsLevel, Runnable statistics) {
-        LinearLayout rows = showMenu(R.string.playback_more, new Item[]{
-            new Item("", activity.getString(R.string.playback_speed), speedName(), 0),
+    void more(ToneMapper tone, boolean statisticsOpen, Runnable statistics) {
+        showMenu(R.string.playback_more, new Item[]{
             new Item("", "HDR → SDR", tone.modeName(), 0),
             new Item("", activity.getString(R.string.playback_info), activity.getString(
-                new int[]{R.string.stats_off, R.string.stats_strip, R.string.stats_panel}[statisticsLevel]), 0)}, -1, index -> {
-                if (index == 0) speed();
-                else if (index == 1) tone.menu(this);
+                statisticsOpen ? R.string.stats_on : R.string.stats_off), 0)}, -1, index -> {
+                if (index == 0) tone.menu(this);
                 else statistics.run();
-            }, 3);
-        // Left and Right change the speed in place. OK still opens the list.
-        rows.getChildAt(0).setOnKeyListener((row, key, event) -> {
-            if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-            if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
-            int next = speedIndex() + (key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-            if (next >= 0 && next < SPEEDS.length) {
-                player.setPlaybackSpeed(SPEEDS[next]);
-                ((TextView) ((LinearLayout) row).getChildAt(DETAIL_VIEW)).setText(speedName());
-            }
-            return true;
-        });
+            }, 2);
     }
 
     private int speedIndex() {
@@ -268,8 +253,6 @@ final class PlayerMenus {
         for (int i = 0; i < SPEEDS.length; i++) if (Math.abs(speed - SPEEDS[i]) < 0.001f) return i;
         return -1;
     }
-
-    private String speedName() { return "‹ " + SPEED_LABELS[Math.max(0, speedIndex())] + " ›"; }
 
     void audio() { showTracks(C.TRACK_TYPE_AUDIO, R.string.player_menu_audio); }
     void subtitles() { showTracks(C.TRACK_TYPE_TEXT, R.string.player_menu_subtitles); }
@@ -498,7 +481,8 @@ final class PlayerMenus {
     }
 
     /** A card in the corner. The last frame stays in view. */
-    void nextEpisode(String label, String title, Runnable play, Runnable cancel) {
+    /** Over the credits the time runs to the end of the file, and its end starts the episode. */
+    void nextEpisode(String label, String title, boolean credits, Runnable play, Runnable cancel) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -522,7 +506,8 @@ final class PlayerMenus {
         card.addView(name);
 
         ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(COUNTDOWN_MS);
+        int total = credits ? (int) untilEnd() : COUNTDOWN_MS;
+        bar.setMax(total);
         bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
         LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12));
         barParams.topMargin = dp(8);
@@ -539,21 +524,29 @@ final class PlayerMenus {
         });
         stop.setOnClickListener(v -> dialog.cancel());
         dialog.setOnCancelListener(ignored -> cancel.run());
+        // The film still plays, so its keys must keep working.
+        if (credits) dialog.setOnKeyListener((ignored, key, event) -> {
+            boolean toggle = key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
+            if (!toggle && key != KeyEvent.KEYCODE_MEDIA_PLAY && key != KeyEvent.KEYCODE_MEDIA_PAUSE) return false;
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
+                player.setPlayWhenReady(toggle ? !player.getPlayWhenReady() : key == KeyEvent.KEYCODE_MEDIA_PLAY);
+            return true;
+        });
 
         long deadline = android.os.SystemClock.elapsedRealtime() + COUNTDOWN_MS;
         heading.post(new Runnable() {
             @Override public void run() {
                 if (active != dialog || !dialog.isShowing()) return;
-                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
-                if (remaining <= 0) {
+                long remaining = credits ? untilEnd() : deadline - android.os.SystemClock.elapsedRealtime();
+                if (remaining <= 0 && !credits) {
                     dialog.dismiss();
                     play.run();
                     return;
                 }
-                heading.setText(activity.getString(R.string.playback_next_episode, (remaining + 999) / 1000));
+                heading.setText(activity.getString(R.string.playback_next_episode, PlayerTimeBar.time(remaining + 999)));
                 // An animator would follow the system animation speed instead of the clock.
-                bar.setProgress((int) (COUNTDOWN_MS - remaining));
-                heading.postDelayed(this, Math.min(50, remaining));
+                bar.setProgress((int) (total - remaining));
+                heading.postDelayed(this, Math.max(1, Math.min(50, remaining)));
             }
         });
         dialog.setContentView(card);
@@ -574,6 +567,10 @@ final class PlayerMenus {
         }
         dialog.show();
         watch.post(() -> { if (!watch.isInTouchMode()) watch.requestFocus(); });
+    }
+
+    private long untilEnd() {
+        return Math.max(0, (long) ((player.getDuration() - player.getCurrentPosition()) / player.getPlaybackParameters().speed));
     }
 
     private TextView cardButton(LinearLayout row, String label) {
@@ -598,7 +595,7 @@ final class PlayerMenus {
     }
 
     /** Rows from `enabled` on are shown, but cannot be chosen. */
-    private LinearLayout showMenu(int title, Item[] items, int checked, Choice choice, int enabled) {
+    private void showMenu(int title, Item[] items, int checked, Choice choice, int enabled) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -642,7 +639,6 @@ final class PlayerMenus {
             if (!initial.isInTouchMode()) initial.requestFocus();
             else scroll.scrollTo(0, initial.getTop());
         });
-        return rows;
     }
 
     private void showTracks(int type, int title) {

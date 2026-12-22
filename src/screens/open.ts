@@ -175,20 +175,7 @@ async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: ()
   // re-added after a TorrServer restart: remember the new hash
   if (hash !== torrent.hash && getProgress(card)?.hash === torrent.hash) updateProgress(card, { hash });
 
-  const isFilm = card.type === 'movie' && !!card.id;
-  let videos = withoutSamples(r.files.filter((f) => ts.VIDEO_EXT.test(f.path)));
-  if (anime) videos = withoutClips(videos);
-  const film = isFilm ? mainFilm(videos) : null;
-  if (film) videos = [film]; // the rest are extras
-  const shown = videos.length ? videos : r.files;
-  // bare numbers ("- 05", "05.mkv") count as episodes only for a series-like torrent
-  const ctx = { series: card.type === 'tv' || shown.length > 1, torrentTitle: title };
-  const items = shown.map((file): FileItem => {
-    const ep = film || (anime && isFilm) ? null : anime ? animeEpisode(file.path, title, anime) : episodeOf(file.path, ctx);
-    return { file, label: ep ? episodeLabel(ep) : '' };
-  });
-  const target = opts.target && fixLabel(anime, opts.target);
-  if (target && opts.exact && videos.length === 1 && !items[0].label && parseEp(target)) items[0].label = target;
+  const { videos, items, target } = listFiles(card, title, r.files, anime, opts);
 
   // the series page shows buttons for these (also fills in torrents started before v0.13)
   const eps = items.map((x) => x.label).filter(Boolean);
@@ -276,6 +263,26 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       player.sendPlayerStats?.(id, tor?.download_speed, tor?.active_peers,
         tor?.upload_speed, tor?.connected_seeders, tor?.loaded_size, tor?.torrent_size);
     },
+    async prepareNext() {
+      const next = queue?.next();
+      if (!next) return;
+      try {
+        let hash = torrent.hash;
+        let file: ts.TsFile | undefined;
+        if ('offer' in next) {
+          const { offer, label } = next;
+          const gone = () => controller.signal.aborted;
+          const added = await ts.add(offer.link, card.title, img(card.poster, 'w342'));
+          const [r, anime] = await Promise.all([ts.waitFiles(added.hash, gone), animeOf(card)]);
+          hash = r.hash;
+          const { items, target } = listFiles(card, offer.title, r.files, anime, { target: label, exact: offer.sure });
+          file = items.find((i) => i.label === target)?.file;
+        } else file = next.file;
+        if (file && !controller.signal.aborted) void player.warmIndex?.(ts.streamUrl(hash, file), file.length, true);
+      } catch {
+        // Only a head start: opening the episode reports its own errors.
+      }
+    },
     signal: controller.signal,
     update(ready, percent) {
       if (closed) return;
@@ -337,4 +344,23 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   }
   // the player is closed and the page is still here: new ticks, the next episode
   if (current() === s) s.onShow?.();
+}
+
+/** The videos of a torrent with their episodes. */
+function listFiles(card: Card, title: string, files: ts.TsFile[], anime: Awaited<ReturnType<typeof animeOf>>, opts: OpenOptions) {
+  const isFilm = card.type === 'movie' && !!card.id;
+  let videos = withoutSamples(files.filter((f) => ts.VIDEO_EXT.test(f.path)));
+  if (anime) videos = withoutClips(videos);
+  const film = isFilm ? mainFilm(videos) : null;
+  if (film) videos = [film]; // the rest are extras
+  const shown = videos.length ? videos : files;
+  // bare numbers ("- 05", "05.mkv") count as episodes only for a series-like torrent
+  const ctx = { series: card.type === 'tv' || shown.length > 1, torrentTitle: title };
+  const items = shown.map((file): FileItem => {
+    const ep = film || (anime && isFilm) ? null : anime ? animeEpisode(file.path, title, anime) : episodeOf(file.path, ctx);
+    return { file, label: ep ? episodeLabel(ep) : '' };
+  });
+  const target = opts.target && fixLabel(anime, opts.target);
+  if (target && opts.exact && videos.length === 1 && !items[0].label && parseEp(target)) items[0].label = target;
+  return { videos, items, target };
 }

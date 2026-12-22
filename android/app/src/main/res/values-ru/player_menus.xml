@@ -7,7 +7,7 @@
     <string name="player_menu_empty">Нет дорожек</string>
     <string name="player_menu_channels">%1$d кан.</string>
     <string name="playback_episodes">Серии</string>
-    <string name="playback_next_episode">Следующая серия через %1$d с</string>
+    <string name="playback_next_episode">Следующая серия через %1$s</string>
     <string name="playback_season">Сезон %1$d</string>
     <string name="playback_specials">Спецвыпуски</string>
     <string name="playback_season_searching">Поиск других сезонов…</string>

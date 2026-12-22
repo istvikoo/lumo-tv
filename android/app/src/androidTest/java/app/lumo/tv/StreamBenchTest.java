@@ -251,7 +251,7 @@ public class StreamBenchTest {
             .setData(Uri.parse(url)).putExtra("title", "Stream benchmark")
             .putExtra("position", arg(args, "startMs", 0)).putExtra("fileBytes", arg(args, "fileBytes", 0));
         // -e warm true asks for the MKV index first. -e leadMs is the time the web screen takes.
-        if (args.containsKey("warm")) LumoPlayerActivity.warmIndex(url, arg(args, "fileBytes", 0));
+        if (args.containsKey("warm")) LumoPlayerActivity.warmIndex(url, arg(args, "fileBytes", 0), false);
         SystemClock.sleep(arg(args, "leadMs", 0));
         long started = SystemClock.elapsedRealtime(), end = started + arg(args, "watchMs", 0);
         long first = -1, last = started, stalled = 0;

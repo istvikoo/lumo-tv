@@ -187,7 +187,8 @@ public class ExternalPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void warmIndex(PluginCall call) {
-        LumoPlayerActivity.warmIndex(call.getString("url", ""), call.getData().optLong("fileBytes", 0));
+        LumoPlayerActivity.warmIndex(call.getString("url", ""), call.getData().optLong("fileBytes", 0),
+            call.getBoolean("start", false));
         call.resolve();
     }
 
@@ -229,6 +230,7 @@ public class ExternalPlayerPlugin extends Plugin {
                 JSObject progress = new JSObject();
                 progress.put("menuOpened", data.getBoolean("menuOpened"));
                 progress.put("playing", data.getBoolean("playing"));
+                progress.put("prepareNext", data.getBoolean("prepareNext"));
                 progress.put("session", session);
                 putNumber(progress, "position", data, "position");
                 putNumber(progress, "duration", data, "duration");

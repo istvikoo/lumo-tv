@@ -10,9 +10,9 @@ import { isAndroid } from '..';
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
   prepareArtwork(opts: { url: string }): Promise<void>;
-  warmIndex(opts: { url: string; fileBytes: number }): Promise<void>;
+  warmIndex(opts: { url: string; fileBytes: number; start?: boolean }): Promise<void>;
   updateEpisodes(opts: { session: string; episodes: EpisodeMenu }): Promise<void>;
-  addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean }) => void): Promise<PluginListenerHandle>;
+  addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean; prepareNext?: boolean }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
 }
 
@@ -71,11 +71,16 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     if (pkg !== EMBEDDED_PLAYER) return await ExternalPlayer.open(opts);
     const session = String(++androidSession);
     const scan = loading?.scanEpisodes;
+    let prepareNext = loading?.prepareNext;
     const listener = await ExternalPlayer.addListener('progress', (p) => {
       if (p.session !== session) return;
       scan?.(!!p.menuOpened, !!p.playing, episodes => {
         void ExternalPlayer.updateEpisodes({ session, episodes }).catch(() => {});
       });
+      if (p.prepareNext) {
+        prepareNext?.();
+        prepareNext = undefined;
+      }
       if (loading) {
         loading.update(true, -1);
         loading = undefined;
@@ -99,8 +104,8 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
 
 export const prepareArtwork = (url: string) => ExternalPlayer.prepareArtwork({ url }).catch(() => {});
 
-/** Let TorrServer fetch the MKV index while the player is still opening. */
-export const warmIndex = (url: string, fileBytes: number) => ExternalPlayer.warmIndex({ url, fileBytes }).catch(() => {});
+/** Let TorrServer fetch the MKV index (and the start of the file) before the player asks. */
+export const warmIndex = (url: string, fileBytes: number, start = false) => ExternalPlayer.warmIndex({ url, fileBytes, start }).catch(() => {});
 
 export const embedded = () => settings().playerPkg === EMBEDDED_PLAYER;
 export const rememberEmbedded = () => settings().playerPkg.trim() === EMBEDDED_PLAYER;

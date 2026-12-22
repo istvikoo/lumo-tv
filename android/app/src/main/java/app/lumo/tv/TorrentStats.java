@@ -150,12 +150,6 @@ final class TorrentStats {
         return stats == null ? "" : speeds(stats);
     }
 
-    /** -1 = unknown */
-    long peers() {
-        JSONObject stats = latest;
-        return stats == null ? -1 : stats.optLong("active_peers", -1);
-    }
-
     List<String[]> rows() {
         List<String[]> rows = new ArrayList<>();
         JSONObject stats = latest;

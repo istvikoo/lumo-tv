@@ -63,6 +63,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private boolean[] watched;
     private boolean menuOpened, searching, autoNext;
     private boolean countdown;
+    // The card over the credits: on screen, or closed by the viewer.
+    private boolean creditsCard, creditsDismissed;
+    private java.util.concurrent.atomic.AtomicLong creditsChapter;
     private PlayerView video;
     private PlayerMenus menus;
     private ResultReceiver receiver;
@@ -122,12 +125,19 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     /** An MKV keeps its index at the end, and playback waits for that piece of the torrent.
-     * Ask for it while the player is still opening. TorrServer keeps the end of the file cached. */
-    static void warmIndex(String url, long fileBytes) {
+     * Ask for it while the player is still opening. TorrServer keeps the end of the file cached.
+     * {@code start} also asks for the first seconds, for an episode that opens a little later. */
+    static void warmIndex(String url, long fileBytes, boolean start) {
         HttpUrl stream = HttpUrl.parse(url);
-        if (stream == null || fileBytes <= 0 || !stream.encodedPath().toLowerCase(Locale.ROOT).endsWith(".mkv")) return;
+        if (stream == null || fileBytes <= 0) return;
+        if (start) warm(stream, "bytes=0-" + (Math.min(fileBytes, 8 << 20) - 1));
+        if (stream.encodedPath().toLowerCase(Locale.ROOT).endsWith(".mkv"))
+            warm(stream, "bytes=" + Math.max(0, fileBytes - (1 << 20)) + "-");
+    }
+
+    private static void warm(HttpUrl stream, String range) {
         Request.Builder request = new Request.Builder().url(stream.newBuilder().username("").password("").build())
-            .header("Range", "bytes=" + Math.max(0, fileBytes - (1 << 20)) + "-");
+            .header("Range", range);
         String auth = auth(stream);
         if (auth != null) request.header("Authorization", auth);
         Call call = client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(request.build());
@@ -137,7 +147,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             @Override public void onResponse(Call call, Response response) {
                 try (Response result = response) {
                     // Only a head start: the player requests the same data itself.
-                    if (result.code() == 206 && result.body() != null) result.body().source().skip(1 << 20);
+                    if (result.code() == 206 && result.body() != null) result.body().source().readAll(okio.Okio.blackhole());
                 } catch (IOException ignored) { }
             }
         });
@@ -208,7 +218,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
         icon(row, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
         icon(row, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
-        icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, overlay.level(), this::nextStats));
+        icon(row, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
+        icon(row, R.string.playback_more, R.drawable.playback_more, () -> menus.more(tone, overlay.open(), this::toggleStats));
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
                 cancelPreview();
@@ -318,8 +329,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         watched = data.getBooleanArray("watched");
         searching = data.getBoolean("searching");
         autoNext = data.getBoolean("autoNext");
-        next.setVisibility(episodes != null && autoNext && episodeIndex + 1 < episodes.length ? View.VISIBLE : View.GONE);
+        next.setVisibility(hasNext() ? View.VISIBLE : View.GONE);
     }
+
+    private boolean hasNext() { return episodes != null && autoNext && episodeIndex + 1 < episodes.length; }
 
     private void connectEpisodes() {
         if (receiver == null || seasons == null) return;
@@ -370,7 +383,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         tone = new ToneMapper(localized, player, video, stats);
         updateToggle(autoplay);
         player.addListener(this);
-        var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory()).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
+        creditsChapter = new java.util.concurrent.atomic.AtomicLong(-1);
+        var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory(creditsChapter)).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
         if (keptTracks != null) {
@@ -409,6 +423,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         endSeek();
         torrent.close();
         menus.dismiss();
+        creditsCard = false;
         tone.close();
         video.setPlayer(null);
         player.removeListener(this);
@@ -501,16 +516,41 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             revealVideo();
         }
         if (state == Player.STATE_ENDED && !countdown && !isFinishing()) {
-            if (episodes == null || !autoNext
-                    || episodeIndex + 1 >= episodes.length || isChangingConfigurations()) {
-                complete(true, false);
-                return;
+            if (!hasNext() || creditsDismissed || isChangingConfigurations()) complete(true, false);
+            else if (creditsCard) complete(true, false, episodeIndex + 1);
+            else {
+                countdown = true;
+                offerNext(false, () -> complete(true, false));
             }
-            countdown = true;
-            menus.nextEpisode(episodes[episodeIndex + 1],
-                names != null && names.length > episodeIndex + 1 ? names[episodeIndex + 1] : "",
-                () -> complete(true, false, episodeIndex + 1), () -> complete(true, false));
         }
+    }
+
+    private void offerNext(boolean credits, Runnable cancel) {
+        menus.nextEpisode(episodes[episodeIndex + 1],
+            names != null && names.length > episodeIndex + 1 ? names[episodeIndex + 1] : "", credits,
+            () -> complete(true, false, episodeIndex + 1), cancel);
+    }
+
+    /** Where the credits start: the chapter, or a guess. A chapter far from the end is something else. */
+    static long creditsAt(long chapter, long duration) {
+        long start = chapter > 0 && chapter >= duration - 300_000 ? Math.min(chapter, duration - 10_000) : duration - 35_000;
+        return Math.max(duration / 2, start);
+    }
+
+    private void offerDuringCredits() {
+        if (duration <= 0 || !hasNext() || creditsCard) return;
+        if (position < creditsAt(creditsChapter.get(), duration)) {
+            creditsDismissed = false;
+            return;
+        }
+        // Too late for a card: the end of the file starts its own countdown.
+        if (creditsDismissed || duration - position < 5000 || !player.isPlaying()
+                || visible() || preview >= 0 || scrubbing || !hasWindowFocus()) return;
+        creditsCard = true;
+        offerNext(true, () -> {
+            creditsCard = false;
+            creditsDismissed = true;
+        });
     }
     @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
@@ -572,10 +612,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             }
             snapshot();
             if (started) {
-                if (player.getPlayWhenReady() || overlay.level() > 0)
-                    torrent.refresh(overlay.level() > 0 || player.getPlaybackState() == Player.STATE_BUFFERING ? 2000 : 6000);
+                if (player.getPlayWhenReady() || overlay.open())
+                    torrent.refresh(overlay.open() || player.getPlaybackState() == Player.STATE_BUFFERING ? 2000 : 6000);
                 stats.sample(torrent.downloadMbps());
                 load.preventStall(stats.forecast.boosted());
+                offerDuringCredits();
             }
             if (started && receiver != null) {
                 Bundle data = new Bundle();
@@ -583,6 +624,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 data.putLong("duration", duration);
                 data.putBoolean("menuOpened", menuOpened);
                 data.putBoolean("playing", player.isPlaying());
+                // The rest of this file is here: the next episode may use the network.
+                data.putBoolean("prepareNext", creditsCard && player.getBufferedPosition() >= duration - 250);
                 receiver.send(0, data);
             }
             if (visible() && !scrubbing) {
@@ -625,7 +668,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private final Runnable seekProgress = new Runnable() {
         @Override public void run() {
             if (!waitingForSeek || player == null) return;
-            if (preview < 0 && !scrubbing && overlay.level() == 0) {
+            if (preview < 0 && !scrubbing && !overlay.open()) {
                 long buffered = player.getTotalBufferedDuration();
                 int pct = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
                 seekStatus.setText(PlayerTimeBar.time(player.getCurrentPosition()) + "   ·   " +
@@ -736,10 +779,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         showPanel();
     }
 
-    /** Off, the strip, the panel, and off again. */
-    private void nextStats() {
-        overlay.setLevel((overlay.level() + 1) % 3);
-        if (overlay.level() > 0) {
+    private void toggleStats() {
+        overlay.setOpen(!overlay.open());
+        if (overlay.open()) {
             hide.run();
             torrent.refresh(2000);
             overlay.update(stats, torrent, tone.status());
@@ -752,7 +794,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             displayPosition(player.getCurrentPosition());
             showPanel();
         } else if (visible()) hide.run();
-        else if (overlay.level() > 0) overlay.setLevel(0);
+        else if (overlay.open()) overlay.setOpen(false);
         else finish();
     }
 
@@ -832,7 +874,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 if (first) togglePlay();
                 return true;
             case KeyEvent.KEYCODE_INFO:
-                if (first) nextStats();
+                if (first) toggleStats();
                 return true;
         }
         return super.dispatchKeyEvent(event);

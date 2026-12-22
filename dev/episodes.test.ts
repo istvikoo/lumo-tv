@@ -74,6 +74,11 @@ async function menuNames() {
   const ok = got === JSON.stringify(['|', ['Пілот', ''], [false, false]]);
   if (!ok) bad++;
   console.log(ok ? 'ok ' : 'BAD', got);
+  const after = (i: number) => (playerSeasons({ id: 5, type: 'tv', title: 'Show' } as any, items as any, items[i] as any, 'link',
+    undefined, new AbortController().signal)!.next() as any)?.label;
+  const next = [after(0), after(1)].join('|');
+  if (next !== 'S01E02|') bad++;
+  console.log(next === 'S01E02|' ? 'ok ' : 'BAD', 'next to prepare:', next);
 }
 menuNames().then(() => {
 console.log(bad ? `${bad} FAILED` : "ALL PASSED");

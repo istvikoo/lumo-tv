@@ -98,6 +98,11 @@ export function playerSeasons(card: Card, items: FileItem[], current: FileItem, 
     /** read right before the player opens: names may have arrived by then */
     get episodes() { return menu(discover); },
     scanEpisodes: discover ? scan : undefined,
+    /** what the player offers after this episode */
+    next(): Entry | undefined {
+      const q = episodeQueue<Entry>([...entries.values()], current, true, show);
+      return q?.autoNext ? q.list[q.index + 1] : undefined;
+    },
     select(name: string | undefined, index: number | undefined) {
       // Another season may have arrived between the click and the activity result.
       return name ? Array.from(entries.values()).find(item => epName(item.label) === name)

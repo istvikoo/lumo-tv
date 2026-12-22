@@ -108,10 +108,6 @@ public class LumoPlayerTest {
             scenario.onActivity(activity -> {
                 assertFalse(activity.findViewById(R.id.loading_screen).isShown());
                 key(activity, KeyEvent.KEYCODE_INFO);
-                android.widget.TextView strip = activity.findViewById(R.id.stats_strip);
-                assertTrue(strip.isShown() && strip.length() > 0);
-                assertFalse(activity.findViewById(R.id.diagnostics).isShown());
-                key(activity, KeyEvent.KEYCODE_INFO);
                 assertTrue(activity.findViewById(R.id.diagnostics).isShown());
                 android.widget.LinearLayout rows = activity.findViewById(R.id.stats_rows);
                 assertTrue(rows.getChildCount() >= (artwork == null ? 12 : 15));
@@ -156,10 +152,8 @@ public class LumoPlayerTest {
             for (int i = 0; i < 2; i++)
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-            // More, then its first row: speed.
+            // Speed follows audio and subtitles.
             awaitPlayerFocus(scenario, false);
-            Thread.sleep(400);
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
             Thread.sleep(400);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
@@ -230,6 +224,77 @@ public class LumoPlayerTest {
                     boolean stop = mode.equals("cancel") || mode.equals("last");
                     assertEquals(mode, stop ? -1 : 2, result.getIntExtra("episodeIndex", -1));
                     if (mode.equals("timer")) assertTrue(android.os.SystemClock.elapsedRealtime() - start >= 10000);
+                }
+            }
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    // Pass -e creditsUrl with a 90 s Matroska file that has a chapter "Credits" at 70 s.
+    @Test public void creditsOfferNextEpisode() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("creditsUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var context = instrumentation.getTargetContext();
+        Activity home = instrumentation.startActivitySync(new Intent(context, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            for (String mode : new String[]{"watch", "end", "dismiss"}) {
+                var ready = new LinkedBlockingQueue<Bundle>();
+                Intent intent = new Intent(context, LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("episodes", new String[]{"S01E01", "S01E02"}).putExtra("episodeIndex", 0)
+                    .putExtra("autoNext", true)
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    });
+                try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(intent)) {
+                    assertNotNull(mode, ready.poll(15, TimeUnit.SECONDS));
+                    // The controls hide first: the card waits for them.
+                    Thread.sleep(4500);
+                    scenario.onActivity(activity -> player(activity).seekTo(64000));
+                    Thread.sleep(3000);
+                    scenario.onActivity(activity -> assertTrue("No card before the chapter", activity.hasWindowFocus()));
+                    for (int i = 0; i < 5; i++) {
+                        Thread.sleep(1000);
+                        var shown = new java.util.concurrent.atomic.AtomicBoolean();
+                        scenario.onActivity(activity -> shown.set(!activity.hasWindowFocus()));
+                        if (shown.get()) break;
+                    }
+                    scenario.onActivity(activity -> {
+                        assertFalse("Card over the credits", activity.hasWindowFocus());
+                        assertTrue("The film goes on", player(activity).isPlaying());
+                        assertTrue(player(activity).getCurrentPosition() >= 70000);
+                    });
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+                    scenario.onActivity(activity -> {
+                        assertFalse("The remote pauses under the card", player(activity).getPlayWhenReady());
+                        player(activity).play();
+                    });
+                    Thread.sleep(1000);
+                    if (mode.equals("watch")) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+                    if (mode.equals("end")) {
+                        Thread.sleep(1500);
+                        for (Bundle data : ready) if (data.getLong("position") < 70000)
+                            assertFalse("Prepares only under the card", data.getBoolean("prepareNext"));
+                        assertTrue("Asks to prepare the next episode",
+                            ready.stream().anyMatch(data -> data.getBoolean("prepareNext")));
+                    }
+                    if (mode.equals("dismiss")) {
+                        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                        Thread.sleep(2500);
+                        scenario.onActivity(activity -> {
+                            assertTrue("Closed for good", activity.hasWindowFocus());
+                            assertTrue(player(activity).isPlaying());
+                        });
+                    }
+                    for (int i = 0; i < 250 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                        Thread.sleep(100);
+                    assertEquals(mode, androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
+                    Intent result = scenario.getResult().getResultData();
+                    assertTrue(mode, result.getBooleanExtra("ended", false));
+                    assertEquals(mode, mode.equals("dismiss") ? -1 : 1, result.getIntExtra("episodeIndex", -1));
+                    if (mode.equals("watch")) assertTrue(result.getLongExtra("position", 0) < 85000);
                 }
             }
         } finally {
@@ -308,6 +373,46 @@ public class LumoPlayerTest {
             instrumentation.waitForIdleSync();
             scenario.onActivity(activity -> assertFalse("May sleep when paused",
                 activity.findViewById(R.id.video).getKeepScreenOn()));
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    // Pass -e playerUrl with a Matroska file: it carries no frame rate. Optional -e badges "1080p,HEVC,24 fps,HDR10,5.1".
+    @Test public void badgesAndStatistics() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("playerUrl");
+        org.junit.Assume.assumeNotNull(url);
+        String expected = InstrumentationRegistry.getArguments().getString("badges");
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("title", "A long film title that must leave room for every badge on the television screen")
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    }))) {
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            Thread.sleep(4000);
+            scenario.onActivity(activity -> key(activity, KeyEvent.KEYCODE_DPAD_CENTER));
+            Thread.sleep(2000);
+            scenario.onActivity(activity -> {
+                android.widget.LinearLayout badges = activity.findViewById(R.id.badges);
+                var names = new java.util.ArrayList<CharSequence>();
+                for (int i = 0; i < badges.getChildCount(); i++)
+                    names.add(((android.widget.TextView) badges.getChildAt(i)).getText());
+                String text = android.text.TextUtils.join(",", names);
+                assertTrue(text, text.contains(" fps"));
+                if (expected != null) assertEquals(expected, text);
+                key(activity, KeyEvent.KEYCODE_INFO);
+                assertTrue("INFO opens the panel", activity.findViewById(R.id.diagnostics).isShown());
+            });
+            Thread.sleep(2000);
+            scenario.onActivity(activity -> key(activity, KeyEvent.KEYCODE_INFO));
+            Thread.sleep(400);
+            scenario.onActivity(activity -> assertFalse("INFO closes the panel",
+                activity.findViewById(R.id.diagnostics).isShown()));
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }

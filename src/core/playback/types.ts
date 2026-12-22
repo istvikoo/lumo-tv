@@ -29,6 +29,8 @@ export interface PlayerLoading {
   episodes?: EpisodeMenu;
   scanEpisodes?(menuOpened: boolean, playing: boolean, send: (menu: EpisodeMenu) => void): void;
   requestStats?(id: number): void;
+  /** The next episode is on offer and this one is fully buffered: the network is free. */
+  prepareNext?(): void;
   update(ready: boolean, percent: number): void;
 }
 
@@ -54,8 +56,8 @@ export interface PlayerAdapter {
   rememberEmbedded(): boolean;
   /** Load the picture before the player opens on it. */
   prepareArtwork?(url: string): Promise<void>;
-  /** The file is known: let TorrServer fetch its index before the player asks. */
-  warmIndex?(url: string, fileBytes: number): Promise<void>;
+  /** The file is known: let TorrServer fetch its index (and its start) before the player asks. */
+  warmIndex?(url: string, fileBytes: number, start?: boolean): Promise<void>;
   sendPlayerStats?(id: number, speed?: number, peers?: number, upload?: number,
     seeders?: number, loaded?: number, total?: number): void;
 }

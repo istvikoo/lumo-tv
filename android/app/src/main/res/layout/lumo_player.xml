@@ -41,11 +41,6 @@
             android:layout_width="48dp" android:layout_height="48dp" android:focusable="false"
             android:background="@drawable/playback_focus"/>
     </FrameLayout>
-    <TextView android:id="@+id/stats_strip" android:layout_width="wrap_content"
-        android:layout_height="wrap_content" android:layout_marginStart="48dp" android:layout_marginTop="28dp"
-        android:layout_marginEnd="48dp" android:paddingHorizontal="14dp" android:paddingVertical="8dp"
-        android:background="@drawable/playback_surface" android:fontFeatureSettings="tnum"
-        android:textColor="#eef0f4" android:textSize="14sp" android:visibility="gone" />
     <LinearLayout android:id="@+id/diagnostics" android:descendantFocusability="blocksDescendants"
         android:layout_gravity="end" android:orientation="vertical"
         android:layout_width="340dp" android:layout_height="match_parent"

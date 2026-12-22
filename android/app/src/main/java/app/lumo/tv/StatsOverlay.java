@@ -18,22 +18,19 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Two levels of statistics: a strip to keep open while watching, and a side panel with the details. */
+/** Statistics in a side panel. */
 @UnstableApi
 final class StatsOverlay {
-    static final int OFF = 0, STRIP = 1, PANEL = 2;
     private static final int GOOD = 0xff4cd17a, WARN = 0xffffb400, BAD = 0xffff6b5b, IDLE = 0xff9aa1b1;
     private final Context context;
-    private final TextView strip, state, buffer, speed, caption;
+    private final TextView state, buffer, speed, caption;
     private final View panel;
     private final LinearLayout rows;
     private final StreamChart chart;
-    private int level = OFF;
-    private boolean covered;
+    private boolean open, covered;
 
     StatsOverlay(Activity activity, Context localized) {
         context = localized;
-        strip = activity.findViewById(R.id.stats_strip);
         panel = activity.findViewById(R.id.diagnostics);
         state = activity.findViewById(R.id.stats_state);
         buffer = activity.findViewById(R.id.stats_buffer);
@@ -46,18 +43,17 @@ final class StatsOverlay {
         panel.getLayoutParams().width = dp(Math.min(340, screen - 56));
     }
 
-    int level() { return level; }
+    boolean open() { return open; }
 
-    void setLevel(int value) {
-        level = value;
-        show(strip, level == STRIP);
-        show(panel, level == PANEL && !covered);
+    void setOpen(boolean value) {
+        open = value;
+        show(panel, open && !covered);
     }
 
     /** The controls use the same corner as the panel. */
     void setCovered(boolean value) {
         covered = value;
-        show(panel, level == PANEL && !covered);
+        show(panel, open && !covered);
     }
 
     private static void show(View view, boolean shown) {
@@ -73,7 +69,7 @@ final class StatsOverlay {
     }
 
     void update(PlayerStats stats, TorrentStats torrent, String mapping) {
-        if (level == OFF) return;
+        if (!open) return;
         StreamHistory history = stats.history;
         int eta = stats.forecast.etaSeconds();
         CharSequence status = status(history.state, eta, stats.forecast.boosted());
@@ -89,15 +85,6 @@ final class StatsOverlay {
             : stats.forecast.boosted() ? context.getString(R.string.chart_refill) : "";
         set(caption, warning.isEmpty() ? demand : demand.isEmpty() ? warning : warning + "\n" + demand);
 
-        if (level == STRIP) {
-            SpannableStringBuilder line = new SpannableStringBuilder(status);
-            metric(line, context.getString(R.string.stats_ahead), seconds);
-            metric(line, rateLabel, rate + unit);
-            if (!Float.isNaN(history.demand)) metric(line, context.getString(R.string.stats_needed), rate(history.demand));
-            if (torrent.peers() >= 0) metric(line, context.getString(R.string.stats_peers), String.valueOf(torrent.peers()));
-            strip.setText(line);
-            return;
-        }
         state.setText(status);
         card(buffer, context.getString(R.string.chart_buffer), seconds);
         card(speed, rateLabel, rate + unit);
@@ -137,14 +124,6 @@ final class StatsOverlay {
         SpannableStringBuilder line = new SpannableStringBuilder("●  " + text);
         line.setSpan(new ForegroundColorSpan(color), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return line;
-    }
-
-    private static void metric(SpannableStringBuilder line, String label, String value) {
-        line.append("      ");
-        int start = line.length();
-        line.append(label).append(' ');
-        line.setSpan(new ForegroundColorSpan(IDLE), start, line.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        line.append(value);
     }
 
     private static void card(TextView view, String label, String value) {
