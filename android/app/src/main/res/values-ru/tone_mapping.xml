@@ -1,0 +1,9 @@
+<resources>
+    <string name="tone_title">HDR → SDR</string>
+    <string-array name="tone_modes">
+        <item>Автоматически</item>
+        <item>Принудительно включено</item>
+        <item>Выключено</item>
+    </string-array>
+    <string name="tone_failed">HDR → SDR недоступно</string>
+</resources>

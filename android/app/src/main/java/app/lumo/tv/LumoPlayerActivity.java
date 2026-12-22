@@ -62,6 +62,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private View panel, loading;
     private PlayerBackdrop backdrop;
     private PlayerStats stats;
+    private ToneMapper tone;
     private TorrentStats torrent;
     private StreamLoadControl load;
     private long stalledSince, highWater;
@@ -134,7 +135,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         toggle.setSelected(true);
         row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         readEpisodes(getIntent().getExtras());
-        boolean labels = getResources().getConfiguration().screenWidthDp >= (episodes == null ? 820 : 960) * Math.max(1f, getResources().getConfiguration().fontScale);
+        boolean labels = getResources().getConfiguration().screenWidthDp >= (episodes == null ? 880 : 1020) * Math.max(1f, getResources().getConfiguration().fontScale);
         if (episodes != null) {
             action(row, labels, R.string.playback_episodes, R.drawable.playback_episodes,
                 () -> {
@@ -149,6 +150,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         action(row, labels, R.string.playback_audio, R.drawable.playback_audio, () -> menus.audio());
         action(row, labels, R.string.playback_subs, R.drawable.playback_subs, () -> menus.subtitles());
         action(row, labels, R.string.playback_speed, R.drawable.playback_speed, () -> menus.speed());
+        icon(row, R.string.tone_title, R.drawable.playback_tone, () -> tone.menu(menus));
         action(row, labels, R.string.playback_info, R.drawable.playback_info, this::toggleInfo);
         timeline.addListener(new TimeBar.OnScrubListener() {
             public void onScrubStart(TimeBar bar, long ms) {
@@ -290,6 +292,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             localized.getResources().getConfiguration().locale.toLanguageTag());
         connectEpisodes();
         video.setPlayer(player);
+        tone = new ToneMapper(localized, player, video);
         updateToggle(autoplay);
         player.addListener(this);
         var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
@@ -316,6 +319,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         endSeek();
         torrent.close();
         menus.dismiss();
+        tone.close();
         video.setPlayer(null);
         player.removeListener(this);
         player.release();
@@ -400,7 +404,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
     }
 
-    @Override public void onTracksChanged(Tracks tracks) { menus.restoreAudio(); }
+    @Override public void onTracksChanged(Tracks tracks) {
+        menus.restoreAudio();
+        tone.update(tracks);
+    }
     @Override public void onIsPlayingChanged(boolean playing) {
         video.setKeepScreenOn(playing);
         if (playing && visible()) showPanel();
@@ -570,7 +577,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private void updateInfo() {
         String network = torrent.report();
         SpannableStringBuilder report = new SpannableStringBuilder();
-        section(report, "Lumo Player", stats.report());
+        String mapping = tone.status();
+        section(report, "Lumo Player", stats.report() + (mapping.isEmpty() ? "" : "\n" + mapping));
         if (!network.isEmpty()) section(report, "TorrServer", network);
         info.setText(report);
         StreamHistory history = stats.history;

@@ -392,7 +392,7 @@ final class PlayerMenus {
         showMenu(R.string.playback_next_episode, new String[]{label}, -1, ignored -> play.run(), cancel);
     }
 
-    private void showMenu(int title, String[] labels, int checked, Choice choice) {
+    void showMenu(int title, String[] labels, int checked, Choice choice) {
         showMenu(title, labels, checked, choice, null);
     }
 

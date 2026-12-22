@@ -23,6 +23,23 @@ final class PlayerRenderers extends DefaultRenderersFactory {
         super(context);
     }
 
+    @Override protected void buildVideoRenderers(Context context, int extensions,
+            androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector, boolean fallback,
+            android.os.Handler handler, androidx.media3.exoplayer.video.VideoRendererEventListener listener,
+            long joiningMs, java.util.ArrayList<androidx.media3.exoplayer.Renderer> renderers) {
+        if (!"MiTV-AFKR0".equals(Build.MODEL)) {
+            super.buildVideoRenderers(context, extensions, selector, fallback, handler, listener, joiningMs, renderers);
+            return;
+        }
+        // Amlogic must allocate texture-compatible buffers when switching to GPU output.
+        renderers.add(new androidx.media3.exoplayer.video.MediaCodecVideoRenderer(context, selector,
+                joiningMs, fallback, handler, listener, MAX_DROPPED_VIDEO_FRAME_COUNT_TO_NOTIFY) {
+            @Override protected boolean codecNeedsSetOutputSurfaceWorkaround(String name) {
+                return name.startsWith("OMX.amlogic.") || super.codecNeedsSetOutputSurfaceWorkaround(name);
+            }
+        });
+    }
+
     @Override protected AudioSink buildAudioSink(Context context, boolean floatOutput, boolean playbackParams) {
         AudioSink sink = new DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(floatOutput)

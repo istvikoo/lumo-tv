@@ -1,0 +1,9 @@
+<resources>
+    <string name="tone_title">HDR → SDR</string>
+    <string-array name="tone_modes">
+        <item>Automatic</item>
+        <item>Force on</item>
+        <item>Off</item>
+    </string-array>
+    <string name="tone_failed">HDR → SDR unavailable</string>
+</resources>
