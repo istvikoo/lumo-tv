@@ -27,6 +27,8 @@ final class TorrentStats {
     private boolean closed;
     private long lastRefresh = Long.MIN_VALUE / 2;
     private volatile JSONObject latest;
+    private volatile long receivedAt;
+    private long received = -1;
 
     TorrentStats(Context localized, OkHttpClient client, HttpUrl stream, String auth) {
         this.localized = localized;
@@ -65,6 +67,9 @@ final class TorrentStats {
                 try (Response result = response) {
                     if (result.isSuccessful() && result.body() != null) {
                         stats = new JSONObject(result.body().string());
+                        // TorrServer leaves zero values out of its answer.
+                        for (String field : new String[]{"download_speed", "upload_speed", "active_peers", "connected_seeders"})
+                            if (!stats.has(field)) stats.put(field, 0);
                     }
                 } catch (IOException | JSONException ignored) { }
                 finish(call, stats);
@@ -77,7 +82,13 @@ final class TorrentStats {
         pending = null;
         if (!closed) {
             // Large season packs may include thousands of file entries.
-            if (stats != null) stats.remove("file_stats");
+            if (stats != null) {
+                stats.remove("file_stats");
+                // loaded_size shrinks when the server evicts pieces. This counter only grows.
+                long bytes = stats.optLong("bytes_read_useful_data", 0);
+                if (received >= 0 && bytes != received) receivedAt = SystemClock.elapsedRealtime();
+                received = bytes;
+            }
             latest = stats;
         }
     }
@@ -87,6 +98,12 @@ final class TorrentStats {
         latest = null;
         if (pending != null) pending.cancel();
         pending = null;
+    }
+
+    /** The swarm has delivered data within the last 20 seconds. */
+    boolean alive() {
+        long at = receivedAt;
+        return at > 0 && SystemClock.elapsedRealtime() - at < 20000;
     }
 
     float downloadMbps() {

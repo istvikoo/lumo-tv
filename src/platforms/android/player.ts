@@ -10,6 +10,7 @@ import { isAndroid } from '..';
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
   prepareArtwork(opts: { url: string }): Promise<void>;
+  warmIndex(opts: { url: string; fileBytes: number }): Promise<void>;
   updateEpisodes(opts: { session: string; episodes: EpisodeMenu }): Promise<void>;
   addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
@@ -97,6 +98,9 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
 };
 
 export const prepareArtwork = (url: string) => ExternalPlayer.prepareArtwork({ url }).catch(() => {});
+
+/** Let TorrServer fetch the MKV index while the player is still opening. */
+export const warmIndex = (url: string, fileBytes: number) => ExternalPlayer.warmIndex({ url, fileBytes }).catch(() => {});
 
 export const embedded = () => settings().playerPkg === EMBEDDED_PLAYER;
 export const rememberEmbedded = () => settings().playerPkg.trim() === EMBEDDED_PLAYER;

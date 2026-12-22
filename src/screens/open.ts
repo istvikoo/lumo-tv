@@ -283,7 +283,9 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       else preview?.percent(percent);
     },
   };
+  const url = ts.streamUrl(torrent.hash, x.file);
   if (preview) {
+    void player.warmIndex?.(url, x.file.length);
     preview.percent(-1);
     s.el.appendChild(preview.el);
     if (platform !== 'android') preview.watch(torrent.hash);
@@ -310,7 +312,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     loading.episodes = queue?.episodes;
-    const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);
+    const result = await play(p, url, title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
     stopped = result?.position || stopped;
     if (!failed) selected = queue?.select(result?.episodeName, result?.episodeIndex);

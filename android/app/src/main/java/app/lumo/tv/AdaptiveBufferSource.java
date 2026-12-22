@@ -17,6 +17,7 @@ import java.io.IOException;
  * adjust the discard boundary on each progressive period as the bitrate becomes known. */
 @UnstableApi
 final class AdaptiveBufferSource extends WrappingMediaSource {
+    private static final SeekParameters RESUME = new SeekParameters(10_000_000, 0);
     private final StreamLoadControl load;
 
     AdaptiveBufferSource(MediaSource source, StreamLoadControl load) {
@@ -35,6 +36,7 @@ final class AdaptiveBufferSource extends WrappingMediaSource {
     private final class Period implements MediaPeriod, MediaPeriod.Callback {
         final MediaPeriod child;
         private Callback callback;
+        private boolean opened;
 
         Period(MediaPeriod child) { this.child = child; }
 
@@ -52,6 +54,10 @@ final class AdaptiveBufferSource extends WrappingMediaSource {
         @Override public TrackGroupArray getTrackGroups() { return child.getTrackGroups(); }
         @Override public long selectTracks(ExoTrackSelection[] selections, boolean[] retain,
                 SampleStream[] streams, boolean[] reset, long positionUs) {
+            // Resume on the keyframe itself. Otherwise everything between it and the exact
+            // position is downloaded and decoded only to be thrown away.
+            if (!opened && positionUs > 0) positionUs = child.getAdjustedSeekPositionUs(positionUs, RESUME);
+            opened = true;
             return child.selectTracks(selections, retain, streams, reset, positionUs);
         }
         @Override public long readDiscontinuity() { return child.readDiscontinuity(); }

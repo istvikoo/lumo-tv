@@ -54,6 +54,8 @@ export interface PlayerAdapter {
   rememberEmbedded(): boolean;
   /** Load the picture before the player opens on it. */
   prepareArtwork?(url: string): Promise<void>;
+  /** The file is known: let TorrServer fetch its index before the player asks. */
+  warmIndex?(url: string, fileBytes: number): Promise<void>;
   sendPlayerStats?(id: number, speed?: number, peers?: number, upload?: number,
     seeders?: number, loaded?: number, total?: number): void;
 }

@@ -18,7 +18,8 @@ import javax.net.ssl.SSLHandshakeException;
 import static org.junit.Assert.assertEquals;
 
 public class StreamRetryPolicyTest {
-    private final StreamRetryPolicy policy = new StreamRetryPolicy();
+    private boolean alive;
+    private final StreamRetryPolicy policy = new StreamRetryPolicy(() -> alive);
 
     private long retryDelay(IOException error, int attempt) {
         return policy.getRetryDelayMsFor(new LoadErrorInfo(null, null, error, attempt));
@@ -42,6 +43,18 @@ public class StreamRetryPolicyTest {
         assertEquals(4000, retryDelay(timeout, 4));
         assertEquals(5000, retryDelay(timeout, 5));
         assertEquals(C.TIME_UNSET, retryDelay(timeout, 6));
+    }
+
+    @Test
+    public void slowTorrentKeepsRetryingTimeoutsOnly() {
+        IOException timeout = httpError(new SocketTimeoutException(),
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT, HttpDataSourceException.TYPE_OPEN);
+        alive = true;
+        assertEquals(1000, retryDelay(timeout, 6));
+        assertEquals(1000, retryDelay(timeout, 40));
+        assertEquals(C.TIME_UNSET, retryDelay(httpStatus(503), 6));
+        alive = false;
+        assertEquals(C.TIME_UNSET, retryDelay(timeout, 40));
     }
 
     @Test

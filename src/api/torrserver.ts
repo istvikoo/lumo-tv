@@ -103,7 +103,8 @@ export async function waitFiles(
     if (tor) onStatus?.(tor);
     if (tor?.file_stats?.length) return { files: tor.file_stats, hash };
     if (Date.now() - start > timeoutMs) throw new Error(t('Не вдалося отримати список файлів (мало сідів?)'));
-    await new Promise((r) => setTimeout(r, 1500));
+    // Metadata often arrives within a second. Do not lose another one waiting for the next check.
+    await new Promise((r) => setTimeout(r, Date.now() - start < 10000 ? 300 : 1500));
   }
   return { files: [], hash };
 }

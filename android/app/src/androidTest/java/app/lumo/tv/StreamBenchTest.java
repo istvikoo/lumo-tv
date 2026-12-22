@@ -239,6 +239,53 @@ public class StreamBenchTest {
         seek(scenario, "seek_burst_reset", 0, timeout);
     }
 
+    // Pass -e watchMs to count stalls on a slow torrent. Logs instead of asserting on them.
+    @Test public void watch() {
+        Bundle args = InstrumentationRegistry.getArguments();
+        String url = args.getString("playerUrl");
+        assumeNotNull(url, args.getString("watchMs"));
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        Intent intent = new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class)
+            .setData(Uri.parse(url)).putExtra("title", "Stream benchmark")
+            .putExtra("position", arg(args, "startMs", 0)).putExtra("fileBytes", arg(args, "fileBytes", 0));
+        // -e warm true asks for the MKV index first. -e leadMs is the time the web screen takes.
+        if (args.containsKey("warm")) LumoPlayerActivity.warmIndex(url, arg(args, "fileBytes", 0));
+        SystemClock.sleep(arg(args, "leadMs", 0));
+        long started = SystemClock.elapsedRealtime(), end = started + arg(args, "watchMs", 0);
+        long first = -1, last = started, stalled = 0;
+        int stalls = 0;
+        boolean waiting = false, closed = false;
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(intent)) {
+            while (SystemClock.elapsedRealtime() < end) {
+                Sample[] now = new Sample[1];
+                try {
+                    scenario.onActivity(activity -> {
+                        if (!activity.isFinishing()) now[0] = new Sample();
+                    });
+                    if (now[0] == null) throw new NullPointerException();
+                    now[0] = sample(scenario);
+                } catch (NullPointerException | IllegalStateException e) {
+                    closed = true; // The player gave up and finished.
+                    break;
+                }
+                long time = SystemClock.elapsedRealtime();
+                if (first < 0 && now[0].firstFrame) first = time - started;
+                boolean buffering = first >= 0 && !now[0].playing;
+                if (buffering && !waiting) stalls++;
+                if (buffering) stalled += time - last;
+                waiting = buffering;
+                last = time;
+                SystemClock.sleep(POLL_MS);
+            }
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+        Log.i(TAG, "watch first_frame_ms=" + first + " stalls=" + stalls + " stalled_ms=" + stalled
+            + " closed_ms=" + (closed ? SystemClock.elapsedRealtime() - started : -1));
+    }
+
     // Pass -e playerUrl, -e fileBytes and optionally startMs, seekMs, holdMs, timeoutMs, burst.
     @Test public void startAndSeek() throws InterruptedException {
         Bundle args = InstrumentationRegistry.getArguments();

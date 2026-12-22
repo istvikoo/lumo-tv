@@ -185,6 +185,12 @@ public class ExternalPlayerPlugin extends Plugin {
         PlayerBackdrop.prepare(call.getString("url", ""), call::resolve);
     }
 
+    @PluginMethod
+    public void warmIndex(PluginCall call) {
+        LumoPlayerActivity.warmIndex(call.getString("url", ""), call.getData().optLong("fileBytes", 0));
+        call.resolve();
+    }
+
     private void openEmbedded(PluginCall call, String url, String title) {
         Intent intent = new Intent(getContext(), LumoPlayerActivity.class);
         intent.setData(Uri.parse(url));

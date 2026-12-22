@@ -32,9 +32,14 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import android.os.SystemClock;
+import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+import okhttp3.Call;
+import okhttp3.Callback;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 import okhttp3.Credentials;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
@@ -106,6 +111,33 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 // Only a head start: the real player reports its own errors.
             }
             thread.quitSafely();
+        });
+    }
+
+    private static String auth(HttpUrl stream) {
+        return stream.username().isEmpty() ? null
+            : Credentials.basic(stream.username(), stream.password(), StandardCharsets.UTF_8);
+    }
+
+    /** An MKV keeps its index at the end, and playback waits for that piece of the torrent.
+     * Ask for it while the player is still opening. TorrServer keeps the end of the file cached. */
+    static void warmIndex(String url, long fileBytes) {
+        HttpUrl stream = HttpUrl.parse(url);
+        if (stream == null || fileBytes <= 0 || !stream.encodedPath().toLowerCase(Locale.ROOT).endsWith(".mkv")) return;
+        Request.Builder request = new Request.Builder().url(stream.newBuilder().username("").password("").build())
+            .header("Range", "bytes=" + Math.max(0, fileBytes - (1 << 20)) + "-");
+        String auth = auth(stream);
+        if (auth != null) request.header("Authorization", auth);
+        Call call = client.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(request.build());
+        call.timeout().timeout(30, TimeUnit.SECONDS);
+        call.enqueue(new Callback() {
+            @Override public void onFailure(Call call, IOException e) { }
+            @Override public void onResponse(Call call, Response response) {
+                try (Response result = response) {
+                    // Only a head start: the player requests the same data itself.
+                    if (result.code() == 206 && result.body() != null) result.body().source().skip(1 << 20);
+                } catch (IOException ignored) { }
+            }
         });
     }
 
@@ -314,9 +346,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             .connectTimeout(local ? 3 : 8, TimeUnit.SECONDS)
             .readTimeout(local ? 12 : 18, TimeUnit.SECONDS).build();
         OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(media);
-        String auth = null;
-        if (!stream.username().isEmpty()) {
-            auth = Credentials.basic(stream.username(), stream.password(), StandardCharsets.UTF_8);
+        String auth = auth(stream);
+        if (auth != null) {
             http.setDefaultRequestProperties(Collections.singletonMap("Authorization", auth));
             stream = stream.newBuilder().username("").password("").build();
         }
@@ -334,7 +365,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         tone = new ToneMapper(localized, player, video, stats);
         updateToggle(autoplay);
         player.addListener(this);
-        var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy())
+        var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
         if (keptTracks != null) {
@@ -515,7 +546,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             highWater = buffered;
             stalledSince = now;
         }
-        return now - stalledSince >= 60000;
+        // Header, index and resume point may each wait for a large piece of a slow torrent.
+        return now - stalledSince >= (torrent.alive() ? 300000 : 60000);
     }
 
     private final Runnable tick = new Runnable() {
@@ -528,7 +560,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             snapshot();
             if (started) {
                 if (player.getPlayWhenReady() || overlay.level() > 0)
-                    torrent.refresh(overlay.level() > 0 ? 2000 : 6000);
+                    torrent.refresh(overlay.level() > 0 || player.getPlaybackState() == Player.STATE_BUFFERING ? 2000 : 6000);
                 stats.sample(torrent.downloadMbps());
                 load.preventStall(stats.forecast.boosted());
             }

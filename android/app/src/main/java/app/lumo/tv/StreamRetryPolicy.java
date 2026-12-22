@@ -1,5 +1,6 @@
 package app.lumo.tv;
 
+import androidx.core.util.Supplier;
 import androidx.media3.common.C;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.util.UnstableApi;
@@ -20,8 +21,13 @@ final class StreamRetryPolicy extends DefaultLoadErrorHandlingPolicy {
 
     private static final int OFFLINE_RETRIES = 4;
 
-    StreamRetryPolicy() {
-        super(RETRY_DELAYS_MS.length + OFFLINE_RETRIES);
+    private final Supplier<Boolean> alive;
+
+    /** @param alive whether the torrent is still downloading */
+    StreamRetryPolicy(Supplier<Boolean> alive) {
+        // The delay below decides when to stop. The minimum count would end a slow torrent early.
+        super(Integer.MAX_VALUE);
+        this.alive = alive;
     }
 
     @Override
@@ -34,6 +40,11 @@ final class StreamRetryPolicy extends DefaultLoadErrorHandlingPolicy {
                 && http.type == HttpDataSourceException.TYPE_READ
                 && http.reason == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED) return 100;
         if (attempt < RETRY_DELAYS_MS.length) return RETRY_DELAYS_MS[attempt];
+        // TorrServer sends nothing until a piece arrives, so a slow torrent looks like a timeout.
+        // The player's own stall limit ends this.
+        if (error.exception instanceof HttpDataSourceException http
+                && http.reason == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
+                && alive.get()) return 1000;
         // Allow a Wi-Fi handover more time without extending HTTP server error retries.
         if (attempt < RETRY_DELAYS_MS.length + OFFLINE_RETRIES) {
             for (Throwable cause = error.exception.getCause(); cause != null; cause = cause.getCause()) {
