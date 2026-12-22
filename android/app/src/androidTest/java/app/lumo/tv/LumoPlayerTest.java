@@ -277,6 +277,14 @@ public class LumoPlayerTest {
                     assertTrue(action(activity, R.string.playback_next_chapter).getAlpha() < 1);
                 });
             }
+            for (int i = 0; i < 2; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            Thread.sleep(1500);
+            scenario.onActivity(activity -> {
+                long now = player(activity).getCurrentPosition();
+                assertTrue("Back from Credits: " + now, now < 72000);
+                assertTrue(action(activity, R.string.playback_previous_chapter).hasFocus());
+            });
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }

@@ -10,6 +10,7 @@ import { isAndroid } from '..';
 interface ExternalPlayerPlugin {
   open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
   prepareArtwork(opts: { url: string }): Promise<void>;
+  landscape(opts: { on: boolean }): Promise<void>;
   warmIndex(opts: { url: string; fileBytes: number; start?: boolean }): Promise<void>;
   updateEpisodes(opts: { session: string; episodes: EpisodeMenu }): Promise<void>;
   addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean; prepareNext?: boolean }) => void): Promise<PluginListenerHandle>;
@@ -102,6 +103,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
   }
 };
 
+export const landscape = (on: boolean) => void ExternalPlayer.landscape({ on }).catch(() => {});
 export const prepareArtwork = (url: string) => ExternalPlayer.prepareArtwork({ url }).catch(() => {});
 
 /** Let TorrServer fetch the MKV index (and the start of the file) before the player asks. */

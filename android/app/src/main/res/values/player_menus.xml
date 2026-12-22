@@ -17,4 +17,5 @@
     <string name="playback_chapters">Розділи</string>
     <string name="playback_skip_intro">Пропустити заставку</string>
     <string name="playback_next_chapter">Наступний розділ</string>
+    <string name="playback_previous_chapter">Попередній розділ</string>
 </resources>

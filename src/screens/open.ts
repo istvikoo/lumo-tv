@@ -22,7 +22,7 @@ import { playerSeasons } from '../playerSeasons';
 import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfile';
 import { chooseFile, type FileItem } from './files';
 import { t } from '../i18n';
-import { buffering, embeddedPlayer } from '../ui/buffering';
+import { buffering, embeddedPlayer, landscape } from '../ui/buffering';
 import { openTorrents } from './torrents';
 import { askChoice } from '../ui/modal';
 import { player, type PlayerLoading } from '../player';
@@ -79,6 +79,7 @@ async function waiting(s: Screen, card: Card, text: string, work: (w: Wait) => P
     if (over) return;
     over = true;
     overlay.remove();
+    preview?.remove();
     s.busy = false;
     s.onBack = onBack;
   };
@@ -319,6 +320,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     loading.episodes = queue?.episodes;
+    if (preview) landscape(true);
     const result = await play(p, url, title, preview ? loading : undefined);
     failed = result?.endBy === 'error';
     stopped = result?.position || stopped;
@@ -329,6 +331,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     controller.abort();
     clearTimeout(fade);
     dismiss();
+    if (preview) landscape(false);
   }
   if (selected && selected !== x && current() === s) {
     if ('offer' in selected) {

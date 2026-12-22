@@ -89,7 +89,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlayerTimeBar timeline;
     private TextView actionLabel;
     private LinearLayout badges;
-    private ImageButton next, chapterList, nextChapter;
+    private ImageButton next, chapterList, previousChapter, nextChapter;
     private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
@@ -208,6 +208,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
         if (tv) findViewById(R.id.loading_back).setVisibility(View.GONE);
         else icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
+        previousChapter = icon(row, R.string.playback_previous_chapter, R.drawable.playback_previous_chapter, () -> {
+            int index = Chapters.before(chapterStarts, player.getCurrentPosition());
+            if (index >= 0) seekToChapter(chapterStarts[index]);
+        });
+        previousChapter.setVisibility(View.GONE);
         toggle = icon(row, R.string.playback_pause, R.drawable.playback_pause, this::togglePlay);
         nextChapter = icon(row, R.string.playback_next_chapter, R.drawable.playback_next_chapter, () -> {
             int index = Chapters.after(chapterStarts, player.getCurrentPosition());
@@ -315,6 +320,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             chapterNames[i] = Chapters.named(name) ? name : localized.getString(R.string.playback_chapter, i + 1);
         }
         timeline.setChapters(chapterStarts, chapterNames);
+        previousChapter.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         nextChapter.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         if (chapterList != null) chapterList.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
     }

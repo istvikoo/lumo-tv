@@ -11,6 +11,33 @@ import type { Screen } from '../router';
 
 export const embeddedPlayer = player.embedded;
 
+let playing = false;
+/** Hold the app in landscape while a loading screen or the player is open.
+ * Later than this task: one loading screen may take over from another. */
+export function landscape(open = playing) {
+  playing = open;
+  setTimeout(() => {
+    const on = playing || !!document.querySelector('.buffer-screen');
+    if (on && player.landscape) keepScroll();
+    player.landscape?.(on);
+  });
+}
+
+let kept: [Element, number][] | undefined;
+/** The page is shorter in landscape and loses its place: put it back when the phone is upright again. */
+function keepScroll() {
+  const portrait = matchMedia('(orientation: portrait)');
+  if (kept || !portrait.matches) return;
+  kept = Array.from(document.querySelectorAll('.details-scroll, .page'), (el) => [el, el.scrollTop]);
+  portrait.addEventListener?.('change', function back() {
+    if (!portrait.matches) return;
+    portrait.removeEventListener('change', back);
+    const places = kept!;
+    kept = undefined;
+    requestAnimationFrame(() => places.forEach(([el, top]) => (el.scrollTop = top)));
+  });
+}
+
 export function buffering(s: Screen, card: Card, text: string, cancel: () => void) {
   const art = h('div', { class: 'buffer-art' });
   const existing = s.el.querySelector<HTMLElement>('.backdrop')?.style.backgroundImage;
@@ -44,6 +71,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     h('div', { class: 'buffer-copy' },
       h('div', { class: 'buffer-title' }, card.title), line,
       h('div', { class: 'buffer-track' }, fill), status, stats));
+  landscape();
   let timer: number | undefined;
   let generation = 0;
   function showStats(tor: TsTorrent) {
@@ -83,6 +111,6 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
       fill.classList.toggle('measured', known);
       status.textContent = known ? t('Буферизація · {0}%', n) : t('Буферизація…');
     },
-    remove() { generation++; clearTimeout(timer); el.remove(); },
+    remove() { generation++; clearTimeout(timer); el.remove(); landscape(); },
   };
 }

@@ -51,6 +51,11 @@ public class ChaptersTest {
         assertEquals(1, Chapters.after(film, 0));
         assertEquals("landed on the keyframe before it", 2, Chapters.after(film, 57_500));
         assertEquals(-1, Chapters.after(film, 90_000));
+        assertEquals("start of this one", 1, Chapters.before(film, 80_000));
+        assertEquals("has just begun", 0, Chapters.before(film, 62_000));
+        assertEquals("landed on the keyframe before it", 0, Chapters.before(film, 57_500));
+        assertEquals(0, Chapters.before(film, 1000));
+        assertEquals(-1, Chapters.before(new long[0], 5));
         assertEquals(-1, Chapters.after(new long[0], 5));
     }
 

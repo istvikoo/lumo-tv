@@ -180,6 +180,19 @@ public class ExternalPlayerPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void landscape(PluginCall call) {
+        boolean on = call.getBoolean("on", false);
+        getActivity().runOnUiThread(() -> turn(on));
+        call.resolve();
+    }
+
+    private void turn(boolean landscape) {
+        if (getContext().getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)) return;
+        getActivity().setRequestedOrientation(landscape
+            ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    @PluginMethod
     public void prepareArtwork(PluginCall call) {
         LumoPlayerActivity.warmUp(getContext().getApplicationContext());
         PlayerBackdrop.prepare(call.getString("url", ""), call::resolve);
@@ -299,6 +312,8 @@ public class ExternalPlayerPlugin extends Plugin {
                 latestEpisodes = null;
                 episodeReceiver = null;
             }
+            // Before the page is seen again. The next episode opens the player at once.
+            if (ex == null || !ex.containsKey("episodeName")) turn(false);
             if (ex != null && ex.containsKey("episodeName")) ret.put("episodeName", ex.getString("episodeName"));
             if (ex != null && ex.containsKey("episodeIndex")) ret.put("episodeIndex", ex.getInt("episodeIndex"));
             if (ex != null && ex.getString("journal") != null) ret.put("journal", ex.getString("journal"));

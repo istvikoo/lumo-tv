@@ -78,5 +78,11 @@ final class Chapters {
         return next < starts.length ? next : -1;
     }
 
+    /** The start of this chapter, or the previous one if this has just begun. -1 = none. */
+    static int before(long[] starts, long ms) {
+        int index = at(starts, ms);
+        return index > 0 && ms - starts[index] < 5000 ? index - 1 : index;
+    }
+
     static boolean named(String name) { return !NUMBER.matcher(name).matches(); }
 }
