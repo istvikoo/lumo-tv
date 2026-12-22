@@ -12,6 +12,20 @@ import static org.junit.Assert.assertEquals;
 
 @UnstableApi
 public class PlayerStatsTest {
+    @Test public void hdrPlusSingleWindowPeakDoesNotConsumeCodecBuffer() {
+        java.nio.ByteBuffer data = java.nio.ByteBuffer.wrap(new byte[]{
+            0, (byte)0xb5, 0, 60, 0, 1, 4, 1, 64, 0, 0, 0,
+            (byte)0x8b, 76, 65, (byte)0xff, 27, (byte)0xd6, 1, 3, 100
+        });
+        data.position(1);
+        assertEquals(1783f, PlayerStats.maxScl(data), .01f);
+        assertEquals(1, data.position());
+        data.put(8, (byte)128);
+        assertEquals(0f, PlayerStats.maxScl(data), 0f);
+        data.limit(10);
+        assertEquals(0f, PlayerStats.maxScl(data), 0f);
+    }
+
     private static Format video(int transfer, int space, int depth) {
         ColorInfo color = new ColorInfo.Builder().setColorTransfer(transfer)
             .setColorSpace(space).setLumaBitdepth(depth).setChromaBitdepth(depth).build();
