@@ -365,7 +365,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         tone = new ToneMapper(localized, player, video, stats);
         updateToggle(autoplay);
         player.addListener(this);
-        var source = new DefaultMediaSourceFactory(http).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
+        var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory()).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
         if (keptTracks != null) {
