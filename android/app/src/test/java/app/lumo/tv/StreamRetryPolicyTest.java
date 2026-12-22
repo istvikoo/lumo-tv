@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.ProtocolException;
 import java.net.SocketTimeoutException;
 import java.util.Collections;
+import javax.net.ssl.SSLException;
 import javax.net.ssl.SSLHandshakeException;
 
 import static org.junit.Assert.assertEquals;
@@ -49,6 +50,8 @@ public class StreamRetryPolicyTest {
             assertEquals(500, retryDelay(httpStatus(status), 1));
         }
         assertEquals(100, retryDelay(httpError(new ProtocolException("unexpected end of stream"),
+            PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, HttpDataSourceException.TYPE_READ), 1));
+        assertEquals(100, retryDelay(httpError(new SSLException("Read error: connection reset by peer"),
             PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, HttpDataSourceException.TYPE_READ), 1));
     }
 

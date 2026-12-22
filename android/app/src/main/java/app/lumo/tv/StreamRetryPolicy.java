@@ -58,8 +58,9 @@ final class StreamRetryPolicy extends DefaultLoadErrorHandlingPolicy {
             return false;
         }
         for (Throwable cause = error.getCause(); cause != null; cause = cause.getCause()) {
-            if (cause instanceof SSLException
-                || (cause instanceof ProtocolException && http.type == HttpDataSourceException.TYPE_OPEN)) {
+            // Certificate errors surface on open. While reading, SSLException is a dropped connection.
+            if (http.type == HttpDataSourceException.TYPE_OPEN
+                && (cause instanceof SSLException || cause instanceof ProtocolException)) {
                 return false;
             }
         }
