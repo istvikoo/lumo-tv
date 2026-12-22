@@ -36,3 +36,14 @@ export type RecoverPlayer = (
   complete: (result: PlayResult | null, elapsedFallback?: boolean) => void,
   discard: () => void,
 ) => void;
+
+export interface PlayerAdapter {
+  play: PlayExternal;
+  recover: RecoverPlayer;
+  /** Show the in-app loading overlay until the first frame. */
+  embedded(): boolean;
+  /** Only Android restores embedded playback after the OS kills the app. */
+  rememberEmbedded(): boolean;
+  sendPlayerStats?(id: number, speed?: number, peers?: number, upload?: number,
+    seeders?: number, loaded?: number, total?: number): void;
+}

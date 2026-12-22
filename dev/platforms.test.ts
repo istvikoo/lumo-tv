@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import { detectPlatform } from '../src/platforms/detect';
+import { execFileSync } from 'node:child_process';
+import type { DesktopBridge } from '../src/platforms/desktop/bridge';
+import { detectPlatform, inputLayout } from '../src/platforms/detect';
+
+assert.equal(inputLayout('auto', true), 'touch');
+assert.equal(inputLayout('auto', false), 'remote');
+assert.equal(inputLayout('touch', false), 'touch');
+assert.equal(inputLayout('remote', true), 'remote');
 
 const native = () => true;
 assert.deepEqual(detectPlatform(undefined, native), {
@@ -13,11 +20,9 @@ for (const os of ['win32', 'darwin', undefined]) {
 }
 
 // Module initialization binds the native listeners once per app process.
-import { execFileSync } from 'node:child_process';
-import type { DesktopBridge } from '../src/platforms/desktop/bridge';
-
 async function session(os: string) {
   const events: string[] = [];
+  const toggles: string[] = [];
   let onPlay!: Parameters<NonNullable<DesktopBridge['onPlay']>>[0];
   const result = { code: -1, position: 2000, duration: 5000 };
   const bridge: Partial<DesktopBridge> = {
@@ -29,7 +34,14 @@ async function session(os: string) {
     },
   };
   let progress: (event: object) => void;
+  let restored!: (event: object) => void;
   const plugins: Record<string, unknown> = {
+    App: {
+      addListener(name: string, cb: typeof restored) {
+        assert.equal(name, 'appRestoredResult');
+        restored = cb;
+      },
+    },
     Updater: {
       async addListener(name: string, cb: (v: { pct: number }) => void) {
         assert.equal(name, 'progress');
@@ -56,7 +68,7 @@ async function session(os: string) {
   };
   Object.assign(globalThis, {
     window: { lumo: os === 'web' || os === 'android' ? undefined : bridge },
-    document: { documentElement: { classList: { add: (s: string) => events.push(s), toggle() {} } } },
+    document: { documentElement: { classList: { add: (s: string) => events.push(s), toggle(name: string) { toggles.push(name); } } } },
     CapacitorPlatforms: { platforms: new Map(), currentPlatform: {
       name: os, isNativePlatform: () => os === 'android', registerPlugin: (name: string) => plugins[name],
     } },
@@ -87,6 +99,7 @@ async function session(os: string) {
     assert.deepEqual(events.splice(0), ['cancel-1']);
   }
   const { player } = await import('../src/player');
+  assert.deepEqual(toggles, os === 'darwin' || os === 'win32' ? [] : ['m-touch', 'm-remote']);
   assert.equal(player.embedded(), os === 'android' || os === 'darwin');
   if (os === 'web') {
     assert.deepEqual(events, ['p-web']);
@@ -95,7 +108,29 @@ async function session(os: string) {
   const reply = await player.play('stream', 'title', 0, p => events.push(String(p.position)));
   assert.deepEqual(reply, result);
   assert.deepEqual(events, os === 'android' ? ['p-android', '2000', 'removed'] : ['p-desktop']);
-  if (os !== 'android') {
+  if (os === 'android') {
+    const received: unknown[] = [];
+    let timeout!: () => void;
+    const original = globalThis.setTimeout;
+    try {
+      Object.assign(globalThis, { setTimeout(cb: () => void, ms: number) {
+        assert.equal(ms, 4000);
+        timeout = cb;
+      } });
+      const recover = () => player.recover({ at: 1, embedded: true }, r => received.push(r), () => assert.fail());
+      recover();
+      restored({ pluginId: 'other', success: false });
+      restored({ pluginId: 'ExternalPlayer', success: true, data: result });
+      timeout();
+      assert.deepEqual(received, [result]);
+      recover();
+      timeout();
+      restored({ pluginId: 'ExternalPlayer', success: true, data: result });
+      assert.deepEqual(received, [result, { code: 0, player: 'lumo', started: false }]);
+    } finally {
+      globalThis.setTimeout = original;
+    }
+  } else {
     const { position, duration } = result;
     player.recover({ at: 1, last: { position, duration } }, r => assert.deepEqual(r, result), () => assert.fail());
   }

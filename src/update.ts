@@ -1,9 +1,10 @@
 import { request, HttpError } from './api/http';
 import { updater } from './platforms/update';
 import { compareVersions, newestBuild, type GitHubRelease, type Release } from './core/updates';
-export { compareVersions, newestBuild, type Release } from './core/updates';
 import { log } from './log';
 import { t } from './i18n';
+
+export { compareVersions, newestBuild, type Release } from './core/updates';
 
 /** A GitHub release can contain builds for just one platform. */
 export const REPO = 'istvikoo/lumo-tv';

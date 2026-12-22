@@ -1,8 +1,6 @@
 import { t } from '../i18n';
 import { isDesktop, isAndroid } from '../platform';
-import { desktopProfile } from '../platforms/desktop/profile';
-import { SYSTEM_CHOICE, installedPlayers } from '../platforms/android/player';
-import { desktopPlayers } from '../platforms/desktop/player';
+import { SYSTEM_CHOICE, installedPlayers, desktopPlayers, desktopProfile } from '../player';
 import { saveSettings, settings, type Settings } from '../store';
 import { h } from './dom';
 import { askChoice } from './modal';

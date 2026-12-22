@@ -1,3 +1,4 @@
+import { inputLayout } from './platforms/detect';
 import { settings } from './store';
 import { platform, isDesktop } from './platforms';
 
@@ -17,9 +18,9 @@ export function applyInputMode() {
   if (isDesktop) return;
   const mode = settings().inputMode;
   const coarse = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
-  const touch = mode === 'touch' || (mode !== 'remote' && coarse);
-  root.classList.toggle('m-touch', touch);
-  root.classList.toggle('m-remote', !touch);
+  const layout = inputLayout(mode, coarse);
+  root.classList.toggle('m-touch', layout === 'touch');
+  root.classList.toggle('m-remote', layout === 'remote');
 }
 
 

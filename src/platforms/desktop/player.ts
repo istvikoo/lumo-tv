@@ -2,7 +2,7 @@ import { settings } from '../../store';
 import { toast } from '../../ui/dom';
 import { t, tNative, locale } from '../../i18n';
 import type { PlayResult } from '../../releases';
-import type { Place, PlayerLoading, PlayExternal, RecoverPlayer } from '../../core/playback/types';
+import type { Place, PlayerLoading, PlayExternal, RecoverPlayer, PlayerAdapter } from '../../core/playback/types';
 import { isDesktop } from '..';
 
 /** Desktop players by the id the main process gave them. */
@@ -74,5 +74,5 @@ export const recover: RecoverPlayer = (p, complete, discard) => {
 };
 
 export const desktopPlayers = () => window.lumo!.players();
-export const sendPlayerStats = (...stats: Parameters<NonNullable<import('./bridge').DesktopBridge['playerStats']>>) =>
+export const sendPlayerStats: PlayerAdapter['sendPlayerStats'] = (...stats) =>
   window.lumo?.playerStats?.(...stats);

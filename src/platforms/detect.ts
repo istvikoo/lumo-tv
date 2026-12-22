@@ -10,3 +10,7 @@ export function detectPlatform(bridge: { os?: string } | undefined, native: () =
     isAndroid: platform === 'android',
   };
 }
+
+export function inputLayout(mode: string, coarse: boolean) {
+  return mode === 'touch' || (mode !== 'remote' && coarse) ? 'touch' : 'remote';
+}

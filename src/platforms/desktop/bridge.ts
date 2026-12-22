@@ -1,4 +1,4 @@
-import type { Place } from '../../core/playback/types';
+import type { Place, PlayerAdapter } from '../../core/playback/types';
 
 /** Bridge exposed by the Electron preload script. */
 export interface DesktopBridge {
@@ -12,8 +12,7 @@ export interface DesktopBridge {
     init: { method: string; headers: Record<string, string>; body?: string; timeout: number; id?: number },
   ): Promise<{ status: number; text: string; error?: string }>;
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
-  playerStats?(id: number, speed?: number, peers?: number, upload?: number,
-    seeders?: number, loaded?: number, total?: number): void;
+  playerStats?: PlayerAdapter['sendPlayerStats'];
   cancelPlayer?(id: number): void;
   openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
   /** what the players tell: the place while they play, one result at the end (null = it can't be known) */
@@ -21,9 +20,9 @@ export interface DesktopBridge {
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;
   /** built-in TorrServer (child process bound to 127.0.0.1) */
   tsLocal(action: 'start' | 'stop' | 'restart' | 'status', opts?: { cacheMB?: number }): Promise<LocalTsStatus>;
-  /** lumo:// links opened on the Mac */
+  /** lumo:// links opened on desktop */
   onUrl?(cb: (url: string) => void): void;
-  /** download Lumo-mac.zip, replace Lumo.app, restart (src/update.ts) */
+  /** Install the asset selected for this OS (src/update.ts). */
   update?(url: string): Promise<{ ok?: boolean; error?: string }>;
   onUpdateProgress?(cb: (pct: number) => void): void;
 }
