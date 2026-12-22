@@ -2,6 +2,7 @@
 // Publish a GitHub release that Lumo installs by itself (src/update.ts):
 //   npm run release -- "Нотатки українською, кожен пункт з нового рядка"
 //   npm run release -- --android-only "…"     (Windows PC: no Mac build)
+//   npm run release -- --no-windows "…"       (Android and Mac)
 //   npm run release -- --dry-run "…"          (build + check, publish nothing)
 //
 // The repository is PUBLIC, so are its releases: these builds carry NO private values.
@@ -18,6 +19,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 const args = process.argv.slice(2);
 const androidOnly = args.includes('--android-only');
+const noWindows = args.includes('--no-windows');
 const dry = args.includes('--dry-run');
 const notes = args.filter((a) => !a.startsWith('--')).join('\n').trim();
 const win = process.platform === 'win32';
@@ -145,13 +147,29 @@ console.log('✓ Lumo.apk без приватних значень');
 const files = [apk];
 if (!androidOnly) {
   if (process.platform !== 'darwin') die('Mac збирається лише на Mac: --android-only');
+  // The player's libraries come from IINA. Their sources have to be of the same version (GPL).
+  const iina = out('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '/Applications/IINA.app/Contents/Info.plist']);
+  const known = out('bash', ['scripts/player-sources.sh', '--iina']);
+  if (iina !== known) die(`IINA ${iina}, а scripts/player-sources.sh описує ${known}`);
+  sh('bash', ['scripts/player-sources.sh']);
+  if (out('git', ['status', '--porcelain', 'licenses'])) die('Ліцензії бібліотек плеєра змінилися: закоміть licenses/');
+  sh('bash', ['scripts/mac-player.sh']);
   sh('npx', ['electron-builder', '--mac'], { env });
+  const resources = path.join('release', 'mac-universal', 'Lumo.app', 'Contents', 'Resources');
+  for (const file of ['lumo-player/LumoPlayer.node', 'lumo-player/libmpv.2.dylib', 'licenses/LICENSE-Lumo.txt', 'licenses/player'])
+    if (!fs.existsSync(path.join(resources, file))) die(`У збірці Mac немає ${file}`);
+  sh('codesign', ['--verify', '--deep', '--strict', path.join(resources, '..', '..')]);
   const zip = path.join(assets, 'Lumo-mac.zip');
   fs.copyFileSync(path.join('release', `Lumo-${version}-universal-mac.zip`), zip);
   check(zip);
   console.log('✓ Lumo-mac.zip без приватних значень');
   files.push(zip);
+  const sources = path.join(assets, 'Lumo-mac-player-sources.tar');
+  fs.copyFileSync(path.join('release', 'Lumo-mac-player-sources.tar'), sources);
+  files.push(sources);
 
+}
+if (!androidOnly && !noWindows) {
   // Windows installer (0.30.0), built here too. The .exe is compressed, so its contents are checked through the
   // unpacked app it was made from (resources/app.asar holds the page and the main process, stored plainly).
   sh('npx', ['electron-builder', '--win', '--x64'], { env });

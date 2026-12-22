@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.40.0",
+  "version": "0.41.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -60,6 +60,7 @@
   "main": "desktop/main.cjs",
   "description": "Lumo media center (Android TV + macOS)",
   "author": "Lumo",
+  "license": "GPL-3.0-only",
   "build": {
     "appId": "app.lumo.desktop",
     "productName": "Lumo",
@@ -78,6 +79,25 @@
       "icon": "build/icon.png",
       "identity": null,
       "mergeASARs": false,
+      "x64ArchFiles": "Contents/Resources/lumo-player/*",
+      "extraResources": [
+        {
+          "from": "vendor/lumo-player",
+          "to": "lumo-player",
+          "filter": [
+            "*.node",
+            "*.dylib"
+          ]
+        },
+        {
+          "from": "licenses",
+          "to": "licenses"
+        },
+        {
+          "from": "LICENSE",
+          "to": "licenses/LICENSE-Lumo.txt"
+        }
+      ],
       "target": [
         {
           "target": "dmg",

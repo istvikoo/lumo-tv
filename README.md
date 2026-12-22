@@ -1,7 +1,7 @@
 # Lumo
 
 A media center for **Android TV, Android phones, macOS and Windows**: browse the TMDB / AniList catalog →
-search torrents (Prowlarr / Jackett) → stream through TorrServer → play in the built-in player (Android)
+search torrents (Prowlarr / Jackett) → stream through TorrServer → play in the built-in player (Android, macOS)
 or an external one (VLC, MX Player, Vimu, Just Player, IINA, PotPlayer…).
 
 The interface is available in **English, Ukrainian and Russian**.
@@ -32,7 +32,7 @@ Lumo does not host or download any content itself. You need:
 
 - **TorrServer** — on the same device (default `http://127.0.0.1:8090`) or on your server / NAS
 - **A torrent source** — Prowlarr or Jackett (optional second source)
-- **An external player** installed on the device (macOS and Windows; Android has a built-in one)
+- **An external player** installed on the device (Windows; Android and macOS have a built-in one)
 
 The public build comes with catalog access built in; everything else is set in **Settings → Servers and keys**.
 
@@ -110,6 +110,11 @@ your support helps keep it growing. Thank you!
 
 Always check the first and last characters of the address before sending.
 The same addresses are shown in the app: **Settings → ♥ About Lumo**.
+
+## License
+
+Lumo is free software under the [GNU GPL v3](LICENSE). The macOS app includes libmpv, FFmpeg and other libraries:
+their licenses are in [licenses](licenses), their source code is attached to the release as `Lumo-mac-player-sources.tar`.
 
 ## Credits
 

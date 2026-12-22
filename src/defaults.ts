@@ -52,7 +52,7 @@ export const DEFAULTS: Settings = {
   pickQuality: '1080p',
   pickTracker: 'any',
   pickCodec: 'any',
-  desktopPlayer: '',
+  desktopPlayer: typeof window !== 'undefined' && window.lumo?.os === 'darwin' ? 'lumo' : '',
   configUrl: env.VITE_CONFIG_URL || '',
   syncUrl: env.VITE_SYNC_URL || '',
   syncKey: env.VITE_SYNC_KEY || '',

@@ -187,13 +187,20 @@ try {
   /* ignore */
 }
 
-/** The built-in player became the default in 0.39.1. A device used before keeps the system's choice it had. */
+/**
+ * The built-in player became the default in 0.39.1 on Android and in 0.41.0 on the Mac.
+ * A device used before keeps the system's choice («Авто» on the Mac) it had.
+ */
 export function keepOldPlayer() {
-  if (read('player-default', false)) return;
+  keepOld('playerPkg', 'player-default');
+  if (DEFAULTS.desktopPlayer) keepOld('desktopPlayer', 'desktop-player-default');
+}
+function keepOld(setting: 'playerPkg' | 'desktopPlayer', asked: string) {
+  if (read(asked, false)) return;
   const { remote, user } = layers();
   const used = ['user-settings', 'remote-settings', 'history'].some((k) => localStorage.getItem(k) !== null);
-  if (used && !('playerPkg' in user) && !('playerPkg' in remote)) saveSettings({ playerPkg: '' });
-  write('player-default', true);
+  if (used && !(setting in user) && !(setting in remote)) saveSettings({ [setting]: '' });
+  write(asked, true);
 }
 try {
   keepOldPlayer();

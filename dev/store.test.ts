@@ -12,6 +12,8 @@ JSON.parse = ((s: string, r?: any) => {
   removeItem: (k: string) => void mem.delete(k),
 };
 
+(globalThis as any).window = { lumo: { os: 'darwin' }, dispatchEvent() {} };
+
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
   const ok = JSON.stringify(got) === JSON.stringify(exp);
@@ -25,8 +27,9 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   const { settings, saveSettings, unsetSetting } = await import('../src/store');
   const { keepOldPlayer } = await import('../src/store');
   eq('built-in player on a new device', settings().playerPkg, 'lumo');
+  eq('built-in player on a new Mac', settings().desktopPlayer, 'lumo');
   const update = (user: object | null, remote: object | null = null) => {
-    for (const k of ['player-default', 'user-settings', 'remote-settings']) mem.delete(k);
+    for (const k of ['player-default', 'desktop-player-default', 'user-settings', 'remote-settings']) mem.delete(k);
     if (user) mem.set('user-settings', JSON.stringify(user));
     if (remote) mem.set('remote-settings', JSON.stringify(remote));
     unsetSetting('src2Key'); // drops the cache
@@ -35,9 +38,13 @@ const eq = (name: string, got: unknown, exp: unknown) => {
     return settings().playerPkg;
   };
   eq('updated device keeps the choice of the system', update({ lang: 'uk-UA' }), '');
+  eq('updated Mac keeps «Авто»', settings().desktopPlayer, '');
   eq('updated device keeps its player', update({ playerPkg: 'org.videolan.vlc' }), 'org.videolan.vlc');
   eq('remote config still decides', update(null, { playerPkg: 'org.videolan.vlc' }), 'org.videolan.vlc');
+  update({ desktopPlayer: 'iina' });
+  eq('updated Mac keeps its player', settings().desktopPlayer, 'iina');
   eq('new device', update(null), 'lumo');
+  eq('new Mac', settings().desktopPlayer, 'lumo');
   saveSettings({ lang: 'uk-UA' });
   keepOldPlayer();
   eq('asked only once', settings().playerPkg, 'lumo');
