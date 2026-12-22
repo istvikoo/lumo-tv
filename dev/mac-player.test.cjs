@@ -2,7 +2,10 @@
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
+const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
 const { PLAYERS, AUTO_ORDER } = require('../desktop/players.cjs');
 
 async function test() {
@@ -12,8 +15,36 @@ async function test() {
   assert(!AUTO_ORDER.includes('lumo'));
   const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
     '-t', '6', '-c:v', 'libx264', '-f', 'matroska', '-'], { maxBuffer: 4000000 });
+  // The credits chapter starts later than the guess (the middle of a short file).
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-player-'));
+  const meta = path.join(dir, 'chapters.txt');
+  fs.writeFileSync(meta, ';FFMETADATA1\n' + [[0, 5, 'Opening'], [5, 20, 'Chapter 2'], [20, 30, 'Ending']]
+    .map(([a, b, name]) => `[CHAPTER]\nTIMEBASE=1/1\nSTART=${a}\nEND=${b}\ntitle=${name}\n`).join(''));
+  const long = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24', '-i', meta,
+    '-map_metadata', '1', '-t', '30', '-c:v', 'libx264', '-g', '48', '-f', 'matroska', '-'], { maxBuffer: 20000000 });
+  fs.rmSync(dir, { recursive: true });
+  const audio = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'sine', '-t', '3', '-f', 'matroska', '-']);
+  const ranges = [];
   const server = http.createServer((req, res) => {
+    if (req.url === '/warm.mkv') {
+      ranges.push([req.headers.range, req.headers.authorization]);
+      return res.writeHead(206).end('x');
+    }
     if (req.url === '/slow') return;
+    if (req.url === '/audio') return res.writeHead(200, { 'Content-Length': audio.length }).end(audio);
+    if (req.url === '/broken' || req.url === '/header') {
+      // The connection ends in the middle, and every retry too.
+      const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] || 0);
+      const half = req.url === '/header' ? 3000 : Math.floor(long.length / 3);
+      if (start >= half) return req.socket.destroy();
+      res.writeHead(206, { 'Content-Range': `bytes ${start}-${long.length - 1}/${long.length}`, 'Accept-Ranges': 'bytes' });
+      return res.write(long.subarray(start, half), () => res.destroy());
+    }
+    if (req.url === '/long') {
+      const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] || 0);
+      res.writeHead(206, { 'Content-Range': `bytes ${start}-${long.length - 1}/${long.length}`, 'Accept-Ranges': 'bytes' });
+      return res.end(long.subarray(start));
+    }
     if (req.url !== '/stream') return res.writeHead(404).end();
     const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] || 0);
     if (req.headers.range) res.setHeader('Content-Range', `bytes ${start}-${video.length - 1}/${video.length}`);
@@ -44,8 +75,43 @@ async function test() {
     assert.equal(result.endBy, 'playback_completion');
     assert(points.length > 1 && points[0].position >= 2900 && points[0].position < 4500);
     assert(result.position > 5000 && result.duration >= 5900);
-    assert.deepEqual(await play('/missing'), { code: 4, endBy: 'error' });
-    console.log('OK: HTTP MKV, resume, progress, EOF, HTTP error');
+    const missing = await play('/missing');
+    assert.match(missing.journal, /^waits 0, stalls 0, 0s in all: start 0:03 .* unfinished$/);
+    assert.deepEqual([missing.code, missing.endBy], [4, 'error']);
+
+    await PLAYERS.lumo.warmIndex(base.replace('//', '//user:p%40ss@') + '/warm.mkv', 9e6, true);
+    const auth = 'Basic ' + Buffer.from('user:p@ss').toString('base64');
+    assert.deepEqual(ranges.sort(), [['bytes=0-8388607', auth], ['bytes=7951424-', auth]]);
+    const episodes = { labels: ['S01E01', 'S01E02'], names: ['One', 'Two'], seasons: [1, 1], watched: [false, false],
+      index: 0, autoNext: true, searching: false };
+    const series = async (path, from, menu, act) => {
+      let last = 0, card;
+      const session = await PLAYERS.lumo.open(base + path, 'Lumo test', from, (p, state) => {
+        last = p.position;
+        if (state.prepareNext) card ??= p.position;
+      }, win, () => {}, { episodes: menu, nextIn: '{0}', episodeLine: '{0} {1}' });
+      act?.(session);
+      return { ...await session.done, card, last };
+    };
+    const started = Date.now();
+    const counted = await series('/stream', 3000, episodes);
+    assert.equal(counted.episodeName, 'S01E02');
+    assert.equal(counted.endBy, 'playback_completion');
+    assert(Date.now() - started > 10000, 'countdown');
+    const single = await series('/stream', 3000, { ...episodes, autoNext: false });
+    assert.equal(single.episodeName, undefined);
+    assert.equal(single.endBy, 'playback_completion');
+    // Another menu may arrive while it plays.
+    const credits = await series('/long', 12000, { ...episodes, autoNext: false }, session =>
+      setTimeout(() => session.episodes({ ...episodes, labels: ['S01E01', 'S01E02', 'S02E01'], names: ['', '', ''],
+        seasons: [1, 1, 2], watched: [true, false, false] }), 1500));
+    assert.equal(credits.episodeName, 'S01E02');
+    assert(credits.card >= 20000 && credits.card < 24000, 'card at ' + credits.card);
+    for (const path of ['/header', '/audio']) assert.equal((await series(path, 0, episodes)).endBy, 'error', path);
+    const broken = await series('/broken', 0, episodes);
+    assert.equal(broken.endBy, 'error');
+    assert.equal(broken.episodeName, undefined);
+    console.log('OK: HTTP MKV, resume, progress, EOF, HTTP error, next episode, credits, broken stream');
   } finally {
     server.close();
   }

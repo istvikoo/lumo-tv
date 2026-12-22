@@ -1,4 +1,11 @@
-import type { Place, PlayerAdapter } from '../../core/playback/types';
+import type { EpisodeMenu, Place, PlayerAdapter } from '../../core/playback/types';
+
+/** What the built-in player tells along with the place. */
+export interface PlayerState {
+  menuOpened: boolean;
+  playing: boolean;
+  prepareNext: boolean;
+}
 
 /** Bridge exposed by the Electron preload script. */
 export interface DesktopBridge {
@@ -14,9 +21,11 @@ export interface DesktopBridge {
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
   playerStats?: PlayerAdapter['sendPlayerStats'];
   cancelPlayer?(id: number): void;
-  openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
+  updateEpisodes?(id: number, episodes: EpisodeMenu): void;
+  warmIndex?: PlayerAdapter['warmIndex'];
+  openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | EpisodeMenu | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
   /** what the players tell: the place while they play, one result at the end (null = it can't be known) */
-  onPlay?(cb: (msg: { id: number; requestStats?: boolean; loading?: { ready: boolean; percent: number }; progress?: Place; result?: (Partial<Place> & { code: number; endBy?: string }) | null }) => void): void;
+  onPlay?(cb: (msg: { id: number; requestStats?: boolean; loading?: { ready: boolean; percent: number }; progress?: Place; state?: PlayerState; result?: (Partial<Place> & { code: number; endBy?: string; episodeName?: string; journal?: string }) | null }) => void): void;
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;
   /** built-in TorrServer (child process bound to 127.0.0.1) */
   tsLocal(action: 'start' | 'stop' | 'restart' | 'status', opts?: { cacheMB?: number }): Promise<LocalTsStatus>;

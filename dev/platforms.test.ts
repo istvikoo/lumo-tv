@@ -131,6 +131,31 @@ async function session(os: string) {
       globalThis.setTimeout = original;
     }
   } else {
+    // The menu and the head start of the next episode go through the desktop bridge.
+    const menu = { labels: ['S01E01'], seasons: [1], names: [''], watched: [false], index: 0, autoNext: false, previous: false, searching: false };
+    const calls: unknown[] = [];
+    bridge.updateEpisodes = (id, episodes) => calls.push([id, episodes]);
+    bridge.openPlayer = async (_url, _title, _player, _from, tracks) => {
+      assert.equal(tracks?.episodes, menu);
+      setTimeout(() => {
+        const state = { menuOpened: true, playing: false, prepareNext: true };
+        onPlay({ id: 2, progress: { position: 1, duration: 2 }, state });
+        onPlay({ id: 2, progress: { position: 1, duration: 2 }, state });
+        onPlay({ id: 2, result: { ...result, episodeName: 'S01E02' } });
+      });
+      return { ok: true, embedded: true, watch: 2 };
+    };
+    const picked = await player.play('stream', 'title', 0, undefined, {
+      signal: new AbortController().signal, episodes: menu, update() {},
+      scanEpisodes(opened, playing, send) { calls.push([opened, playing]); send(menu); },
+      prepareNext() { calls.push('next'); },
+    });
+    assert.equal(picked?.episodeName, 'S01E02');
+    assert.deepEqual(calls, [[true, false], [2, menu], 'next', [true, false], [2, menu]]);
+    const { cachedAhead } = await import('../src/api/torrserver');
+    const Pieces = { a: { Completed: true }, b: { Id: 3, Completed: true }, c: { Id: 4, Completed: true }, d: { Id: 5 }, e: { Id: 6, Completed: true } };
+    assert.equal(cachedAhead({ PiecesLength: 10, Pieces, Readers: [{ Reader: 2 }] }), 20);
+    assert.equal(cachedAhead({ PiecesLength: 10, Pieces, Readers: [{ Reader: 2 }, { Reader: 9 }] }), -1);
     const { position, duration } = result;
     player.recover({ at: 1, last: { position, duration } }, r => assert.deepEqual(r, result), () => assert.fail());
   }

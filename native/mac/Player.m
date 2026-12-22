@@ -14,6 +14,8 @@ static NSOpenGLContext *glContext;
 static NSOpenGLPixelFormat *glFormat;
 static __weak NSResponder *previous;
 static BOOL stopped, presented, restarted, revealed;
+static BOOL finished;           // the chosen episode comes after the end of this one
+static BOOL windowedBefore;     // fullscreen was entered in the player, episodes ago
 static NSProgressIndicator *spinner;
 
 // While the web loading screen is visible, let its Back button receive clicks.
@@ -200,6 +202,14 @@ static NSString *timestamp(int seconds) {
     switch (event.keyCode) {
         case 4: [self toggleHDR]; break;
         case 34: [controls info:nil]; break;
+        case 14: [controls showEpisodes:nil]; break;
+        case 45: [controls next:nil]; break;
+        case 8: [controls showChapters:nil]; break;
+        case 36:
+        case 76:
+            if (card) [card watch:nil];
+            else if (skipButton) [controls skipIntro:nil];
+            break;
         case 0: [controls showTracks:NO]; break;
         case 1: [controls showTracks:YES]; break;
         case 49: [controls toggle:nil]; break;
@@ -222,7 +232,9 @@ static NSString *timestamp(int seconds) {
                 controls.previewingKey = NO;
                 controls.notice = nil;
                 [controls setNeedsDisplay:YES];
-            } else if (!controls.stats.hidden) [controls hideStats];
+            } else if (card) dismissCard();
+            else if (skipButton) hideSkip();
+            else if (!controls.stats.hidden) [controls hideStats];
             else if (controls.ratePanel) [controls.ratePanel removeFromSuperview];
             else if (controls.panel) [controls.panel removeFromSuperview];
             else [controls back:nil];
@@ -347,19 +359,81 @@ static BOOL waitingForStartupBuffer(void) {
     return !(queued >= 1 && metric("cache-speed") >= 1.6 * cacheState.bytesPerSecond);
 }
 
+// The stream broke off or nothing arrives. While the swarm delivers data, wait for it.
+static struct {
+    double since, highWater, loadBegan;
+    BOOL alive, reloading;
+} stream;
+static char *streamURL;
+static double startFrom;
+static NSString *keptAudio, *keptSubs; // chosen before the stream is opened again
+
+static int waitKind(void) { // 0 none, 1 start, 2 seek, 3 stall
+    if (!revealed) return 1;
+    if (controls.stats.seekStart) return 2;
+    return stream.reloading || controls.stats.buffering ? 3 : 0;
+}
+
+// Stop only a real stall. A paused stream or a growing buffer can wait indefinitely.
+static BOOL stalled(void) {
+    if (!waitKind() || (revealed && controls.paused)) {
+        stream.since = 0;
+        return NO;
+    }
+    double buffered = metric("demuxer-cache-time");
+    BOOL sought = controls.stats.seekStart > stream.since; // another place has its own limit
+    if (!stream.since || sought || buffered > stream.highWater) {
+        stream.highWater = !sought && isfinite(buffered) ? buffered : -1;
+        stream.since = uptime();
+    }
+    // Header, index and resume point may each wait for a large piece of a slow torrent.
+    NSArray<NSNumber *> *limits = controls.config[@"patience"] ?: @[@60, @300]; // tests set their own
+    return uptime() - stream.since >= limits[stream.alive].doubleValue;
+}
+
+static BOOL load(double from) {
+    stream.loadBegan = uptime();
+    mpv_set_property_string(player, "start", [@(from).stringValue UTF8String]);
+    const char *command[] = {"loadfile", streamURL, NULL};
+    return mpv_command_async(player, 0, command) >= 0;
+}
+
+// libmpv gives up after a few timeouts, but TorrServer is silent until a piece arrives.
+// A quick refusal is a real error.
+static BOOL reload(void) {
+    if (!stream.alive || uptime() - stream.loadBegan < ([controls.config[@"patience"] count] ? 1 : 10)) return NO;
+    double from = seekGoal >= 0 ? seekGoal : revealed ? controls.position : startFrom;
+    seekGoal = -1;
+    if (!stream.reloading) {
+        keptAudio = mpvText(@"aid");
+        keptSubs = mpvText(@"sid");
+    }
+    stream.reloading = YES;
+    restarted = NO;
+    return load(from);
+}
+
 static int pollPlayer(void) {
-    if (stopped || !overlay.window) return 1;
+    if (stopped || !overlay.window) return finished ? 2 : 1;
     mpv_event *event;
     while ((event = mpv_wait_event(player, 0))->event_id != MPV_EVENT_NONE) {
         if (event->event_id == MPV_EVENT_VIDEO_RECONFIG || event->event_id == MPV_EVENT_FILE_LOADED)
             ((LumoPicture *)video.layer).dirtyColor = YES;
         if (event->event_id == MPV_EVENT_FILE_LOADED) {
             sizeForwardCache();
-            restoreAudio(controls.config);
+            if (stream.reloading && revealed) {
+                mpv_set_property_string(player, "aid", keptAudio.UTF8String);
+                mpv_set_property_string(player, "sid", keptSubs.UTF8String);
+            } else restoreAudio(controls.config);
+            readChapters(controls.config);
+            [controls arrange];
+            // No first frame would ever close the loading screen.
+            if ([mpvText(@"vid") isEqual:@"no"]) return 3;
         }
         if (event->event_id == MPV_EVENT_PLAYBACK_RESTART) {
             restarted = YES;
-            [controls.stats restart];
+            stream.reloading = NO;
+            if (!correctSeek()) [controls.stats restart];
         }
         if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             mpv_event_property *change = event->data;
@@ -369,7 +443,11 @@ static int pollPlayer(void) {
         if (event->event_id == MPV_EVENT_END_FILE) {
             mpv_event_end_file *end = event->data;
             if (end->reason == MPV_END_FILE_REASON_REDIRECT) continue;
-            return end->reason == MPV_END_FILE_REASON_EOF ? 2 : 3;
+            // Our own loadfile replaces the broken stream.
+            if (end->reason == MPV_END_FILE_REASON_STOP) continue;
+            if (end->reason == MPV_END_FILE_REASON_EOF && atEnd()) return 2;
+            if (reload()) continue;
+            return 3;
         }
     }
     if (presented) [(LumoPicture *)video.layer updateColor];
@@ -384,11 +462,17 @@ static int pollPlayer(void) {
             overlay.animator.alphaValue = 1;
         } completionHandler:nil];
     }
-    if (revealed && controls.stats.buffering) [spinner startAnimation:nil];
+    if (stalled()) return 3;
+    if (revealed && (controls.stats.buffering || stream.reloading)) [spinner startAnimation:nil];
     else [spinner stopAnimation:nil];
-    if (!revealed) return 0;
+    int ended = 0;
+    mpv_get_property(player, "eof-reached", MPV_FORMAT_FLAG, &ended);
+    // keep-open sends no END_FILE: a stream broken before its first frame would load forever.
+    if (stream.reloading) ended = 0;
+    if (!revealed) return ended && !presented && !reload() ? 3 : 0;
     double position, duration;
-    if (mpv_get_property(player, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0 &&
+    // Keep the place while the stream is opened again.
+    if (!stream.reloading && mpv_get_property(player, "time-pos", MPV_FORMAT_DOUBLE, &position) >= 0 &&
         mpv_get_property(player, "duration", MPV_FORMAT_DOUBLE, &duration) >= 0 && duration > 0) {
         controls.position = position;
         controls.duration = duration;
@@ -399,14 +483,38 @@ static int pollPlayer(void) {
     }
     [controls tick];
     adaptForwardCache();
+    if (ended) {
+        int status = endOfFile(controls.config);
+        if (status == 3 && reload()) return 0;
+        if (status) return status;
+    } else {
+        // Rewound during the countdown.
+        if (card.deadline) {
+            [card removeFromSuperview];
+            card = nil;
+        }
+        offerDuringCredits(controls.config);
+        offerSkip(controls.config);
+    }
+    [card tick:controls.config];
+    if (stopped) return finished ? 2 : 1;
     return 0;
 }
 
 static BOOL start(NSView *host, const char *url, double from, NSDictionary *config) {
     double began = uptime();
-    stopped = presented = restarted = revealed = NO;
+    BOOL continuing = chosen != nil;
+    stopped = presented = restarted = revealed = finished = NO;
+    menuOpened = creditsDismissed = skipOffered = NO;
+    chosen = nil;
+    seekGoal = -1;
+    memset(&stream, 0, sizeof(stream));
+    chapters = nil;
+    episodes = config[@"episodes"];
     window = host.window;
     if (!window) return NO;
+    BOOL fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    if (!continuing || !fullscreen) windowedBefore = !fullscreen;
     previous = window.firstResponder;
     player = mpv_create();
     if (!player) return NO;
@@ -420,6 +528,9 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     if (![config[@"baseline"] boolValue]) mpv_set_option_string(player, "demuxer-max-bytes", "32MiB");
     // Let the first frame establish the display color space before advancing the clock.
     mpv_set_option_string(player, "pause", "yes");
+    // Hold the last frame under the countdown, and go on playing after a rewind from it.
+    mpv_set_option_string(player, "keep-open", "yes");
+    mpv_set_option_string(player, "keep-open-pause", "no");
     mpv_set_option_string(player, "alang", "ukr,uk");
     mpv_set_option_string(player, "sid", "no");
     mpv_set_option_string(player, "vo", "libmpv");
@@ -472,12 +583,13 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     [overlay addSubview:spinner];
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
-    controls.startedFullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
+    controls.startedFullscreen = !windowedBefore;
     controls.config = config;
     controls.stats.started = began;
     mpv_observe_property(player, 1, "paused-for-cache", MPV_FORMAT_FLAG);
     controls.title = config[@"title"] ?: @"Lumo";
     [overlay addSubview:controls];
+    [controls showSound];
     acceptedMoves = window.acceptsMouseMovedEvents;
     window.acceptsMouseMovedEvents = YES;
     movementMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMouseMoved | NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
@@ -492,8 +604,10 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
         [controls point:[controls convertPoint:event.locationInWindow fromView:nil]];
         return event;
     }];
-    const char *load[] = {"loadfile", url, NULL};
-    return mpv_command_async(player, 0, load) >= 0;
+    free(streamURL);
+    streamURL = strdup(url);
+    startFrom = from;
+    return load(from);
 }
 
 // Electron supplies the NSView pointer in a pointer-sized Buffer.
@@ -528,9 +642,12 @@ static napi_value openPlayer(napi_env env, napi_callback_info info) {
 
 static napi_value poll(napi_env env, napi_callback_info info) {
     napi_value result, value;
-    size_t count = 6;
-    napi_value args[6];
+    size_t count = 7;
+    napi_value args[7];
     napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    double alive = 0;
+    if (count > 6) napi_get_value_double(env, args[6], &alive);
+    stream.alive = alive > 0;
     if (!controls.stats.hidden) {
         double fields[6] = {-1,-1,-1,-1,-1,-1};
         for (size_t i = 0; i < count && i < 6; i++)
@@ -547,6 +664,10 @@ static napi_value poll(napi_env env, napi_callback_info info) {
     int status = player ? pollPlayer() : 1;
     int64_t percent = -1;
     if (!status && !revealed) mpv_get_property(player, "cache-buffering-state", MPV_FORMAT_INT64, &percent);
+    BOOL playing = !status && revealed && !controls.paused && !controls.stats.buffering;
+    // The rest of this file is here: the next episode may use the network.
+    BOOL prepareNext = !status && card && !card.deadline &&
+        controls.position + metric("demuxer-cache-duration") >= controls.duration - 2;
     BOOL benchmark = [controls.config[@"benchmark"] boolValue];
     double buffer = 0;
     if (benchmark && !status)
@@ -555,13 +676,18 @@ static napi_value poll(napi_env env, napi_callback_info info) {
                        revealed, percent, !controls.stats.hidden,
                        controls.stats.firstFrame, buffer, controls.stats.stalls,
                        controls.stats.stalled + (controls.stats.stallStart ? uptime() - controls.stats.stallStart : 0),
-                       cacheState.expanded};
+                       cacheState.expanded, menuOpened, playing, prepareNext,
+                       status ? 0 : waitKind(), status ? 0 : metric("cache-speed")};
     if (status) cleanup();
-    size_t length = benchmark ? sizeof(fields) / sizeof(fields[0]) : 6;
+    size_t length = sizeof(fields) / sizeof(fields[0]);
     napi_create_array_with_length(env, length, &result);
     for (size_t i=0; i<length; i++) {
         napi_create_double(env, fields[i], &value);
         napi_set_element(env, result, i, value);
+    }
+    if (status && chosen) {
+        napi_create_string_utf8(env, chosen.UTF8String, NAPI_AUTO_LENGTH, &value);
+        napi_set_element(env, result, length, value);
     }
     return result;
 }
@@ -571,12 +697,28 @@ static napi_value stop(napi_env env, napi_callback_info info) {
     return poll(env, info);
 }
 
+// Another season was found, or the names have arrived.
+static napi_value updateEpisodes(napi_env env, napi_callback_info info) {
+    size_t count = 1, size = 0;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    if (!player || count != 1 || napi_get_value_string_utf8(env, args[0], NULL, 0, &size) != napi_ok) return NULL;
+    NSMutableData *data = [NSMutableData dataWithLength:size+1];
+    napi_get_value_string_utf8(env, args[0], data.mutableBytes, data.length, NULL);
+    data.length = size;
+    NSDictionary *menu = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    // The countdown already names its episode.
+    if ([menu isKindOfClass:NSDictionary.class] && !card) [controls updateEpisodes:menu];
+    return NULL;
+}
+
 NAPI_MODULE_INIT() {
     napi_property_descriptor methods[] = {
         { .utf8name="open", .method=openPlayer },
         { .utf8name="poll", .method=poll },
-        { .utf8name="stop", .method=stop }
+        { .utf8name="stop", .method=stop },
+        { .utf8name="episodes", .method=updateEpisodes }
     };
-    napi_define_properties(env, exports, 3, methods);
+    napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;
 }

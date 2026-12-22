@@ -72,6 +72,10 @@ static void restoreAudio(NSDictionary *config) {
 @property NSScrollView *list;
 @property NSLocale *locale;
 - (instancetype)initWithHost:(NSView *)host config:(NSDictionary *)config subtitles:(BOOL)subs;
+- (CGFloat)wanted;
+- (void)refresh;
+- (BOOL)place;
+- (NSButton *)button:(NSString *)text frame:(NSRect)frame action:(SEL)action tag:(NSInteger)tag;
 @end
 
 @implementation LumoTracks
@@ -200,11 +204,9 @@ static void restoreAudio(NSDictionary *config) {
 }
 
 - (instancetype)initWithHost:(NSView *)host config:(NSDictionary *)config subtitles:(BOOL)subs {
-    NSArray *tracks = tracksFor(subs);
-    CGFloat height = MIN(NSHeight(host.bounds)-150, (subs ? 230 : 110)+44*MAX(1,tracks.count+subs));
-    if (!(self = [super initWithFrame:NSMakeRect(NSWidth(host.bounds)-426,MAX(108, NSHeight(host.bounds)-height-92),400,height)])) return nil;
+    if (!(self = [super initWithFrame:NSZeroRect])) return nil;
     _subs = subs;
-    _tracks = tracks;
+    _tracks = tracksFor(subs);
     _config = config;
     _locale = [NSLocale localeWithLocaleIdentifier:config[@"locale"] ?: @"uk-UA"];
     self.autoresizingMask = NSViewMinXMargin | NSViewMinYMargin;
@@ -213,15 +215,22 @@ static void restoreAudio(NSDictionary *config) {
     self.layer.cornerRadius = 18;
     self.layer.borderWidth = 1;
     self.layer.borderColor = [NSColor colorWithWhite:1 alpha:0.13].CGColor;
+    [host addSubview:self];
+    [self place];
     [self refresh];
     return self;
 }
-- (void)resizeWithOldSuperviewSize:(NSSize)oldSize {
+- (CGFloat)wanted { return (_subs ? 230 : 110)+44*MAX(1,_tracks.count+_subs); }
+// YES = the height changed and the rows need a new layout.
+- (BOOL)place {
     NSSize host = self.superview.bounds.size;
-    CGFloat height = MIN(host.height-150, (_subs ? 230 : 110)+44*MAX(1,_tracks.count+_subs));
+    CGFloat height = MIN(host.height-150, self.wanted);
     BOOL changed = height != NSHeight(self.bounds);
     self.frame = NSMakeRect(host.width-426,MAX(108,host.height-height-92),400,height);
-    if (changed) [self refresh];
+    return changed;
+}
+- (void)resizeWithOldSuperviewSize:(NSSize)oldSize {
+    if ([self place]) [self refresh];
 }
 - (void)close:(id)sender { [self removeFromSuperview]; }
 - (void)mouseDown:(NSEvent *)event {}

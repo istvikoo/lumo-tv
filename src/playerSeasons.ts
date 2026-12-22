@@ -13,7 +13,7 @@ import { getProgress, watchedEpisodes, type Card } from './store';
 
 type Entry = FileItem | { label: string; offer: Offer };
 
-/** Only labels cross the Android bridge. Keep torrent links in this playback session. */
+/** Only labels cross the player bridge. Keep torrent links in this playback session. */
 export function playerSeasons(card: Card, items: FileItem[], current: FileItem, link: string,
   release: Release | undefined, signal: AbortSignal) {
   const here = parseEp(current.label);

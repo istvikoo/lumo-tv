@@ -168,7 +168,7 @@ export async function openTorrent(s: Screen, card: Card, torrent: Torrent, opts:
 async function prepare(card: Card, torrent: Torrent, opts: OpenOptions, gone: () => boolean, status?: Wait['status']): Promise<Ready | null> {
   const { link, title } = torrent;
   const expected = opts.target || getProgress(card)?.label;
-  if (platform === 'android' && embeddedPlayer() && expected) void episodeTitle(card, expected);
+  if (embeddedPlayer() && expected) void episodeTitle(card, expected);
   const readd = link ? async () => (await ts.add(link, card.title, img(card.poster, 'w342'))).hash : undefined;
   const [r, anime] = await Promise.all([ts.waitFiles(torrent.hash, gone, readd, undefined, status), animeOf(card)]);
   if (gone()) return null;
@@ -248,7 +248,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const controller = new AbortController();
   let fade: number | undefined;
   let pendingStats = false;
-  const queue = preview && platform === 'android'
+  const queue = preview
     ? playerSeasons(card, items, x, torrent.link, opts.rel, controller.signal) : undefined;
   const loading: PlayerLoading = {
     scanEpisodes: queue?.scanEpisodes,
@@ -259,10 +259,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     async requestStats(id) {
       if (pendingStats) return;
       pendingStats = true;
-      const tor = await ts.get(torrent.hash).catch(() => null);
+      const tor = await ts.playing(torrent.hash).catch(() => null);
       pendingStats = false;
       player.sendPlayerStats?.(id, tor?.download_speed, tor?.active_peers,
-        tor?.upload_speed, tor?.connected_seeders, tor?.loaded_size, tor?.torrent_size);
+        tor?.upload_speed, tor?.connected_seeders, tor?.loaded_size, tor?.torrent_size,
+        tor?.ahead, tor?.bytes_read_useful_data);
     },
     async prepareNext() {
       const next = queue?.next();
@@ -308,7 +309,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   let failed = false;
   let stopped = opts.from;
   try {
-    if (preview && platform === 'android') {
+    if (preview) {
       if (x.label) preview.subtitle(episodeLine(x.label, ''));
       // Both were asked for while the torrent was being prepared. Never hold the video for them.
       let name = '';

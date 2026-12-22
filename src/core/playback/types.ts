@@ -25,7 +25,7 @@ export interface PlayerLoading {
   /** speed and peers as the web screen shows them */
   stats?(): string;
   fileBytes?: number;
-  /** two lines for the panel of the Android player */
+  /** two lines for the panel of the built-in player */
   heading?: string;
   subtitle?: string;
   episodes?: EpisodeMenu;
@@ -63,5 +63,7 @@ export interface PlayerAdapter {
   /** The file is known: let TorrServer fetch its index (and its start) before the player asks. */
   warmIndex?(url: string, fileBytes: number, start?: boolean): Promise<void>;
   sendPlayerStats?(id: number, speed?: number, peers?: number, upload?: number,
-    seeders?: number, loaded?: number, total?: number): void;
+    seeders?: number, loaded?: number, total?: number,
+    /** bytes the server holds past the piece being read; all the useful bytes it has received */
+    ahead?: number, received?: number): void;
 }

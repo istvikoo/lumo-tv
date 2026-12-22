@@ -34,6 +34,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property NSButton *pauseButton, *soundButton, *fullButton, *audioButton, *subsButton;
 @property LumoStats *stats;
 @property NSButton *infoButton, *rateButton;
+@property NSButton *episodesButton, *nextButton, *chaptersButton, *previousChapter, *nextChapter;
 @property (weak) NSView *ratePanel;
 @property double playbackRate;
 @property double subtitlePosition, keyTarget;
@@ -44,10 +45,38 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 - (void)wake;
 - (void)tick;
 - (void)skip:(double)seconds;
+- (void)arrange;
+- (void)showSound;
+- (void)updateEpisodes:(NSDictionary *)menu;
+- (void)showEpisodes:(id)sender;
+- (void)showChapters:(id)sender;
+- (void)next:(id)sender;
 - (void)adjustVolume:(double)value;
+- (void)seekTo:(double)target;
+- (void)skipIntro:(id)sender;
 @end
 
 static LumoControls *controls;
+// Kept between episodes: a sudden full volume is unpleasant.
+static double lastVolume = 100;
+static BOOL lastMuted;
+
+static double seekGoal = -1, seekSlack;
+static void seekPlayer(double target, BOOL keyframe) {
+    const char *command[] = {"seek", [NSString stringWithFormat:@"%.3f", target].UTF8String,
+                             keyframe ? "absolute+keyframes" : "absolute+exact", NULL};
+    mpv_command_async(player, 0, command);
+}
+// mpv takes the keyframe before the target, however far it is. YES = too far, now go to the exact place.
+static BOOL correctSeek(void) {
+    double goal = seekGoal, place = metric("time-pos");
+    seekGoal = -1;
+    if (goal < 0 || !seekSlack || fabs(goal - place) <= seekSlack + 0.05) return NO;
+    seekPlayer(goal, NO);
+    return YES;
+}
+
+#include "Episodes.h"
 
 @implementation LumoControls
 - (NSButton *)button:(NSString *)name size:(CGFloat)size action:(SEL)action x:(CGFloat)x y:(CGFloat)y {
@@ -64,7 +93,8 @@ static LumoControls *controls;
     if (!(self = [super initWithFrame:frame])) return nil;
     self.wantsLayer = YES;
     self.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    _volume = 100;
+    _volume = lastVolume;
+    _muted = lastMuted;
     NSButton *back = [self button:@"arrow.left" size:21 action:@selector(back:) x:20 y:frame.size.height-90];
     back.autoresizingMask = NSViewMinYMargin;
     _soundButton = [self button:@"speaker.wave.3.fill" size:18 action:@selector(mute:) x:20 y:18];
@@ -91,6 +121,13 @@ static LumoControls *controls;
     _audioButton.autoresizingMask = _subsButton.autoresizingMask = NSViewMinXMargin;
     _fullButton = [self button:@"arrow.up.left.and.arrow.down.right" size:19 action:@selector(full:) x:frame.size.width-68 y:18];
     _fullButton.autoresizingMask = NSViewMinXMargin;
+    _episodesButton = [self button:@"list.bullet" size:19 action:@selector(showEpisodes:) x:190 y:18];
+    _nextButton = [self button:@"forward.end.fill" size:18 action:@selector(next:) x:238 y:18];
+    _chaptersButton = [self button:@"bookmark" size:18 action:@selector(showChapters:) x:286 y:18];
+    _previousChapter = [self button:@"chevron.left.to.line" size:18 action:@selector(chapterBack:) x:frame.size.width/2-146 y:18];
+    _nextChapter = [self button:@"chevron.right.to.line" size:18 action:@selector(chapterForward:) x:frame.size.width/2+98 y:18];
+    _previousChapter.autoresizingMask = _nextChapter.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
+    [self arrange];
     return self;
 }
 
@@ -101,6 +138,55 @@ static LumoControls *controls;
     _infoButton.toolTip = [NSString stringWithFormat:@"%@ (I)", config[@"info"] ?: @"Info"];
     _audioButton.toolTip = [NSString stringWithFormat:@"%@ (A)", config[@"audio"] ?: @"♪"];
     _subsButton.toolTip = [NSString stringWithFormat:@"%@ (S)", config[@"subs"] ?: @"CC"];
+    _episodesButton.toolTip = [NSString stringWithFormat:@"%@ (E)", config[@"episodeList"]];
+    _nextButton.toolTip = [NSString stringWithFormat:@"%@ (N)", config[@"next"]];
+    _chaptersButton.toolTip = [NSString stringWithFormat:@"%@ (C)", config[@"chapters"]];
+    _previousChapter.toolTip = config[@"previousChapter"];
+    _nextChapter.toolTip = config[@"nextChapter"];
+}
+
+// Films have no episodes and many files have no chapters: such buttons are not shown.
+- (void)arrange {
+    _episodesButton.hidden = [episodes[@"labels"] count] < 2 && ![episodes[@"searching"] boolValue];
+    _nextButton.hidden = !hasNext();
+    _chaptersButton.hidden = _previousChapter.hidden = _nextChapter.hidden = !chapters.count;
+    CGFloat x = 190;
+    for (NSButton *button in @[_episodesButton, _nextButton, _chaptersButton]) {
+        [button setFrameOrigin:NSMakePoint(x,18)];
+        if (!button.hidden) x += 48;
+    }
+}
+- (void)updateEpisodes:(NSDictionary *)menu {
+    episodes = menu;
+    [self arrange];
+    if (![_panel isKindOfClass:LumoEpisodes.class]) return;
+    [_panel place];
+    [_panel refresh];
+}
+- (void)openList:(Class)kind {
+    [_ratePanel removeFromSuperview];
+    if (!_stats.hidden) [self hideStats];
+    [self wake];
+    BOOL close = [_panel isKindOfClass:kind];
+    [_panel removeFromSuperview];
+    if (close) return;
+    LumoTracks *list = [[kind alloc] initWithHost:self config:_config subtitles:NO];
+    _panel = list;
+}
+- (void)showEpisodes:(id)sender {
+    if (_episodesButton.hidden) return;
+    menuOpened = YES;
+    [self openList:LumoEpisodes.class];
+}
+- (void)showChapters:(id)sender { if (chapters.count) [self openList:LumoChapters.class]; }
+- (void)next:(id)sender { if (hasNext()) openEpisode(episodeIndex() + 1); }
+- (void)toChapter:(NSInteger)index { if (index >= 0) [self seekTo:[chapters[index][@"start"] doubleValue]]; }
+- (void)chapterBack:(id)sender { [self toChapter:chapterBefore(_position)]; }
+- (void)chapterForward:(id)sender { [self toChapter:chapterAfter(_position)]; }
+- (void)skipIntro:(id)sender {
+    hideSkip();
+    double end = introEnd(_position);
+    if (end >= 0) [self seekTo:end];
 }
 
 - (void)chooseRate:(NSButton *)sender {
@@ -175,11 +261,10 @@ static LumoControls *controls;
     [_ratePanel removeFromSuperview];
     if (!_stats.hidden) [self hideStats];
     [self wake];
-    BOOL close = _panel && _panel.subs == subs;
+    BOOL close = [_panel isMemberOfClass:LumoTracks.class] && _panel.subs == subs;
     [_panel removeFromSuperview];
     if (close) return;
     LumoTracks *menu = [[LumoTracks alloc] initWithHost:self config:_config subtitles:subs];
-    [self addSubview:menu];
     _panel = menu;
 }
 - (void)audio:(id)sender { [self showTracks:NO]; }
@@ -194,7 +279,9 @@ static LumoControls *controls;
                                                     endingColor:[NSColor colorWithWhite:0 alpha:0]];
     [shade drawInRect:NSMakeRect(0,0,w,190) angle:90];
     [shade drawInRect:NSMakeRect(0,h-155,w,155) angle:270];
-    label(_title, NSMakeRect(80,h-82,w-(_range ? 400 : 260),30), 21, YES);
+    NSString *subtitle = _config[@"subtitle"];
+    label(subtitle ? _config[@"heading"] : _title, NSMakeRect(80,h-(subtitle ? 74 : 82),w-(_range ? 400 : 260),30), 21, YES);
+    if (subtitle) label(subtitle, NSMakeRect(80,h-96,w-(_range ? 400 : 260),20), 14, YES);
     if (_range) {
         pill(NSMakeRect(w-296,h-80,125,28), [NSColor colorWithWhite:1 alpha:0.14]);
         label(_range, NSMakeRect(w-296,h-75,125,18), 13, NO);
@@ -216,11 +303,23 @@ static LumoControls *controls;
     }
     fill.size.width = bar.size.width * (_draggingTime ? _preview : fraction);
     pill(fill, accent());
+    if (_duration > 0) for (NSDictionary *chapter in chapters) {
+        double start = [chapter[@"start"] doubleValue];
+        if (start <= 0 || start >= _duration) continue;
+        [[NSColor colorWithWhite:0 alpha:0.85] setFill];
+        NSRectFill(NSMakeRect(NSMinX(bar) + NSWidth(bar)*start/_duration - 1, NSMinY(bar), 2, NSHeight(bar)));
+    }
     pill(NSMakeRect(NSMaxX(fill)-6,78,12,12), accent());
     if (_hovering && _duration > 0) {
         CGFloat x = bar.origin.x + _preview*bar.size.width;
         pill(NSMakeRect(x-43,103,86,30), [NSColor colorWithWhite:0.05 alpha:0.9]);
         label(timestamp(_preview*_duration), NSMakeRect(x-43,108,86,20), 14, NO);
+        NSInteger chapter = chapterAt(_preview*_duration);
+        if (chapter >= 0) {
+            CGFloat left = MIN(w-270, MAX(10, x-130));
+            pill(NSMakeRect(left,136,260,26), [NSColor colorWithWhite:0.05 alpha:0.9]);
+            label(chapters[chapter][@"title"], NSMakeRect(left+10,140,240,18), 13, NO);
+        }
     }
     NSRect sound = self.sound;
     pill(sound, [NSColor colorWithWhite:1 alpha:0.3]);
@@ -257,7 +356,10 @@ static LumoControls *controls;
     }
     if (_panel || _ratePanel || !_stats.hidden || _previewingKey) [self wake];
     [_stats sample];
-    _audioButton.contentTintColor = _panel && !_panel.subs ? accent() : NSColor.whiteColor;
+    _nextChapter.alphaValue = chapterAfter(_position) < 0 ? 0.35 : 1;
+    _episodesButton.contentTintColor = [_panel isKindOfClass:LumoEpisodes.class] ? accent() : NSColor.whiteColor;
+    _chaptersButton.contentTintColor = [_panel isKindOfClass:LumoChapters.class] ? accent() : NSColor.whiteColor;
+    _audioButton.contentTintColor = [_panel isMemberOfClass:LumoTracks.class] && !_panel.subs ? accent() : NSColor.whiteColor;
     _subsButton.contentTintColor = _panel.subs ? accent() : NSColor.whiteColor;
     if (!_paused && !_hiddenControls && !_draggingTime && !_draggingSound && now > _deadline) {
         _hiddenControls = YES;
@@ -288,7 +390,7 @@ static LumoControls *controls;
         _fullButton.tag = full;
         _fullButton.image = symbol(full ? @"arrow.down.right.and.arrow.up.left" : @"arrow.up.left.and.arrow.down.right", 19);
     }
-    [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,140)];
+    [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,170)];
 }
 
 - (void)feedback:(NSString *)text {
@@ -299,11 +401,14 @@ static LumoControls *controls;
 }
 
 - (void)seekTo:(double)target {
-    if (_duration <= 0) return;
+    if (_duration <= 0 || [mpvText(@"seekable") isEqual:@"no"]) return;
     target = MIN(_duration, MAX(0, target));
     _keyTarget = target;
     [_stats beginSeek];
-    mpv_set_property_async(player, 0, "time-pos", MPV_FORMAT_DOUBLE, &target);
+    // Land on a nearby keyframe instead of decoding up to the exact frame.
+    seekGoal = target;
+    seekSlack = [_config[@"exact"] boolValue] ? 0 : MIN(3, fabs(target - _position) / 4);
+    seekPlayer(target, seekSlack > 0);
     [self feedback:timestamp(target)];
 }
 - (void)skip:(double)seconds { [self seekTo:_position+seconds]; }
@@ -323,12 +428,17 @@ static LumoControls *controls;
     [self wake];
     [window toggleFullScreen:nil];
 }
-- (void)updateSound {
+- (void)showSound {
     int mute = _muted;
+    lastVolume = _volume;
+    lastMuted = _muted;
     mpv_set_property_async(player, 0, "mute", MPV_FORMAT_FLAG, &mute);
     mpv_set_property_async(player, 0, "volume", MPV_FORMAT_DOUBLE, &_volume);
     _soundButton.image = symbol(_muted || !_volume ? @"speaker.slash.fill" :
         _volume < 35 ? @"speaker.wave.1.fill" : _volume < 70 ? @"speaker.wave.2.fill" : @"speaker.wave.3.fill", 18);
+}
+- (void)updateSound {
+    [self showSound];
     [self feedback:[NSString stringWithFormat:@"%.0f %%", _muted ? 0 : _volume]];
 }
 - (void)adjustVolume:(double)value {
@@ -347,7 +457,7 @@ static LumoControls *controls;
     _hovering = _draggingTime || NSPointInRect(p, NSInsetRect(self.track,-6,-12));
     if (_hovering) _preview = MIN(1, MAX(0, (p.x-NSMinX(self.track))/NSWidth(self.track)));
     if (_draggingSound) [self adjustVolume:p.x-NSMinX(self.sound)];
-    if (wasHovering || _hovering) [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,140)];
+    if (wasHovering || _hovering) [self setNeedsDisplayInRect:NSMakeRect(0,0,self.bounds.size.width,170)];
 }
 - (void)mouseDown:(NSEvent *)event {
     if (_panel || _ratePanel) {

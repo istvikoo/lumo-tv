@@ -20,6 +20,8 @@ export interface TsTorrent {
   connected_seeders?: number;
   loaded_size?: number;
   torrent_size?: number;
+  /** only grows, unlike loaded_size */
+  bytes_read_useful_data?: number;
   file_stats?: TsFile[];
 }
 
@@ -73,6 +75,33 @@ export async function add(link: string, title: string, poster: string): Promise<
 
 export function get(hash: string): Promise<TsTorrent> {
   return torrents({ action: 'get', hash });
+}
+
+interface Cache {
+  Torrent?: TsTorrent;
+  PiecesLength?: number;
+  Pieces?: Record<string, { Id?: number; Completed?: boolean }>;
+  Readers?: { Reader?: number }[];
+}
+
+/** Data the server already holds past the piece being read. -1 = unknown. */
+export function cachedAhead({ Readers, Pieces, PiecesLength }: Cache): number {
+  // With several readers there is no telling which one is ours.
+  if (Readers?.length !== 1 || !Pieces) return -1;
+  const complete = new Set(Object.values(Pieces).filter((p) => p.Completed).map((p) => p.Id || 0));
+  const first = (Readers[0].Reader || 0) + 1;
+  let next = first;
+  while (complete.has(next)) next++;
+  return (next - first) * (PiecesLength || 0);
+}
+
+/** The torrent while it plays: the cache state includes the same status as /torrents. */
+export async function playing(hash: string): Promise<TsTorrent & { ahead: number }> {
+  const cache = await request<Cache>((await base()) + '/cache', { method: 'POST', body: { action: 'get', hash }, headers: authHeaders(), timeout: 6000 });
+  if (!cache?.Torrent) throw new Error('No torrent status');
+  // TorrServer leaves zero values out of its answer.
+  return { download_speed: 0, upload_speed: 0, active_peers: 0, connected_seeders: 0, bytes_read_useful_data: 0,
+    ...cache.Torrent, ahead: cachedAhead(cache) };
 }
 
 /**
