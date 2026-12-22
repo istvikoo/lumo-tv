@@ -30,6 +30,14 @@ async function session(os: string) {
   };
   let progress: (event: object) => void;
   const plugins: Record<string, unknown> = {
+    Updater: {
+      async addListener(name: string, cb: (v: { pct: number }) => void) {
+        assert.equal(name, 'progress');
+        cb({ pct: 42 });
+        return { remove() { events.push('unsubscribe'); } };
+      },
+      async install({ url }: { url: string }) { events.push(url); },
+    },
     ExternalPlayer: {
       listPlayers: async () => ({ players: [{ pkg: 'lumo', name: 'Lumo' }] }),
       async addListener(name: string, cb: typeof progress) {
@@ -55,6 +63,15 @@ async function session(os: string) {
   });
   const { settings } = await import('../src/store');
   Object.assign(settings(), { desktopPlayer: 'lumo', playerPkg: 'lumo' });
+  bridge.onUpdateProgress = cb => cb(42);
+  bridge.update = async url => { events.push(url); return { ok: true }; };
+  const { updater } = await import('../src/platforms/update');
+  assert.equal(updater.asset, os === 'android' ? 'Lumo.apk' : os === 'win32' ? 'Lumo-Setup.exe' : 'Lumo-mac.zip');
+  if (os === 'web') assert.equal(updater.install, undefined);
+  else {
+    await updater.install!('asset-url', pct => events.push(String(pct)));
+    assert.deepEqual(events.splice(0), os === 'android' ? ['42', 'asset-url', 'unsubscribe'] : ['42', 'asset-url']);
+  }
   const { player } = await import('../src/player');
   assert.equal(player.embedded(), os === 'android' || os === 'darwin');
   if (os === 'web') {
