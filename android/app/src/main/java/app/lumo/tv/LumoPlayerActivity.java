@@ -565,7 +565,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     /** Where the credits start: the chapter, or a guess. A chapter far from the end is something else. */
     static long creditsAt(long chapter, long duration) {
-        long start = chapter > 0 && chapter >= duration - 300_000 ? Math.min(chapter, duration - 10_000) : duration - 35_000;
+        long start = chapter > 0 && chapter >= duration - 300_000 ? Math.min(chapter, duration - 10_000) : duration - 75_000;
         return Math.max(duration / 2, start);
     }
 

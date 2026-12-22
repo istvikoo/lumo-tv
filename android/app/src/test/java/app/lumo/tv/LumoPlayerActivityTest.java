@@ -22,11 +22,11 @@ public class LumoPlayerActivityTest {
     }
 
     @Test public void creditsStart() {
-        assertEquals(2_365_000, LumoPlayerActivity.creditsAt(-1, 2_400_000));
+        assertEquals(2_325_000, LumoPlayerActivity.creditsAt(-1, 2_400_000));
         assertEquals(2_300_000, LumoPlayerActivity.creditsAt(2_300_000, 2_400_000));
-        assertEquals("not the closing credits", 2_365_000, LumoPlayerActivity.creditsAt(60_000, 2_400_000));
+        assertEquals("not the closing credits", 2_325_000, LumoPlayerActivity.creditsAt(60_000, 2_400_000));
         assertEquals("time to read the card", 2_390_000, LumoPlayerActivity.creditsAt(2_398_000, 2_400_000));
-        assertEquals("a short clip without chapters", 55_000, LumoPlayerActivity.creditsAt(-1, 90_000));
+        assertEquals("a short clip without chapters", 45_000, LumoPlayerActivity.creditsAt(-1, 90_000));
         assertEquals(20_000, LumoPlayerActivity.creditsAt(-1, 40_000));
     }
 

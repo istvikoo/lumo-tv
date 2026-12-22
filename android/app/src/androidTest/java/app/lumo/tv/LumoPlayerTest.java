@@ -313,6 +313,7 @@ public class LumoPlayerTest {
     }
 
     // Pass -e creditsUrl with a 90 s Matroska file that has a chapter "Credits" at 70 s.
+    // For a file without chapters add -e creditsMs: 75 s before its end.
     @Test public void creditsOfferNextEpisode() throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("creditsUrl");
         org.junit.Assume.assumeNotNull(url);
@@ -321,7 +322,9 @@ public class LumoPlayerTest {
         Activity home = instrumentation.startActivitySync(new Intent(context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
-            for (String mode : new String[]{"watch", "end", "dismiss"}) {
+            String custom = InstrumentationRegistry.getArguments().getString("creditsMs");
+            long credits = custom == null ? 70000 : Long.parseLong(custom);
+            for (String mode : custom == null ? new String[]{"watch", "end", "dismiss"} : new String[]{"watch"}) {
                 var ready = new LinkedBlockingQueue<Bundle>();
                 Intent intent = new Intent(context, LumoPlayerActivity.class).setData(Uri.parse(url))
                     .putExtra("episodes", new String[]{"S01E01", "S01E02"}).putExtra("episodeIndex", 0)
@@ -333,19 +336,21 @@ public class LumoPlayerTest {
                     assertNotNull(mode, ready.poll(15, TimeUnit.SECONDS));
                     // The controls hide first: the card waits for them.
                     Thread.sleep(4500);
-                    scenario.onActivity(activity -> player(activity).seekTo(64000));
+                    scenario.onActivity(activity -> player(activity).seekTo(credits - 6000));
                     Thread.sleep(3000);
                     scenario.onActivity(activity -> assertTrue("No card before the chapter", activity.hasWindowFocus()));
-                    for (int i = 0; i < 5; i++) {
+                    for (int i = 0; i < 10; i++) {
                         Thread.sleep(1000);
                         var shown = new java.util.concurrent.atomic.AtomicBoolean();
                         scenario.onActivity(activity -> shown.set(!activity.hasWindowFocus()));
                         if (shown.get()) break;
                     }
                     scenario.onActivity(activity -> {
-                        assertFalse("Card over the credits", activity.hasWindowFocus());
+                        assertFalse(mode + ": card over the credits, at " + player(activity).getCurrentPosition()
+                            + ", state " + player(activity).getPlaybackState() + ", controls "
+                            + activity.findViewById(R.id.panel).isShown(), activity.hasWindowFocus());
                         assertTrue("The film goes on", player(activity).isPlaying());
-                        assertTrue(player(activity).getCurrentPosition() >= 70000);
+                        assertTrue(player(activity).getCurrentPosition() >= credits);
                     });
                     instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
                     scenario.onActivity(activity -> {
@@ -356,7 +361,7 @@ public class LumoPlayerTest {
                     if (mode.equals("watch")) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
                     if (mode.equals("end")) {
                         Thread.sleep(1500);
-                        for (Bundle data : ready) if (data.getLong("position") < 70000)
+                        for (Bundle data : ready) if (data.getLong("position") < credits)
                             assertFalse("Prepares only under the card", data.getBoolean("prepareNext"));
                         assertTrue("Asks to prepare the next episode",
                             ready.stream().anyMatch(data -> data.getBoolean("prepareNext")));
@@ -375,7 +380,7 @@ public class LumoPlayerTest {
                     Intent result = scenario.getResult().getResultData();
                     assertTrue(mode, result.getBooleanExtra("ended", false));
                     assertEquals(mode, mode.equals("dismiss") ? -1 : 1, result.getIntExtra("episodeIndex", -1));
-                    if (mode.equals("watch")) assertTrue(result.getLongExtra("position", 0) < 85000);
+                    if (mode.equals("watch")) assertTrue(result.getLongExtra("position", 0) < credits + 15000);
                 }
             }
         } finally {
