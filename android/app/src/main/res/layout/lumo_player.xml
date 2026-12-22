@@ -17,19 +17,18 @@
         <LinearLayout android:orientation="vertical" android:gravity="bottom"
             android:layout_width="match_parent" android:layout_height="match_parent"
             android:paddingHorizontal="48dp" android:paddingBottom="40dp" android:background="@drawable/loading_scrim">
-            <TextView android:id="@+id/loading_title"
+            <TextView android:id="@+id/loading_title" android:translationY="1dp"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:maxLines="2" android:ellipsize="end" android:fontFamily="sans-serif-medium"
                 android:textSize="34sp" android:textColor="#eef0f4" />
-            <TextView android:id="@+id/loading_subtitle"
+            <TextView android:id="@+id/loading_subtitle" android:translationY="-2dp"
                 android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:singleLine="true" android:ellipsize="end"
                 android:textSize="17sp" android:textColor="#b6bdcc" />
-            <ProgressBar android:id="@+id/loading_progress" style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="320dp" android:layout_height="12dp" android:layout_marginTop="14dp"
-                android:indeterminate="true" android:progressTint="#ffb400" android:indeterminateTint="#ffb400" />
+            <app.lumo.tv.LoadingBar android:id="@+id/loading_progress"
+                android:layout_width="320dp" android:layout_height="4dp" android:layout_marginTop="18dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="6dp">
+                android:layout_marginTop="10dp">
                 <TextView android:id="@+id/loading_label"
                     android:layout_width="wrap_content" android:layout_height="wrap_content"
                     android:textColor="#eef0f4" android:textSize="15sp" />

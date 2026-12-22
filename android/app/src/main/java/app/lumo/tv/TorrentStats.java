@@ -133,7 +133,7 @@ final class TorrentStats {
         List<String> fields = new ArrayList<>();
         addSpeed(fields, stats, "download_speed", R.string.torrent_download_speed);
         addNumber(fields, stats, "active_peers", R.string.torrent_peers);
-        return TextUtils.join("   ", fields);
+        return TextUtils.join("     ", fields);
     }
 
     private void addSpeed(List<String> fields, JSONObject stats, String field, int label) {

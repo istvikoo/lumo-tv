@@ -1,6 +1,7 @@
 package app.lumo.tv;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.pm.PackageManager;
@@ -8,6 +9,7 @@ import android.os.Build;
 import android.widget.ImageButton;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.ResultReceiver;
 import android.view.ContextThemeWrapper;
@@ -20,7 +22,6 @@ import android.widget.TextView;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
-import android.widget.ProgressBar;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
@@ -87,6 +88,27 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlaybackParameters keptSpeed;
     private TrackSelectionParameters keptTracks;
 
+    private static boolean warm;
+
+    /** The first player in a process loads hundreds of classes, which freezes the screen on a TV.
+     * Do it on a spare thread while the torrent is being prepared. */
+    static void warmUp(Context context) {
+        if (warm) return;
+        warm = true;
+        HandlerThread thread = new HandlerThread("PlayerWarmUp", android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+        new Handler(thread.getLooper()).post(() -> {
+            try {
+                Context themed = new ContextThemeWrapper(context, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+                android.view.LayoutInflater.from(themed).inflate(R.layout.lumo_player, null);
+                new ExoPlayer.Builder(context, new PlayerRenderers(context)).setLooper(thread.getLooper()).build().release();
+            } catch (RuntimeException ignored) {
+                // Only a head start: the real player reports its own errors.
+            }
+            thread.quitSafely();
+        });
+    }
+
     @Override public void onCreate(Bundle state) {
         String locale = getIntent().getStringExtra("locale");
         if (locale == null) locale = "uk-UA";
@@ -110,7 +132,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         panel.setVisibility(View.GONE);
         ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
         findViewById(R.id.loading_back).setOnClickListener(v -> finish());
-        backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"), client);
+        backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"));
+        ((TextView)findViewById(R.id.loading_peers)).setText(getIntent().getStringExtra("loadingStats"));
         elapsed = findViewById(R.id.elapsed);
         length = findViewById(R.id.length);
         overlay = new StatsOverlay(this, localized);
@@ -526,16 +549,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             }
             if (loadingShown) {
                 torrent.refresh(2000);
-                ((TextView)findViewById(R.id.loading_peers)).setText(torrent.summary());
-                ProgressBar bar = findViewById(R.id.loading_progress);
+                // Until TorrServer answers here, keep what the web screen has shown.
+                String summary = torrent.summary();
+                if (!summary.isEmpty()) ((TextView)findViewById(R.id.loading_peers)).setText(summary);
+                LoadingBar bar = findViewById(R.id.loading_progress);
                 long buffered = player.getTotalBufferedDuration();
                 if (buffered > 0) {
-                    bar.setIndeterminate(false);
                     int percent = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
-                    bar.setProgress(percent);
+                    bar.setPercent(percent);
                     ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.chart_buffering) + " · " + percent + "%");
                 } else {
-                    bar.setIndeterminate(true);
+                    bar.setPercent(-1);
                     ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(
                         torrent.searching() ? R.string.playback_peers : R.string.playback_wait));
                 }

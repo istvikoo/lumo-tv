@@ -179,12 +179,19 @@ public class ExternalPlayerPlugin extends Plugin {
         });
     }
 
+    @PluginMethod
+    public void prepareArtwork(PluginCall call) {
+        LumoPlayerActivity.warmUp(getContext().getApplicationContext());
+        PlayerBackdrop.prepare(call.getString("url", ""), call::resolve);
+    }
+
     private void openEmbedded(PluginCall call, String url, String title) {
         Intent intent = new Intent(getContext(), LumoPlayerActivity.class);
         intent.setData(Uri.parse(url));
         intent.putExtra("title", title);
         intent.putExtra("heading", call.getString("heading"));
         intent.putExtra("subtitle", call.getString("subtitle"));
+        intent.putExtra("loadingStats", call.getString("loadingStats"));
         Object position = call.getData().opt("position");
         intent.putExtra("position", position instanceof Number ? ((Number) position).longValue() : 0L);
         int series = call.getInt("series", 0);
@@ -224,6 +231,8 @@ public class ExternalPlayerPlugin extends Plugin {
         });
         try {
             startActivityForResult(call, intent, "playerResult");
+            // The player opens on the same picture. A window animation would show the seam.
+            getActivity().overridePendingTransition(0, 0);
         } catch (ActivityNotFoundException e) {
             call.reject("Не вдалося відкрити плеєр");
         }

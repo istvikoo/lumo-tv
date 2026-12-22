@@ -265,6 +265,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const loading: PlayerLoading = {
     scanEpisodes: queue?.scanEpisodes,
     artwork: preview?.artwork,
+    stats: preview?.stats,
     fileBytes: x.file.length,
     heading: card.title,
     async requestStats(id) {
@@ -297,12 +298,15 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   let failed = false;
   let stopped = opts.from;
   try {
-    if (preview && platform === 'android' && x.label) {
-      preview.subtitle(episodeLine(x.label, ''));
-      // It was asked for while the torrent was being prepared. Never hold the video for a name.
-      const name = await Promise.race([episodeTitle(card, x.label), new Promise<string>((done) => setTimeout(done, 400, ''))]);
-      loading.subtitle = episodeLine(x.label, name);
-      preview.subtitle(loading.subtitle);
+    if (preview && platform === 'android') {
+      if (x.label) preview.subtitle(episodeLine(x.label, ''));
+      // Both were asked for while the torrent was being prepared. Never hold the video for them.
+      let name = '';
+      await Promise.race([
+        Promise.all([x.label && episodeTitle(card, x.label).then((found) => (name = found)), preview.ready]),
+        new Promise((done) => setTimeout(done, 400)),
+      ]);
+      if (x.label) preview.subtitle(loading.subtitle = episodeLine(x.label, name));
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     loading.episodes = queue?.episodes;

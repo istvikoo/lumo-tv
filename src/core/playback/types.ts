@@ -20,6 +20,8 @@ export interface EpisodeMenu {
 export interface PlayerLoading {
   signal: AbortSignal;
   artwork?(): string;
+  /** speed and peers as the web screen shows them */
+  stats?(): string;
   fileBytes?: number;
   /** two lines for the panel of the Android player */
   heading?: string;
@@ -50,6 +52,8 @@ export interface PlayerAdapter {
   embedded(): boolean;
   /** Only Android restores embedded playback after the OS kills the app. */
   rememberEmbedded(): boolean;
+  /** Load the picture before the player opens on it. */
+  prepareArtwork?(url: string): Promise<void>;
   sendPlayerStats?(id: number, speed?: number, peers?: number, upload?: number,
     seeders?: number, loaded?: number, total?: number): void;
 }

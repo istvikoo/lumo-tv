@@ -8,7 +8,8 @@ import type { Place, PlayerLoading, EpisodeMenu, PlayExternal, RecoverPlayer } f
 import { isAndroid } from '..';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
+  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
+  prepareArtwork(opts: { url: string }): Promise<void>;
   updateEpisodes(opts: { session: string; episodes: EpisodeMenu }): Promise<void>;
   addListener(event: 'progress', callback: (p: Place & { session: string; menuOpened?: boolean; playing?: boolean }) => void): Promise<PluginListenerHandle>;
   listPlayers(): Promise<{ players: { pkg: string; name: string }[] }>;
@@ -85,7 +86,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
       if (loading?.signal.aborted) return { player: pkg, started: false, code: 0 };
       return await ExternalPlayer.open({ ...opts, series, locale: locale(), session,
         episodes: loading?.episodes, artwork: loading?.artwork?.(), fileBytes: loading?.fileBytes,
-        heading: loading?.heading, subtitle: loading?.subtitle });
+        heading: loading?.heading, subtitle: loading?.subtitle, loadingStats: loading?.stats?.() });
     } finally {
       await listener.remove();
     }
@@ -94,6 +95,8 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     throw e;
   }
 };
+
+export const prepareArtwork = (url: string) => ExternalPlayer.prepareArtwork({ url }).catch(() => {});
 
 export const embedded = () => settings().playerPkg === EMBEDDED_PLAYER;
 export const rememberEmbedded = () => settings().playerPkg.trim() === EMBEDDED_PLAYER;
