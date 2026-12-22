@@ -16,4 +16,5 @@
     <string name="playback_watch">Дивитись</string>
     <string name="playback_episode_line">Сезон %1$d, серія %2$d</string>
     <string name="playback_episode">Серія %1$d</string>
+    <string name="playback_previous">Попередня серія</string>
 </resources>

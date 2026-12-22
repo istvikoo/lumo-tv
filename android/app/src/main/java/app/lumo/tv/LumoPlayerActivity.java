@@ -89,7 +89,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private PlayerTimeBar timeline;
     private TextView actionLabel;
     private LinearLayout badges;
-    private ImageButton next, chapterList, previousChapter, nextChapter;
+    private ImageButton previous, next, chapterList, previousChapter, nextChapter;
     private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
@@ -208,6 +208,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
         if (tv) findViewById(R.id.loading_back).setVisibility(View.GONE);
         else icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
+        previous = icon(row, R.string.playback_previous, R.drawable.playback_previous,
+            () -> complete(false, false, episodeIndex - 1));
+        previous.setVisibility(View.GONE);
         previousChapter = icon(row, R.string.playback_previous_chapter, R.drawable.playback_previous_chapter, () -> {
             int index = Chapters.before(chapterStarts, player.getCurrentPosition());
             if (index >= 0) seekToChapter(chapterStarts[index]);
@@ -290,7 +293,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         control.setOnClickListener(v -> { showPanel(); action.run(); });
         control.setOnFocusChangeListener((v, focused) -> showLabel(focused ? v : null));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
-        if (row.getChildCount() > 0) params.setMarginStart(dp(10));
+        // Twelve buttons must fit a small phone too.
+        if (row.getChildCount() > 0)
+            params.setMarginStart(dp(getResources().getConfiguration().screenWidthDp < 860 ? 2 : 10));
         row.addView(control, params);
         return control;
     }
@@ -379,6 +384,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         searching = data.getBoolean("searching");
         autoNext = data.getBoolean("autoNext");
         next.setVisibility(hasNext() ? View.VISIBLE : View.GONE);
+        previous.setVisibility(episodes != null && episodeIndex > 0 && data.getBoolean("previous") ? View.VISIBLE : View.GONE);
     }
 
     private boolean hasNext() { return episodes != null && autoNext && episodeIndex + 1 < episodes.length; }

@@ -49,7 +49,7 @@ export function playerSeasons(card: Card, items: FileItem[], current: FileItem, 
       seasons: eps.map(x => x.s),
       names: eps.map(x => names.get(x.s)?.get(x.e) || ''),
       watched: queue.list.map(x => seen.has(x.label)),
-      index: queue.index, autoNext: queue.autoNext, searching,
+      index: queue.index, autoNext: queue.autoNext, previous: queue.previous, searching,
     };
   }
 

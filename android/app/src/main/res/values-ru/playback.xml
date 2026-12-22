@@ -16,4 +16,5 @@
     <string name="playback_watch">Смотреть</string>
     <string name="playback_episode_line">Сезон %1$d, серия %2$d</string>
     <string name="playback_episode">Серия %1$d</string>
+    <string name="playback_previous">Предыдущая серия</string>
 </resources>

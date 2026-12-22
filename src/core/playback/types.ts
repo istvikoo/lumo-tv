@@ -14,6 +14,8 @@ export interface EpisodeMenu {
   watched: boolean[];
   index: number;
   autoNext: boolean;
+  /** the one before `index` is really the previous episode */
+  previous: boolean;
   searching: boolean;
 }
 

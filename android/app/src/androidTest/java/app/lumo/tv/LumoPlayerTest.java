@@ -231,6 +231,39 @@ public class LumoPlayerTest {
         }
     }
 
+    // The same file as for chapterMarksAndList.
+    @Test public void previousEpisode() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("chaptersUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("episodes", new String[]{"S01E01", "S01E02", "S01E03"}).putExtra("episodeIndex", 1)
+                    .putExtra("autoNext", true).putExtra("previous", true)
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    }))) {
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            Thread.sleep(1200);
+            // Past the previous chapter.
+            for (int i = 0; i < 2; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+            scenario.onActivity(activity -> assertTrue(action(activity, R.string.playback_previous).hasFocus()));
+            Thread.sleep(1500);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            for (int i = 0; i < 50 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                Thread.sleep(100);
+            Intent result = scenario.getResult().getResultData();
+            assertEquals(0, result.getIntExtra("episodeIndex", -1));
+            assertEquals("S01E01", result.getStringExtra("episodeName"));
+            assertFalse(result.getBooleanExtra("ended", true));
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
     // Pass -e chaptersUrl with a Matroska file: "Opening" 0 s, "Chapter 02" 20 s, "Part B" 45 s, "Credits" 70 s.
     @Test public void chapterMarksAndList() throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("chaptersUrl");

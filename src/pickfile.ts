@@ -20,7 +20,10 @@ export function episodeQueue<T extends { label: string }>(items: T[], current: T
   const boundary = show && show.counts[here.s] === here.e && next?.s === here.s + 1
     && next.e === 1 && hasAired(next, show);
   const autoNext = here.s > 0 && (!!boundary || (next?.s === here.s && next.e === here.e + 1));
-  return { list, index, autoNext };
+  const before = parseEp(list[index - 1]?.label);
+  const previous = here.s > 0 && !!before && (before.s === here.s ? before.e === here.e - 1
+    : here.e === 1 && before.s === here.s - 1 && show?.counts[before.s] === before.e);
+  return { list, index, autoNext, previous };
 }
 
 /** Prioritize the next playable episode. Skip fully covered and unaired seasons. */

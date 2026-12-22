@@ -13,6 +13,10 @@ const queue = episodeQueue(episodePack, episodePack[3])!;
 eq('ordered episodes, current encode retained', queue.list.map(x => x.id), [5, 3, 0, 4]);
 eq('current episode', queue.index, 1);
 eq('autoplay consecutive episode', queue.autoNext, true);
+eq('previous episode', episodeQueue(episodePack, episodePack[0])?.previous, true);
+eq('no previous across a gap', queue.previous, false);
+eq('no previous for the first', episodeQueue(episodePack, episodePack[5])?.previous, false);
+eq('previous season needs its real finale', episodeQueue(episodePack, episodePack[4])?.previous, false);
 eq('stop at gap', episodeQueue(episodePack, episodePack[5])?.autoNext, false);
 eq('stop at season boundary', episodeQueue(episodePack, episodePack[0])?.autoNext, false);
 eq('stop at end', episodeQueue(episodePack, episodePack[4])?.autoNext, false);
@@ -22,6 +26,7 @@ eq('no menu for duplicate encodes alone', episodeQueue(episodePack.slice(2, 4), 
 const show = { names: [], counts: { 1: 100, 2: 2, 3: 4, 4: 6 },
   aired: { s: 3, e: 1, date: '2026-01-01' }, next: null, ended: false };
 eq('confirmed season finale', episodeQueue(episodePack, episodePack[0], true, show)?.autoNext, true);
+eq('previous season finale', episodeQueue(episodePack, episodePack[4], true, show)?.previous, true);
 eq('incomplete pack', episodeQueue(episodePack, episodePack[0], true, { ...show, counts: { 1: 101 } })?.autoNext, false);
 eq('unaired season', episodeQueue(episodePack, episodePack[0], true, { ...show, aired: null })?.autoNext, false);
 eq('finale prioritizes the next season, not unreleased or covered episodes',

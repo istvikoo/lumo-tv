@@ -163,6 +163,7 @@ public class ExternalPlayerPlugin extends Plugin {
         data.putBooleanArray("watched", watched);
         data.putInt("episodeIndex", index);
         data.putBoolean("autoNext", menu.optBoolean("autoNext"));
+        data.putBoolean("previous", menu.optBoolean("previous"));
         data.putBoolean("searching", menu.optBoolean("searching"));
         return data;
     }
