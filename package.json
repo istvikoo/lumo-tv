@@ -1,7 +1,7 @@
 {
   "name": "lumo-tv",
   "private": true,
-  "version": "0.38.11",
+  "version": "0.39.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
