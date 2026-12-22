@@ -66,6 +66,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     // The card over the credits: on screen, or closed by the viewer.
     private boolean creditsCard, creditsDismissed;
     private Chapters chapters;
+    private TextView skip;
+    private boolean skipOffered;
     private java.util.List<Chapters.Chapter> shownChapters;
     private long[] chapterStarts = {};
     private String[] chapterNames = {};
@@ -190,6 +192,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         timeline.setFocusable(false);
         actionLabel = findViewById(R.id.action_label);
         badges = findViewById(R.id.badges);
+        skip = findViewById(R.id.skip_intro);
+        skip.setText(localized.getString(R.string.playback_skip_intro));
+        skip.setOnClickListener(v -> skipIntro());
         String heading = getIntent().getStringExtra("heading"), subtitle = getIntent().getStringExtra("subtitle");
         for (int id : new int[]{R.id.movie_title, R.id.loading_title})
             ((TextView)findViewById(id)).setText(heading != null ? heading : getIntent().getStringExtra("title"));
@@ -306,7 +311,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (chapterStarts.length == 0) return;
         cancelPreview();
         menus.chapters(chapterNames, chapterStarts, Chapters.at(chapterStarts, player.getCurrentPosition()),
-            index -> seek(chapterStarts[index]));
+            index -> seekToChapter(chapterStarts[index]));
     }
 
     private void showBadges() {
@@ -449,7 +454,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         endSeek();
         torrent.close();
         menus.dismiss();
-        creditsCard = false;
+        creditsCard = skipOffered = false;
+        hideSkip();
         tone.close();
         video.setPlayer(null);
         player.removeListener(this);
@@ -563,6 +569,33 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         return Math.max(duration / 2, start);
     }
 
+    /** Once per opening. The controls hide the button, and only OK and Back belong to it. */
+    private void offerSkip() {
+        long end = chapters.introEnd(position);
+        if (end < 0) {
+            skipOffered = false;
+            hideSkip();
+        } else if (!skipOffered && end - position > 5000 && player.isPlaying()
+                && !visible() && preview < 0 && !scrubbing && hasWindowFocus()) {
+            skipOffered = true;
+            skip.setVisibility(View.VISIBLE);
+            handler.postDelayed(skipTimeout, 10000);
+        }
+    }
+
+    private final Runnable skipTimeout = this::hideSkip;
+
+    private void hideSkip() {
+        handler.removeCallbacks(skipTimeout);
+        skip.setVisibility(View.GONE);
+    }
+
+    private void skipIntro() {
+        hideSkip();
+        long end = player == null ? -1 : chapters.introEnd(player.getCurrentPosition());
+        if (end >= 0) seekToChapter(end);
+    }
+
     private void offerDuringCredits() {
         if (duration <= 0 || !hasNext() || creditsCard) return;
         if (position < creditsAt(chapters.credits(), duration)) {
@@ -643,6 +676,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 stats.sample(torrent.downloadMbps());
                 load.preventStall(stats.forecast.boosted());
                 offerDuringCredits();
+                offerSkip();
             }
             if (started && receiver != null) {
                 Bundle data = new Bundle();
@@ -745,7 +779,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     void seek(long ms) {
         if (!player.isCurrentMediaItemSeekable()) return;
         long slack = seekSlackUs(ms - player.getCurrentPosition());
-        player.setSeekParameters(new SeekParameters(slack, slack));
+        seek(ms, new SeekParameters(slack, slack));
+    }
+
+    /** The keyframe before it: never lose the first seconds of a chapter. */
+    private void seekToChapter(long ms) {
+        if (player.isCurrentMediaItemSeekable())
+            seek(ms, new SeekParameters(seekSlackUs(ms - player.getCurrentPosition()), 0));
+    }
+
+    private void seek(long ms, SeekParameters parameters) {
+        player.setSeekParameters(parameters);
         // Keep the existing source and let Media3 reuse queued samples or cancel
         // its old loader and request a range at the new position.
         load.seeking(true);
@@ -788,6 +832,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (loadingShown) return;
         boolean opening = !visible();
         panelShown = true;
+        hideSkip();
         overlay.setCovered(true);
         if (panel.getVisibility() != View.VISIBLE) {
             panel.setAlpha(0);
@@ -821,6 +866,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             displayPosition(player.getCurrentPosition());
             showPanel();
         } else if (visible()) hide.run();
+        else if (skip.isShown()) hideSkip();
         else if (overlay.open()) overlay.setOpen(false);
         else finish();
     }
@@ -881,6 +927,10 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 return true;
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_DPAD_CENTER:
+                if (first && skip.isShown()) {
+                    skipIntro();
+                    return true;
+                }
                 // The press that opened the controls must not reach the focused Pause button.
                 if (openedByOk && !first) {
                     if (!down) openedByOk = false;

@@ -73,6 +73,11 @@
                 android:layout_width="match_parent" android:layout_height="wrap_content" />
         </ScrollView>
     </LinearLayout>
+    <TextView android:id="@+id/skip_intro" android:layout_width="wrap_content"
+        android:layout_height="48dp" android:layout_gravity="bottom|end" android:layout_margin="32dp"
+        android:gravity="center" android:paddingHorizontal="22dp" android:background="@drawable/playback_skip"
+        android:focusable="false" android:accessibilityLiveRegion="polite" android:fontFamily="sans-serif-medium"
+        android:textColor="#17130a" android:textSize="16sp" android:visibility="gone" />
     <LinearLayout android:id="@+id/panel"
         android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:layout_gravity="bottom" android:clipToPadding="false"

@@ -48,4 +48,19 @@ public class ChaptersTest {
         assertEquals(1, Chapters.at(starts, 89));
         assertEquals(2, Chapters.at(starts, 90));
     }
+
+    @Test public void introEndsAtTheNextChapter() {
+        for (String name : new String[]{"Opening", "Opening Credits", "Intro", "OP", "op1", "Main Title", "Заставка", "Опенінг", "Опенинг"})
+            assertEquals(name, true, chapter(0, name).intro);
+        for (String name : new String[]{"Introduction to Magic", "Operation", "Prologue", "Credits", ""})
+            assertEquals(name, false, chapter(0, name).intro);
+        Chapters chapters = new Chapters("ukr");
+        chapters.set(new ArrayList<>(Arrays.asList(chapter(0, "Prologue"), chapter(60_000, "OP"), chapter(150_000, "Part A"),
+            chapter(600_000, "Opening"), chapter(900_000, "Intro"))));
+        assertEquals(-1, chapters.introEnd(59_999));
+        assertEquals(150_000, chapters.introEnd(60_000));
+        assertEquals(-1, chapters.introEnd(150_000));
+        assertEquals("too long", -1, chapters.introEnd(600_000));
+        assertEquals("nothing follows", -1, chapters.introEnd(900_000));
+    }
 }

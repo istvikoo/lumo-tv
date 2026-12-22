@@ -15,4 +15,5 @@
     <string name="player_menu_unsupported">не підтримується</string>
     <string name="playback_chapter">Розділ %1$d</string>
     <string name="playback_chapters">Розділи</string>
+    <string name="playback_skip_intro">Пропустити заставку</string>
 </resources>

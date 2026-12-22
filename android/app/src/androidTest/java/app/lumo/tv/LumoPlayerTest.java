@@ -268,6 +268,50 @@ public class LumoPlayerTest {
         }
     }
 
+    // The same file as for chapterMarksAndList.
+    @Test public void skipIntro() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("chaptersUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    }))) {
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            scenario.onActivity(activity -> assertFalse("Waits for the controls", activity.findViewById(R.id.skip_intro).isShown()));
+            Thread.sleep(6500);
+            scenario.onActivity(activity -> assertTrue(activity.findViewById(R.id.skip_intro).isShown()));
+            Thread.sleep(1000);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            Thread.sleep(1500);
+            scenario.onActivity(activity -> {
+                long now = player(activity).getCurrentPosition();
+                assertTrue("At the next chapter: " + now, now >= 17000 && now < 24000);
+                assertTrue(player(activity).isPlaying());
+                assertFalse(activity.findViewById(R.id.skip_intro).isShown());
+                assertFalse("OK did not open the controls", activity.findViewById(R.id.panel).isShown());
+            });
+            // Let it leave the opening for certain, then come back.
+            Thread.sleep(4000);
+            scenario.onActivity(activity -> player(activity).seekTo(1000));
+            Thread.sleep(2500);
+            scenario.onActivity(activity -> assertTrue("Offered again", activity.findViewById(R.id.skip_intro).isShown()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            Thread.sleep(2000);
+            scenario.onActivity(activity -> {
+                assertFalse(activity.isFinishing());
+                assertFalse("Closed for good", activity.findViewById(R.id.skip_intro).isShown());
+                assertTrue(player(activity).getCurrentPosition() < 15000);
+            });
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
     // Pass -e creditsUrl with a 90 s Matroska file that has a chapter "Credits" at 70 s.
     @Test public void creditsOfferNextEpisode() throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("creditsUrl");

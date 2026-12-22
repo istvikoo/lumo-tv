@@ -15,4 +15,5 @@
     <string name="player_menu_unsupported">не поддерживается</string>
     <string name="playback_chapter">Глава %1$d</string>
     <string name="playback_chapters">Главы</string>
+    <string name="playback_skip_intro">Пропустить заставку</string>
 </resources>
