@@ -4,16 +4,15 @@
 // On Mac / Windows Lumo stays in use while the player is open, and may be closed before it:
 // the place is written down every few seconds and judged at the next start.
 
-import { App } from '@capacitor/app';
 import { settings, read, write, addHistory, isWatched, markWatched, setPosition, setProgress, type Card } from './store';
-import { EMBEDDED_PLAYER, playExternal, type PlayerLoading } from './player';
+import { player, playExternal, type PlayerLoading } from './player';
 import { notStarted, playedEnough, type PlayResult, type Release } from './releases';
 import { notePlayed, watchedChanged } from './follows';
 import { afterPlay } from './resume';
 import { details } from './api/title';
 import { log } from './log';
 import { toast } from './ui/dom';
-import { isAndroid, isDesktop, type Place } from './platform';
+import { type Place } from './platform';
 import { t } from './i18n';
 
 export interface Play {
@@ -51,7 +50,7 @@ export async function play(p: Play, url: string, title: string, loading?: Player
   const session = ++latest;
   const video = p.wkey || p.hash + ':' + p.file;
   sessions.set(video, session);
-  if (isAndroid && settings().playerPkg.trim() === EMBEDDED_PLAYER) p.embedded = true;
+  if (player.rememberEmbedded()) p.embedded = true;
   write('playing', p);
   let noted = 0;
   const progress = (last: Place) => {
@@ -96,38 +95,15 @@ function finish(p: Play, watched: boolean, result: PlayResult | null) {
  */
 export function recoverPlay(done: () => void) {
   const p = read<Play | null>('playing', null);
-  if (isDesktop && p) {
-    const r: PlayResult | null = p.last ? { code: -1, ...p.last } : null;
+  if (!p) return;
+  player.recover(p, (result, elapsedFallback = false) => {
     forget(p);
-    if (r) finish(p, playedEnough(r, Date.now() - p.at, Number(settings().watchedPercent)), r);
-    if (r) done();
-    return;
-  }
-  if (!isAndroid || !p) return;
-  const recoveredPlace: PlayResult | null = p.embedded
-    ? { code: 0, player: EMBEDDED_PLAYER, started: !!p.last, ...p.last }
-    : null;
-  let handled = false;
-  const end = (watched: boolean, r: PlayResult | null) => {
-    if (handled) return;
-    handled = true;
-    forget(p);
-    finish(p, watched, r);
+    const watched = result
+      ? playedEnough(result, Date.now() - p.at, Number(settings().watchedPercent))
+      : elapsedFallback;
+    finish(p, watched, result);
     done();
-  };
-  App.addListener('appRestoredResult', (r) => {
-    if (r.pluginId !== 'ExternalPlayer') return;
-    const result = r.success ? (r.data as PlayResult) : null;
-    const recovered = result ?? recoveredPlace;
-    end(recovered ? playedEnough(recovered, Date.now() - p.at, Number(settings().watchedPercent)) : false, recovered);
-  });
-  setTimeout(() => {
-    if (recoveredPlace) {
-      end(playedEnough(recoveredPlace, Date.now() - p.at, Number(settings().watchedPercent)), recoveredPlace);
-    } else {
-      end(Date.now() - p.at > 20 * 60000, null);
-    }
-  }, 4000);
+  }, () => forget(p));
 }
 
 /** "Continue watching" needs the torrent even if the episode was not finished. */

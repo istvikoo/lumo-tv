@@ -1,4 +1,4 @@
-import { platform } from '../platform';
+import { player } from '../player';
 import { h } from './dom';
 import { t } from '../i18n';
 import { img } from '../api/tmdb';
@@ -6,12 +6,10 @@ import { details } from '../api/title';
 import { routeProxy } from '../proxy';
 import { imageUrl } from '../proxyImages';
 import { get, type TsTorrent } from '../api/torrserver';
-import { settings, type Card } from '../store';
+import { type Card } from '../store';
 import type { Screen } from '../router';
 
-export const embeddedPlayer = () => platform === 'android'
-  ? settings().playerPkg === 'lumo'
-  : window.lumo?.os === 'darwin' && settings().desktopPlayer === 'lumo';
+export const embeddedPlayer = player.embedded;
 
 export function buffering(s: Screen, card: Card, text: string, cancel: () => void) {
   const art = h('div', { class: 'buffer-art' });

@@ -29,3 +29,10 @@ export type PlayExternal = (
   url: string, title: string, from?: number, progress?: (p: Place) => void,
   loading?: PlayerLoading, series?: number,
 ) => Promise<PlayResult | null>;
+
+/** A desktop session without a last position is only discarded. */
+export type RecoverPlayer = (
+  session: { last?: Place; embedded?: boolean; at: number },
+  complete: (result: PlayResult | null, elapsedFallback?: boolean) => void,
+  discard: () => void,
+) => void;
