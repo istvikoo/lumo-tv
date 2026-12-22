@@ -56,6 +56,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('hidden row', custom.off.has('cinema'), true);
   eq('one catalog row always visible', layout('|' + catalogIds.join(',')).off.size, catalogIds.length - 1);
   eq('device profile', [lowPower('auto', 2, 8), lowPower('quality', 1, 2), lowPower('eco', 8, 8), lowPower('auto')], [true,false,true,false]);
+  eq('device profile edges', [lowPower('auto', 8, 2), lowPower('auto', 3, 3), lowPower('', 2, 8), lowPower('', 8, 8)], [true,false,true,false]);
   const { keepRow, keptRow } = await import('../src/homerows');
   const show = { type: 'tv' as const, id: 1 };
 
