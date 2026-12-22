@@ -43,15 +43,20 @@ final class PlayerBackdrop {
                 } else if (src.startsWith("data:image/") && src.length() < 8000000) {
                     bytes = Base64.decode(src.substring(src.indexOf(',') + 1), Base64.DEFAULT);
                 } else return;
-                // Downsample for a soft background without allocating a full-size poster.
+                // Enough for a TV screen without allocating an original-size image.
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
                 opts.inJustDecodeBounds = false;
                 opts.inSampleSize = 1;
-                while (Math.max(opts.outWidth, opts.outHeight) / opts.inSampleSize > 480) opts.inSampleSize *= 2;
+                while (Math.max(opts.outWidth, opts.outHeight) / opts.inSampleSize > 1280) opts.inSampleSize *= 2;
                 Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, opts);
-                view.post(() -> { if (!closed) view.setImageBitmap(bitmap); });
+                view.post(() -> {
+                    if (closed) return;
+                    view.setAlpha(0f);
+                    view.setImageBitmap(bitmap);
+                    view.animate().alpha(1).setDuration(250);
+                });
             } catch (IOException | IllegalArgumentException ignored) {
                 // Artwork is optional and must never block playback.
             }

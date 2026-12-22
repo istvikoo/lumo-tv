@@ -20,6 +20,7 @@ import android.view.WindowManager;
 import android.widget.CheckedTextView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -47,6 +48,7 @@ final class PlayerMenus {
     private final String audioKey;
     private final Locale locale;
     private boolean restoredAudio;
+    private static final int COUNTDOWN_MS = 10000;
     private static final int PANEL = 0xf20f1115;
     private static final int ACCENT = 0xffffb400;
     private static final int TEXT = 0xfff5f6f7;
@@ -161,14 +163,18 @@ final class PlayerMenus {
     private void sheet(Dialog dialog) {
         Window window = dialog.getWindow();
         if (window == null) return;
-        window.setBackgroundDrawable(new ColorDrawable(PANEL));
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        sideWindow(window, PANEL);
         window.setGravity(Gravity.END);
+        int width = Math.min(400, activity.getResources().getConfiguration().screenWidthDp - 56);
+        window.setLayout(dp(width), ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private static void sideWindow(Window window, int color) {
+        window.setBackgroundDrawable(new ColorDrawable(color));
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setWindowAnimations(R.style.PlayerSheet);
         window.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
-        int width = Math.min(400, activity.getResources().getConfiguration().screenWidthDp - 56);
-        window.setLayout(dp(width), ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
     /** Less frequent actions. */
@@ -423,17 +429,115 @@ final class PlayerMenus {
         }
     }
 
+    /** "S01E02" → "Season 1, episode 2". Other names stay as they are. */
+    private String episodeLine(String label) {
+        var parts = java.util.regex.Pattern.compile("S(\\d+)E(\\d+)").matcher(label);
+        return !parts.matches() ? label : activity.getString(R.string.playback_episode_line,
+            Integer.parseInt(parts.group(1)), Integer.parseInt(parts.group(2)));
+    }
+
+    /** A card in the corner. The last frame stays in view. */
     void nextEpisode(String label, Runnable play, Runnable cancel) {
-        showMenu(R.string.playback_next_episode, new String[]{label}, -1, ignored -> play.run(), cancel, 1);
+        dismiss();
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCanceledOnTouchOutside(true);
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(20), dp(16), dp(20), dp(16));
+        card.setBackground(rounded(PANEL, 16));
+
+        TextView heading = new TextView(activity);
+        heading.setTextSize(14);
+        heading.setTextColor(0xffb6bdcc);
+        card.addView(heading);
+        TextView name = new TextView(activity);
+        name.setText(episodeLine(label));
+        name.setTextSize(20);
+        name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        name.setTextColor(TEXT);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        card.addView(name);
+
+        ProgressBar bar = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(COUNTDOWN_MS);
+        bar.setProgressTintList(ColorStateList.valueOf(ACCENT));
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(12));
+        barParams.topMargin = dp(8);
+        barParams.bottomMargin = dp(10);
+        card.addView(bar, barParams);
+
+        LinearLayout buttons = new LinearLayout(activity);
+        TextView watch = cardButton(buttons, activity.getString(R.string.playback_watch));
+        TextView stop = cardButton(buttons, activity.getString(android.R.string.cancel));
+        card.addView(buttons);
+        watch.setOnClickListener(v -> {
+            dialog.dismiss();
+            play.run();
+        });
+        stop.setOnClickListener(v -> dialog.cancel());
+        dialog.setOnCancelListener(ignored -> cancel.run());
+
+        long deadline = android.os.SystemClock.elapsedRealtime() + COUNTDOWN_MS;
+        heading.post(new Runnable() {
+            @Override public void run() {
+                if (active != dialog || !dialog.isShowing()) return;
+                long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+                if (remaining <= 0) {
+                    dialog.dismiss();
+                    play.run();
+                    return;
+                }
+                heading.setText(activity.getString(R.string.playback_next_episode, (remaining + 999) / 1000));
+                // An animator would follow the system animation speed instead of the clock.
+                bar.setProgress((int) (COUNTDOWN_MS - remaining));
+                heading.postDelayed(this, Math.min(50, remaining));
+            }
+        });
+        dialog.setContentView(card);
+        dialog.setOnDismissListener(ignored -> {
+            if (active == dialog) active = null;
+        });
+        active = dialog;
+        Window window = dialog.getWindow();
+        if (window != null) {
+            sideWindow(window, Color.TRANSPARENT);
+            window.setGravity(Gravity.BOTTOM | Gravity.END);
+            WindowManager.LayoutParams place = window.getAttributes();
+            place.x = dp(32);
+            place.y = dp(32);
+            window.setAttributes(place);
+            int width = Math.min(340, activity.getResources().getConfiguration().screenWidthDp - 64);
+            window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+        watch.post(() -> { if (!watch.isInTouchMode()) watch.requestFocus(); });
+    }
+
+    private TextView cardButton(LinearLayout row, String label) {
+        TextView button = new TextView(activity);
+        button.setText(label);
+        // Same colors as a menu row, with the resting state filled.
+        styleChoice(button);
+        StateListDrawable background = new StateListDrawable();
+        background.addState(FOCUSED, rounded(ACCENT, 10));
+        background.addState(PRESSED, rounded(ACCENT, 10));
+        background.addState(DEFAULT, rounded(0xff30343b, 10));
+        button.setBackground(background);
+        button.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(44), 1);
+        if (row.getChildCount() > 0) params.setMarginStart(dp(10));
+        row.addView(button, params);
+        return button;
     }
 
     void showMenu(int title, CharSequence[] labels, int checked, Choice choice) {
-        showMenu(title, labels, checked, choice, null, labels.length);
+        showMenu(title, labels, checked, choice, labels.length);
     }
 
     /** Rows from `enabled` on are shown, but cannot be chosen. */
-    private void showMenu(int title, CharSequence[] labels, int checked, Choice choice, Runnable cancelCountdown,
-            int enabled) {
+    private void showMenu(int title, CharSequence[] labels, int checked, Choice choice, int enabled) {
         dismiss();
         Dialog dialog = new Dialog(activity, android.R.style.Theme_Material_Dialog_NoActionBar);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -441,10 +545,9 @@ final class PlayerMenus {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(16), dp(16), dp(16), dp(12));
-        if (cancelCountdown != null) panel.setBackground(rounded(PANEL, 22));
 
         TextView heading = new TextView(activity);
-        if (cancelCountdown == null) heading.setText(title);
+        heading.setText(title);
         heading.setTextSize(22);
         heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         heading.setTextColor(TEXT);
@@ -467,9 +570,7 @@ final class PlayerMenus {
             scroll.setFocusable(false);
             scroll.addView(rows);
             int rowHeight = dp(62);
-            panel.addView(scroll, cancelCountdown != null
-                ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, labels.length * rowHeight)
-                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+            panel.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
             for (int i = 0; i < labels.length; i++) {
                 CheckedTextView row = new CheckedTextView(activity);
                 row.setText(labels[i]);
@@ -497,48 +598,14 @@ final class PlayerMenus {
             }
         }
 
-        if (cancelCountdown != null) {
-            TextView cancel = new TextView(activity);
-            cancel.setText(android.R.string.cancel);
-            styleChoice(cancel);
-            cancel.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-            cancelParams.topMargin = dp(8);
-            panel.addView(cancel, cancelParams);
-            cancel.setOnClickListener(v -> dialog.cancel());
-            dialog.setOnCancelListener(ignored -> cancelCountdown.run());
-            long deadline = android.os.SystemClock.elapsedRealtime() + 10000;
-            heading.post(new Runnable() {
-                @Override public void run() {
-                    if (active != dialog || !dialog.isShowing()) return;
-                    long remaining = deadline - android.os.SystemClock.elapsedRealtime();
-                    if (remaining <= 0) {
-                        dialog.dismiss();
-                        choice.select(0);
-                        return;
-                    }
-                    heading.setText(activity.getString(title, (remaining + 999) / 1000));
-                    heading.postDelayed(this, Math.min(1000, remaining));
-                }
-            });
-        }
         dialog.setContentView(panel);
         dialog.setOnDismissListener(ignored -> {
             if (active == dialog) active = null;
         });
         active = dialog;
         View initial = selectedRow;
-        if (cancelCountdown == null) sheet(dialog);
+        sheet(dialog);
         dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null && cancelCountdown != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(.65f);
-            int width = Math.min(440, activity.getResources().getConfiguration().screenWidthDp - 32);
-            window.setLayout(dp(width), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
         if (initial != null) initial.post(() -> {
             if (active != dialog) return;
             if (!initial.isInTouchMode()) initial.requestFocus();
@@ -567,7 +634,7 @@ final class PlayerMenus {
             if (!subtitles && track != null && audioKey != null) {
                 rememberAudio(tracks, selected);
             }
-        }, null, supported + offset);
+        }, supported + offset);
     }
 
     private void selectTrack(int type, Track track) {

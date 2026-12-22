@@ -75,7 +75,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private TextView actionLabel;
     private LinearLayout badges;
     private ImageButton next;
-    private boolean panelShown;
+    private boolean panelShown, loadingShown = true;
     private TextView elapsed, length, info, chartStatus, chartDemand, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
     private View previousAction;
@@ -111,7 +111,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         panel = findViewById(R.id.panel);
         loading = findViewById(R.id.loading_screen);
         panel.setVisibility(View.GONE);
-        ((TextView)findViewById(R.id.loading_title)).setText(getIntent().getStringExtra("title"));
         ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
         findViewById(R.id.loading_back).setOnClickListener(v -> finish());
         backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"), client);
@@ -136,10 +135,13 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         actionLabel = findViewById(R.id.action_label);
         badges = findViewById(R.id.badges);
         String heading = getIntent().getStringExtra("heading"), subtitle = getIntent().getStringExtra("subtitle");
-        ((TextView)findViewById(R.id.movie_title)).setText(heading != null ? heading : getIntent().getStringExtra("title"));
-        TextView second = findViewById(R.id.movie_subtitle);
-        second.setText(subtitle);
-        second.setVisibility(subtitle == null || subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+        for (int id : new int[]{R.id.movie_title, R.id.loading_title})
+            ((TextView)findViewById(id)).setText(heading != null ? heading : getIntent().getStringExtra("title"));
+        for (int id : new int[]{R.id.movie_subtitle, R.id.loading_subtitle}) {
+            TextView second = findViewById(id);
+            second.setText(subtitle);
+            second.setVisibility(subtitle == null || subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         LinearLayout row = findViewById(R.id.actions);
         // The remote has its own Back.
         boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
@@ -409,9 +411,12 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private void revealVideo() {
         if (!rendered || player.getPlaybackState() != Player.STATE_READY) return;
         started = true;
-        if (loading.getVisibility() == View.VISIBLE) {
-            loading.setVisibility(View.GONE);
-            backdrop.close();
+        if (loadingShown) {
+            loadingShown = false;
+            loading.animate().alpha(0).setDuration(200).withLayer().withEndAction(() -> {
+                loading.setVisibility(View.GONE);
+                backdrop.close();
+            });
             showPanel();
         }
     }
@@ -530,7 +535,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 displayPosition(preview >= 0 ? preview : position);
                 showBadges();
             }
-            if (loading.getVisibility() == View.VISIBLE) {
+            if (loadingShown) {
                 torrent.refresh(2000);
                 ((TextView)findViewById(R.id.loading_peers)).setText(torrent.summary());
                 ProgressBar bar = findViewById(R.id.loading_progress);
@@ -539,10 +544,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                     bar.setIndeterminate(false);
                     int percent = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
                     bar.setProgress(percent);
-                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait) + " " + percent + "%");
+                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.chart_buffering) + " · " + percent + "%");
                 } else {
                     bar.setIndeterminate(true);
-                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
+                    ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(
+                        torrent.searching() ? R.string.playback_peers : R.string.playback_wait));
                 }
             }
             if (diagnostics.getVisibility() == View.VISIBLE) updateInfo();
@@ -650,7 +656,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     };
 
     private void showPanel() {
-        if (loading.getVisibility() == View.VISIBLE) return;
+        if (loadingShown) return;
         boolean opening = !visible();
         panelShown = true;
         if (panel.getVisibility() != View.VISIBLE) {
@@ -739,7 +745,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         int key = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         boolean first = down && event.getRepeatCount() == 0;
-        if (loading.getVisibility() == View.VISIBLE && key != KeyEvent.KEYCODE_BACK &&
+        if (loadingShown && key != KeyEvent.KEYCODE_BACK &&
                 key != KeyEvent.KEYCODE_INFO) return super.dispatchKeyEvent(event);
         switch (key) {
             case KeyEvent.KEYCODE_BACK:

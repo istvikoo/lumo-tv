@@ -103,6 +103,7 @@ public class LumoPlayerTest {
                 activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER));
                 activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER));
             });
+            Thread.sleep(400);
             scenario.onActivity(activity -> {
                 assertFalse(activity.findViewById(R.id.loading_screen).isShown());
                 activity.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_INFO));

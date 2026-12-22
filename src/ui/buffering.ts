@@ -24,13 +24,14 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     };
     queueMicrotask(() => void load().catch(() => {}));
   }
-  const status = h('div', { role: 'status' }, text);
+  const status = h('div', { role: 'status', class: 'buffer-status' }, text);
+  const line = h('div', { class: 'buffer-line' });
   const fill = h('i', null);
   const stats = h('div', { class: 'buffer-stats' });
   const el = h('div', { class: 'overlay buffer-screen' }, art,
     h('button', { class: 'buffer-back', title: t('Назад (Esc)'), onclick: cancel }, '←'),
     h('div', { class: 'buffer-copy' },
-      h('div', { class: 'buffer-title' }, card.title),
+      h('div', { class: 'buffer-title' }, card.title), line,
       h('div', { class: 'buffer-track' }, fill), status, stats));
   let timer: number | undefined;
   let generation = 0;
@@ -50,6 +51,8 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
       if (!css && !routeProxy('catalog')) return img(card.poster, 'w500');
       return css.match(/^url\(["']?(.+?)["']?\)$/)?.[1] || '';
     },
+    /** under the title: which episode it is */
+    subtitle(label: string) { line.textContent = label; },
     say(label: string) { status.textContent = label; },
     watch(hash: string) {
       const current = ++generation;

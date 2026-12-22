@@ -299,9 +299,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   let stopped = opts.from;
   try {
     if (preview && platform === 'android' && x.label) {
+      preview.subtitle(episodeLine(x.label, ''));
       // It was asked for while the torrent was being prepared. Never hold the video for a name.
       const name = await Promise.race([episodeTitle(card, x.label), new Promise<string>((done) => setTimeout(done, 400, ''))]);
       loading.subtitle = episodeLine(x.label, name);
+      preview.subtitle(loading.subtitle);
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;
     const result = await play(p, ts.streamUrl(torrent.hash, x.file), title, preview ? loading : undefined);

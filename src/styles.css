@@ -900,4 +900,16 @@ html:not(.m-touch):not(.economy) .card.focused,
 .buffer-track i.measured { animation: none; transition: width .2s; }
 .buffer-stats { height: 1.5em; margin-top: 12px; font-size: .82em; color: #ffffffad; white-space: pre; font-variant-numeric: tabular-nums; }
 @keyframes buffering { to { transform: translateX(178%); } }
+/* Android continues this screen in the native player (res/layout/lumo_player.xml): keep both the same. */
+.p-android .buffer-art { inset: 0; filter: none; }
+.p-android .buffer-screen::after { background:
+  linear-gradient(to right, #0c0e14a0, #0c0e1400),
+  linear-gradient(to top, #0c0e14f0, #0c0e1480 50%, #0c0e1420); }
+.p-android .buffer-copy { position: absolute; left: 48px; right: 48px; bottom: 40px; width: auto; text-align: left; font-size: 15px; color: var(--text); }
+.p-android .buffer-title { font-size: 34px; line-height: 1.2; letter-spacing: 0; font-weight: 500; }
+.p-android .buffer-line { font-size: 17px; line-height: 1.35; color: #b6bdcc; }
+.p-android .buffer-track { margin: 18px 0 10px; width: 320px; max-width: 100%; }
+.p-android .buffer-status, .p-android .buffer-stats { display: inline-block; height: auto; margin: 0 20px 0 0; font-size: 15px; }
+.p-android .buffer-stats { color: #b6bdcc; }
+.p-android.m-remote .buffer-back { display: none; }
 @media (prefers-reduced-motion: reduce) { .buffer-track i { animation: none; } }

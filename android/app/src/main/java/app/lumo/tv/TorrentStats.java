@@ -95,6 +95,12 @@ final class TorrentStats {
         return bytes >= 0 ? (float)(bytes * 8 / 1_000_000) : Float.NaN;
     }
 
+    /** Nobody to download from yet. */
+    boolean searching() {
+        JSONObject stats = latest;
+        return stats != null && stats.optLong("active_peers", -1) == 0 && stats.optDouble("download_speed", 0) <= 0;
+    }
+
     String summary() {
         JSONObject stats = latest;
         return stats == null ? "" : speeds(stats, false);
