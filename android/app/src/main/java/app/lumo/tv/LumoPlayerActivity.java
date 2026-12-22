@@ -42,6 +42,7 @@ import okhttp3.Credentials;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.SeekParameters;
 import androidx.media3.ui.DefaultTimeBar;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.ui.TimeBar;
@@ -67,7 +68,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private ToneMapper tone;
     private TorrentStats torrent;
     private StreamLoadControl load;
-    private long stalledSince, highWater;
+    private long stalledSince, highWater, recoveredAt;
+    private String errorName;
     private boolean rendered;
     private static final OkHttpClient client = new OkHttpClient();
     private ImageButton toggle;
@@ -318,10 +320,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     @Override public void onPause() {
         if (countdown) complete(true, false);
         super.onPause();
+        // onStop may come much later. Free the decoder before the next episode needs it.
+        if (isFinishing()) release();
     }
 
     @Override public void onStop() {
-        if (player == null) { super.onStop(); return; }
+        release();
+        super.onStop();
+    }
+
+    private void release() {
+        if (player == null) return;
         snapshot();
         autoplay = player.getPlayWhenReady();
         keptSpeed = player.getPlaybackParameters();
@@ -336,7 +345,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         player.removeListener(this);
         player.release();
         player = null;
-        super.onStop();
     }
 
     @Override public void onSaveInstanceState(Bundle out) {
@@ -364,7 +372,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         Intent result = new Intent();
         if (selected >= 0) result.putExtra("episodeIndex", selected).putExtra("episodeName", episodes[selected]);
         setResult(RESULT_OK, result.putExtra("position", position).putExtra("duration", duration)
-            .putExtra("started", started).putExtra("ended", ended).putExtra("error", error));
+            .putExtra("started", started).putExtra("ended", ended).putExtra("error", error)
+            .putExtra("errorName", errorName));
         super.finish();
     }
 
@@ -388,9 +397,30 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             showPanel();
         }
     }
-    @Override public void onPlayerError(PlaybackException e) { complete(false, true); }
+    @Override public void onPlayerError(PlaybackException e) {
+        errorName = e.getErrorCodeName();
+        android.util.Log.w("LumoPlayer", errorName);
+        long now = SystemClock.elapsedRealtime();
+        if (recoverable(e.errorCode) && (recoveredAt == 0 || now - recoveredAt > 60000)) {
+            recoveredAt = now;
+            stalledSince = 0;
+            player.prepare();
+            return;
+        }
+        complete(false, true);
+    }
+
+    // A lost decoder or audio output can be opened again at the same position.
+    static boolean recoverable(int code) {
+        return code == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED
+            || code == PlaybackException.ERROR_CODE_DECODING_FAILED
+            || code == PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED
+            || code == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED;
+    }
     @Override public void onPlaybackStateChanged(int state) {
         if (state == Player.STATE_READY) {
+            errorName = null;
             endSeek();
             revealVideo();
         }
@@ -467,7 +497,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             }
             snapshot();
             if (started) {
-                if (player.getPlayWhenReady() || diagnostics.isShown()) torrent.refresh();
+                if (player.getPlayWhenReady() || diagnostics.isShown())
+                    torrent.refresh(diagnostics.isShown() ? 2000 : 6000);
                 stats.sample(torrent.downloadMbps());
                 load.preventStall(stats.forecast.boosted());
             }
@@ -487,7 +518,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 length.setText(duration > 0 ? time(duration) : "–");
             }
             if (loading.getVisibility() == View.VISIBLE) {
-                torrent.refresh();
+                torrent.refresh(2000);
                 ((TextView)findViewById(R.id.loading_peers)).setText(torrent.summary());
                 ProgressBar bar = findViewById(R.id.loading_progress);
                 long buffered = player.getTotalBufferedDuration();
@@ -559,8 +590,15 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     long rangeFirstByteMs() { return stats.rangeFirstByteMs(); }
 
-    private void seek(long ms) {
+    // Land on a nearby keyframe instead of decoding up to the exact frame.
+    static long seekSlackUs(long distanceMs) {
+        return Math.min(3000, Math.abs(distanceMs) / 4) * 1000;
+    }
+
+    void seek(long ms) {
         if (!player.isCurrentMediaItemSeekable()) return;
+        long slack = seekSlackUs(ms - player.getCurrentPosition());
+        player.setSeekParameters(new SeekParameters(slack, slack));
         // Keep the existing source and let Media3 reuse queued samples or cancel
         // its old loader and request a range at the new position.
         load.seeking(true);

@@ -119,9 +119,12 @@ public class StreamBenchTest {
         scenario.onActivity(activity -> {
             ((ExoPlayer) player(activity)).addAnalyticsListener(listener);
             started[0] = SystemClock.elapsedRealtime();
-            player(activity).seekTo(target);
+            // Pass -e exact true to compare with seeking to the exact frame.
+            if (InstrumentationRegistry.getArguments().containsKey("exact")) player(activity).seekTo(target);
+            else activity.seek(target);
         });
-        awaitProgress(scenario, phase, target, started[0], timeout);
+        // The player may land on a keyframe up to 3 s earlier.
+        awaitProgress(scenario, phase, target - 3000, started[0], timeout);
         scenario.onActivity(activity -> {
             ((ExoPlayer) player(activity)).removeAnalyticsListener(listener);
             long firstByte = activity.rangeFirstByteMs();

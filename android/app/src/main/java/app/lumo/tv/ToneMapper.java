@@ -44,6 +44,7 @@ final class ToneMapper {
         direct = (SurfaceView) view.getVideoSurfaceView();
         frame = (ViewGroup) direct.getParent();
         mode = context.getSharedPreferences("video", 0).getInt("toneMap", OFF);
+        stats.renderers.readCurves = mode != OFF;
         deferred = "MiTV-AFKR0".equals(Build.MODEL) && mode != OFF;
         if (deferred) player.clearVideoSurfaceView(direct);
     }
@@ -52,6 +53,7 @@ final class ToneMapper {
         menus.showMenu(R.string.tone_title, context.getResources().getStringArray(R.array.tone_modes),
             mode, selected -> {
                 mode = selected;
+                stats.renderers.readCurves = mode != OFF;
                 context.getSharedPreferences("video", 0).edit().putInt("toneMap", mode).apply();
                 failed = false;
                 update(player.getCurrentTracks());

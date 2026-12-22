@@ -21,6 +21,8 @@ import java.nio.ByteBuffer;
 final class PlayerRenderers extends DefaultRenderersFactory {
     private final java.util.concurrent.ConcurrentHashMap<Long,DolbyCurve> curves = new java.util.concurrent.ConcurrentHashMap<>();
     volatile DolbyCurve currentCurve;
+    /** Only the tone mapper uses the curves. */
+    volatile boolean readCurves;
 
     void frame(long pts) {
         DolbyCurve curve = curves.remove(pts);
@@ -28,6 +30,7 @@ final class PlayerRenderers extends DefaultRenderersFactory {
     }
     PlayerRenderers(Context context) {
         super(context);
+        setEnableDecoderFallback(true);
     }
 
     @Override protected void buildVideoRenderers(Context context, int extensions,
@@ -61,7 +64,7 @@ final class PlayerRenderers extends DefaultRenderersFactory {
             @Override protected void onQueueInputBuffer(androidx.media3.decoder.DecoderInputBuffer buffer)
                     throws androidx.media3.exoplayer.ExoPlaybackException {
                 super.onQueueInputBuffer(buffer);
-                if (!profile5 || buffer.isEncrypted()) return;
+                if (!readCurves || !profile5 || buffer.isEncrypted()) return;
                 DolbyCurve curve = DolbyCurve.read(buffer.data);
                 if (curve != null) {
                     if (curves.size() >= 128) curves.clear();

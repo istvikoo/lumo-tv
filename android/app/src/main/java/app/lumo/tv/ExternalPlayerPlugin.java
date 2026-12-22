@@ -275,7 +275,11 @@ public class ExternalPlayerPlugin extends Plugin {
             if (ex != null && ex.containsKey("episodeName")) ret.put("episodeName", ex.getString("episodeName"));
             if (ex != null && ex.containsKey("episodeIndex")) ret.put("episodeIndex", ex.getInt("episodeIndex"));
             ret.put("started", ex != null && ex.getBoolean("started"));
-            if (ex != null && ex.getBoolean("error")) ret.put("endBy", "error");
+            if (ex != null && ex.getBoolean("error")) {
+                ret.put("endBy", "error");
+                // Reaches the Lumo log together with the rest of the result.
+                if (ex.getString("errorName") != null) ret.put("errorName", ex.getString("errorName"));
+            }
             else if (ex != null && ex.getBoolean("ended")) ret.put("endBy", "playback_completion");
         }
         if (ex != null) {

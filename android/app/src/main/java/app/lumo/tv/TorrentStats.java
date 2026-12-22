@@ -20,13 +20,12 @@ import org.json.JSONObject;
 
 /** Poll the same TorrServer that serves the selected file. */
 final class TorrentStats {
-    private static final long INTERVAL_MS = 2000;
     private final Context localized;
     private final OkHttpClient client;
     private final Request request;
     private Call pending;
     private boolean closed;
-    private long nextRefresh;
+    private long lastRefresh = Long.MIN_VALUE / 2;
     private volatile JSONObject latest;
 
     TorrentStats(Context localized, OkHttpClient client, HttpUrl stream, String auth) {
@@ -53,10 +52,10 @@ final class TorrentStats {
         }
     }
 
-    synchronized void refresh() {
+    synchronized void refresh(long intervalMs) {
         long now = SystemClock.elapsedRealtime();
-        if (closed || request == null || pending != null || now < nextRefresh) return;
-        nextRefresh = now + INTERVAL_MS;
+        if (closed || request == null || pending != null || now - lastRefresh < intervalMs) return;
+        lastRefresh = now;
         pending = client.newCall(request);
         pending.timeout().timeout(6, TimeUnit.SECONDS);
         pending.enqueue(new Callback() {

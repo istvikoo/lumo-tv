@@ -450,6 +450,7 @@ export interface PlayResult {
   episodeName?: string; // stable across background updates to the Android menu
   started?: boolean; // embedded Android player
   endBy?: string; // MX Player: "user" / "playback_completion"
+  errorName?: string; // embedded Android player, for the log
 }
 
 const CANCELED = 0; // Android's RESULT_CANCELED

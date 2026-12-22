@@ -31,7 +31,7 @@
 
         <activity
             android:name=".LumoPlayerActivity"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:configChanges="orientation|keyboardHidden|keyboard|navigation|colorMode|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:screenOrientation="sensorLandscape"
             android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
             android:exported="false" />
