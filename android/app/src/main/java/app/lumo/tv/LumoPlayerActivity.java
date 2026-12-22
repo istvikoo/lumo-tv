@@ -75,7 +75,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private TextView actionLabel;
     private LinearLayout badges;
     private ImageButton next;
-    private boolean panelShown, loadingShown = true;
+    private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
     private static final int SEEK_DELAY_MS = 500;
     private View previousAction;
@@ -767,10 +767,19 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 return true;
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_DPAD_CENTER:
+                // The press that opened the controls must not reach the focused Pause button.
+                if (openedByOk && !first) {
+                    if (!down) openedByOk = false;
+                    return true;
+                }
+                openedByOk = false;
                 if (visible() && !timeline.hasFocus() && panel.hasFocus()) break;
                 if (first) {
                     if (preview >= 0) commitPreview.run();
-                    else togglePlay();
+                    else if (!visible()) {
+                        openedByOk = true;
+                        showPanel();
+                    } else togglePlay();
                 }
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:

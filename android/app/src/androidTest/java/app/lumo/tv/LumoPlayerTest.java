@@ -271,6 +271,26 @@ public class LumoPlayerTest {
                 key(activity, KeyEvent.KEYCODE_DPAD_CENTER);
                 assertTrue("OK seeks at once", player(activity).getCurrentPosition() >= before + 9500);
                 assertTrue("OK does not pause", player(activity).getPlayWhenReady());
+                activity.onBackPressed();
+                assertFalse(activity.isFinishing());
+            });
+            Thread.sleep(400);
+            scenario.onActivity(activity -> {
+                assertFalse(activity.findViewById(R.id.panel).isShown());
+                long now = android.os.SystemClock.uptimeMillis();
+                // Held for a moment: repeats and the release belong to the same press.
+                for (int repeat = 0; repeat < 3; repeat++) activity.dispatchKeyEvent(
+                    new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, repeat));
+                activity.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+                assertTrue("OK opens the controls", activity.findViewById(R.id.panel).isShown());
+            });
+            instrumentation.waitForIdleSync();
+            scenario.onActivity(activity -> assertTrue("The first OK does not pause", player(activity).getPlayWhenReady()));
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            instrumentation.waitForIdleSync();
+            scenario.onActivity(activity -> {
+                assertFalse("The second OK pauses", player(activity).getPlayWhenReady());
+                player(activity).play();
                 player(activity).setPlaybackSpeed(1.25f);
                 player(activity).setTrackSelectionParameters(player(activity).getTrackSelectionParameters()
                     .buildUpon().setPreferredTextLanguage("uk").build());
