@@ -26,6 +26,17 @@ Get the latest version from **[Releases](https://github.com/istvikoo/lumo-tv/rel
 
 Installed copies check for updates themselves (Settings → Updates).
 
+### Android: install and update with Obtainium
+
+[Obtainium](https://github.com/ImranR98/Obtainium) installs apps straight from their GitHub releases and tells you about new versions.
+
+1. Install Obtainium from [its releases](https://github.com/ImranR98/Obtainium/releases/latest).
+2. Open **Add app** and paste `https://github.com/istvikoo/lumo-tv` into **App source URL**.
+3. Press **Add**, then **Install**. Allow Obtainium to install apps when Android asks.
+
+Already have Lumo from the releases page? Add it the same way: updates install over it and keep your data.
+Keep **Fallback to older releases** on, because some releases have no Android file.
+
 ## What you need
 
 Lumo does not host or download any content itself. You need:
