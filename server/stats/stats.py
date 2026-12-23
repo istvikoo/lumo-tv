@@ -86,9 +86,11 @@ nav a{padding:6px 12px;border:1px solid #30394c;border-radius:99px;text-decorati
 nav a[aria-current]{background:#edf1fc;color:#10141e}
 .device{border-top:1px solid #30394c}
 .heads a{color:#a7b6d2;text-decoration:none;display:inline-block;padding:8px 0}.heads a:hover,.heads a[aria-current]{color:#edf1fc}
-.device summary,.heads{display:grid;grid-template-columns:1.1fr 1.2fr .8fr 1.1fr 1fr 1.1fr;gap:4px 12px;padding:12px 0}
+.locked{display:grid;overflow:hidden}.locked>*{grid-area:1/1}.blur{filter:blur(6px);user-select:none}
+.locked a{place-self:center;z-index:1;padding:12px 20px;border-radius:99px;background:#edf1fc;color:#10141e;text-decoration:none;text-align:center}
+.device summary,.heads,.row{display:grid;grid-template-columns:1.1fr 1.2fr .8fr 1.1fr 1fr 1.1fr;gap:4px 12px;padding:12px 0}
 .device dl{display:flex;flex-wrap:wrap;gap:8px 32px;padding-bottom:12px}
-@media(max-width:700px){.device summary,.heads{grid-template-columns:1fr 1fr}.device summary span:nth-child(even),.heads span:nth-child(even){text-align:right}}
+@media(max-width:700px){.device summary,.heads,.row{grid-template-columns:1fr 1fr}.device summary span:nth-child(even),.heads span:nth-child(even){text-align:right}}
 """
 
 
@@ -173,7 +175,7 @@ def devices(db, now, platform, version, sort):
 
     def links(title, options, selected, href):
         return f'<nav aria-label="{title}">' + ''.join(
-            f'<a href="/stats?{escape(urlencode(href(key)))}#devices"{" aria-current=true" if key == selected else ""}>{escape(name)}</a>'
+            f'<a href="/stats/devices?{escape(urlencode(href(key)))}#devices"{" aria-current=true" if key == selected else ""}>{escape(name)}</a>'
             for key, name in options) + '</nav>'
 
     page = '<section id="devices"><h2>Пристрої за 90 діб</h2>'
@@ -187,7 +189,7 @@ def devices(db, now, platform, version, sort):
         target = (key if descending else '-' + key) if key == column else default
         arrow = (' ↓' if descending else ' ↑') if key == column else ''
         href = escape(urlencode({'p': platform, 'v': version, 's': target}))
-        page += f'<span><a href="/stats?{href}#devices"{" aria-current=true" if arrow else ""}>{title}{arrow}</a></span>'
+        page += f'<span><a href="/stats/devices?{href}#devices"{" aria-current=true" if arrow else ""}>{title}{arrow}</a></span>'
     page += '</div>'
     for i, (id, name, ver, lang, width, height, cores, launches, first, last) in enumerate(db.execute(f"""
             SELECT substr(id,1,4)||'-'||substr(id,5,4),platform,version,lang,width,height,cores,launches,first,last
@@ -202,7 +204,14 @@ def devices(db, now, platform, version, sort):
     return page + ('</details>' if total > 20 else '') + '</section>'
 
 
-def dashboard(db, now, platform='', version='', sort=''):
+def locked():
+    # Placeholder rows only: guests must never receive device data, even blurred.
+    row = '<div class="device"><div class="row">' + '<span>0000-0000</span>' * 6 + '</div></div>'
+    return f"""<section id="devices"><h2>Пристрої</h2><div class="locked"><div class="blur" aria-hidden="true">{row * 5}</div>
+    <a href="/stats/devices#devices">Показати пристрої (потрібен пароль)</a></div></section>"""
+
+
+def dashboard(db, now, platform='', version='', sort='', guest=False):
     today = now // DAY
 
     def one(sql, *args):
@@ -217,7 +226,7 @@ def dashboard(db, now, platform='', version='', sort=''):
     average = one('SELECT count(*) FROM daily WHERE day>=? AND day<?', today-7, today) / (min(history, 7) or 1)
     change = f'{(week - before) / before:+.0%} до попередніх 7' if history >= 14 and before else 'ще немає з чим порівняти'
     page = f"""<!doctype html><html lang="uk"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumo · Статистика</title><style>{STYLE}</style>
+    <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Lumo · Статистика</title><style>{STYLE}</style>
     <h1>Lumo · Статистика</h1><p>Унікальні пристрої за часом отримання звітів. Дні за UTC.</p><div class="cards">"""
     for label, count, note in [
             ('Усього', one('SELECT count(*) FROM installs WHERE last>=?', now-90*DAY), 'пристрої за 90 діб'),
@@ -228,7 +237,7 @@ def dashboard(db, now, platform='', version='', sort=''):
             ('Нові за 7 діб', one('SELECT count(*) FROM installs WHERE first>=?', now-7*DAY),
              f"сьогодні: {one('SELECT count(*) FROM installs WHERE first>=?', today*DAY)}")]:
         page += f'<article>{label}<strong>{count}</strong><small>{note}</small></article>'
-    return page + '</div>' + activity(db, today) + breakdown(db, now) + devices(db, now, platform, version, sort) + '</html>'
+    return page + '</div>' + activity(db, today) + breakdown(db, now) + (locked() if guest else devices(db, now, platform, version, sort)) + '</html>'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -254,17 +263,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path not in ("/stats", "/stats/"):
+        guest = url.path in ("/stats", "/stats/")
+        if not guest and url.path != "/stats/devices":
             return self.reply(404)
-        if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), AUTH):
+        if not self.server.allow("page"):
+            return self.reply(429)
+        if not guest and not hmac.compare_digest(self.headers.get("Authorization", "").encode(), AUTH):
             return self.reply(401)
         query = dict(parse_qsl(url.query))
         with closing(sqlite3.connect(DB)) as db:
-            self.reply(200, dashboard(db, int(time.time()), query.get('p', ''), query.get('v', ''), query.get('s', '')))
+            self.reply(200, dashboard(db, int(time.time()), query.get('p', ''), query.get('v', ''), query.get('s', ''), guest))
 
     def do_POST(self):
         if self.path != "/stats/report":
             return self.reply(404)
+        if not self.server.allow("report"):
+            return self.reply(429)
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 1024 or self.headers.get_content_type() != "application/json":
@@ -278,19 +292,20 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(HTTPServer):
-    # Global write budget behind the reverse proxy. No IP addresses required.
-    tokens = 100
-    last = time.monotonic()
+    # Global budgets behind the reverse proxy. No IP addresses required. Page views must not use up the budget for reports.
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.budgets = {kind: (100, time.monotonic()) for kind in ("page", "report")}
+
+    def allow(self, kind):
+        tokens, last = self.budgets[kind]
+        now = time.monotonic()
+        tokens = min(100, tokens + (now - last) * 10)
+        self.budgets[kind] = (tokens - (tokens >= 1), now)
+        return tokens >= 1
 
     def finish_request(self, request, client_address):
         request.settimeout(5)
-        now = time.monotonic()
-        self.tokens = min(100, self.tokens + (now - self.last) * 10)
-        self.last = now
-        if self.tokens < 1:
-            request.sendall(b"HTTP/1.0 429 Too Many Requests\r\n\r\n")
-            return
-        self.tokens -= 1
         super().finish_request(request, client_address)
 
 
