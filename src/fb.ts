@@ -184,18 +184,32 @@ export function fromFields(f: any): (Op & { s: string }) | null {
 
 const auth = async () => ({ Authorization: 'Bearer ' + (await idToken()) });
 
+const CLOCK = 'sync-clock';
+/** The server's time by this device: the newest change wins, so a wrong clock here must not decide. */
+export const serverNow = () => Date.now() + read<number>(CLOCK, 0);
+
+/** `readTime`: when the server answered a request sent at `sent`. */
+function setClock(readTime: string | undefined, sent: number) {
+  const off = Date.parse(readTime || '') - (sent + Date.now()) / 2;
+  // under a minute it is the network as much as the clock
+  if (Number.isFinite(off)) write(CLOCK, Math.abs(off) < 60000 ? 0 : Math.round(off));
+}
+
 /** Everything changed on the server after `since` (a server time; '' = all). */
 export async function fbPull(since: string): Promise<(Op & { s: string })[]> {
   const u = fbUser()!;
   const where = since
     ? { fieldFilter: { field: { fieldPath: 's' }, op: 'GREATER_THAN_OR_EQUAL', value: { timestampValue: since } } }
     : undefined;
+  const headers = await auth();
+  const sent = Date.now();
   const r = await request<any[]>(`${hosts().store}/${docs()}/users/${u.uid}:runQuery`, {
     method: 'POST',
-    headers: await auth(),
+    headers,
     body: { structuredQuery: { from: [{ collectionId: 'items' }], ...(where ? { where } : {}), orderBy: [{ field: { fieldPath: 's' } }] } },
     timeout: 30000,
   });
+  setClock(r?.[0]?.readTime, sent); // there is one even when nothing is found
   const out: (Op & { s: string })[] = [];
   for (const x of r || []) {
     const it = x.document ? fromFields(x.document.fields) : null;

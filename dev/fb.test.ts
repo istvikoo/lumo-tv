@@ -43,6 +43,9 @@ try { await fbSignIn('ivan@example.com', 'wrong!!'); eq('wrong password refused'
 catch (e) { eq('wrong password → message', fbMessage(e), 'Неправильна пошта або пароль'); }
 
 await fbPush([{ c: 'fav', id: 'movie:1', v: { x: m(1), o: 1 }, t: 100 }]);
+localStorage.setItem('sync-clock', '7200000');
+eq('nothing newer', (await fbPull('2100-01-01T00:00:00Z')).length, 0);
+eq('even an empty answer tells the time', read('sync-clock', -1), 0);
 eq('own items readable', (await fbPull('')).map((x) => x.id), ['movie:1']);
 await fbPush([{ c: 'fav', id: 'movie:1', del: true, t: 50 }]); // older: refused, dropped quietly
 eq('older change refused by the rules', (await fbPull('')).map((x) => !!x.del), [false]);

@@ -105,6 +105,26 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('it was brought back', read<unknown[]>('follows', []).length, 1);
   eq('turned off by hand stays off', follows(), []);
 
+  /* a wrong clock: the time of a change is the server's */
+  const { toggleFavorite } = await import('../src/store');
+  const HOUR = 3600000;
+  const changedAt = async (serverAhead: number) => {
+    reset();
+    mem.delete('favorites');
+    route = () => ({ json: [{ readTime: new Date(Date.now() + serverAhead).toISOString() }] });
+    await syncNow();
+    toggleFavorite({ id: 5, type: 'movie', title: 'm', original: 'm', year: '2020', poster: null, vote: 0 });
+    const off = read<{ c: string; t: number }[]>('sync-pending', []).find((o) => o.c === 'fav')!.t - Date.now();
+    return Math.round(off / 10000) * 10; // seconds
+  };
+  eq('the device is two hours fast', await changedAt(-2 * HOUR), -7200);
+  eq('the device is two hours slow', await changedAt(2 * HOUR), 7200);
+  eq('a right clock is left alone', await changedAt(20000), 0);
+  await changedAt(2 * HOUR);
+  route = () => ({ json: [{}] });
+  await syncNow();
+  eq('an answer without a time keeps what is known', read('sync-clock', 0) > HOUR, true);
+
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 })();

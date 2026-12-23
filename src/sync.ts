@@ -5,7 +5,7 @@
 // return to Lumo, 4 s after a change and every 10 min.
 import { read, write, setWriteHook, settingsChanged } from './store';
 import { diff, apply, squash, keyOf, opKey, SYNCED, SYNC_SETTINGS, type Op, type Orders } from './syncdata';
-import { fbConfigured, fbUser, fbSignOut, fbPull, fbPush, type FbAuth } from './fb';
+import { fbConfigured, fbUser, fbSignOut, fbPull, fbPush, serverNow, type FbAuth } from './fb';
 import { t } from './i18n';
 import { log } from './log';
 
@@ -56,7 +56,7 @@ function record(key: string, before: unknown, after: unknown) {
   const orders = read<Orders>(ORDERS, {});
   const pending = queued();
   // Two edits to the same item can happen in one millisecond, even during a push.
-  const now = pending.reduce((t, p) => Math.max(t, p.t + 1), Date.now());
+  const now = pending.reduce((t, p) => Math.max(t, p.t + 1), serverNow());
   const ops = diff(key, before, after, now, orders);
   if (!ops.length) return;
   const next = squash(pending.concat(ops));
