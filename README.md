@@ -30,6 +30,10 @@ Installed copies check for updates themselves (Settings → Updates).
 
 [Obtainium](https://github.com/ImranR98/Obtainium) installs apps straight from their GitHub releases and tells you about new versions.
 
+[<img src="https://raw.githubusercontent.com/ImranR98/Obtainium/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="54">](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/istvikoo/lumo-tv)
+
+With Obtainium already installed, open this page on your phone and press the button. Or add Lumo by hand:
+
 1. Install Obtainium from [its releases](https://github.com/ImranR98/Obtainium/releases/latest).
 2. Open **Add app** and paste `https://github.com/istvikoo/lumo-tv` into **App source URL**.
 3. Press **Add**, then **Install**. Allow Obtainium to install apps when Android asks.
