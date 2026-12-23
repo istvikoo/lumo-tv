@@ -6,6 +6,12 @@ or an external one (VLC, MX Player, Vimu, Just Player, IINA, PotPlayer…).
 
 The interface is available in **English, Ukrainian and Russian**.
 
+![Lumo on macOS: home screen with rows of film posters](docs/screenshots/home.webp)
+
+| Side menu | Settings |
+|---|---|
+| ![Cartoons section with the side menu open](docs/screenshots/cartoons.webp) | ![General settings](docs/screenshots/settings.webp) |
+
 - Remote-friendly UI for TV (D-pad navigation), touch UI for phones, mouse and keyboard on desktop
 - Catalog: trending, now playing, series, cartoons, anime (AniList), search
 - Automatic release choice by quality, tracker and codec — press play and it starts
