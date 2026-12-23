@@ -55,6 +55,9 @@ def save(db, data, now):
 
 PLATFORMS = {'android-tv': ('Android TV', '#3987e5'), 'android-touch': ('Android', '#199e70'),
              'windows': ('Windows', '#c98500'), 'macos': ('macOS', '#9085e9')}
+# Column: title and default order. A leading minus means descending.
+SORTS = {'id': ('ID', 'id'), 'platform': ('Платформа', 'platform'), 'version': ('Версія', '-version'),
+         'lang': ('Мова', 'lang'), 'launches': ('Запуски', '-launches'), 'last': ('Останній звіт', '-last')}
 LANGS = {'uk': 'Українська', 'ru': 'Російська', 'en': 'Англійська'}
 STYLE = """
 *{box-sizing:border-box}
@@ -82,9 +85,10 @@ nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 nav a{padding:6px 12px;border:1px solid #30394c;border-radius:99px;text-decoration:none}
 nav a[aria-current]{background:#edf1fc;color:#10141e}
 .device{border-top:1px solid #30394c}
-.device summary{display:grid;grid-template-columns:1.1fr 1.2fr .8fr 1.1fr 1fr 1.1fr;gap:4px 12px;padding:12px 0}
+.heads a{color:#a7b6d2;text-decoration:none;display:inline-block;padding:8px 0}.heads a:hover,.heads a[aria-current]{color:#edf1fc}
+.device summary,.heads{display:grid;grid-template-columns:1.1fr 1.2fr .8fr 1.1fr 1fr 1.1fr;gap:4px 12px;padding:12px 0}
 .device dl{display:flex;flex-wrap:wrap;gap:8px 32px;padding-bottom:12px}
-@media(max-width:700px){.device summary{grid-template-columns:1fr 1fr}.device summary span:nth-child(even){text-align:right}}
+@media(max-width:700px){.device summary,.heads{grid-template-columns:1fr 1fr}.device summary span:nth-child(even),.heads span:nth-child(even){text-align:right}}
 """
 
 
@@ -152,14 +156,20 @@ def breakdown(db, now):
 
 
 def version_key(version):
-    return tuple(map(int, version.split('.')))
+    return ''.join(part.zfill(4) for part in version.split('.'))
 
 
-def devices(db, now, platform, version):
+def devices(db, now, platform, version, sort):
     known = db.execute('SELECT DISTINCT platform,version FROM installs WHERE last>=?', (now-90*DAY,)).fetchall()
     versions = sorted({v for _, v in known}, key=version_key, reverse=True)
     platform = platform if platform in PLATFORMS else ''
     version = version if version in versions else ''
+    column = sort.removeprefix('-')
+    if column not in SORTS:
+        column, sort = 'last', '-last'
+    descending = sort.startswith('-')
+    db.create_function('version_key', 1, version_key, deterministic=True)
+    order = ('version_key(version)' if column == 'version' else column) + (' DESC' if descending else '')
 
     def links(title, options, selected, href):
         return f'<nav aria-label="{title}">' + ''.join(
@@ -168,14 +178,20 @@ def devices(db, now, platform, version):
 
     page = '<section id="devices"><h2>Пристрої за 90 діб</h2>'
     page += links('Платформа', [('', 'Усі платформи')] + [(k, name) for k, (name, _) in PLATFORMS.items()], platform,
-                  lambda key: {'p': key, 'v': version})
-    page += links('Версія', [('', 'Усі версії')] + [(v, v) for v in versions], version, lambda key: {'p': platform, 'v': key})
+                  lambda key: {'p': key, 'v': version, 's': sort})
+    page += links('Версія', [('', 'Усі версії')] + [(v, v) for v in versions], version, lambda key: {'p': platform, 'v': key, 's': sort})
     where, args = "last>=? AND ? IN ('',platform) AND ? IN ('',version)", (now-90*DAY, platform, version)
     total = db.execute(f'SELECT count(*) FROM installs WHERE {where}', args).fetchone()[0]
-    page += f'<p>Показано {min(total, 100)} із {total}, спершу нещодавно активні. Натисніть на рядок, щоб побачити деталі.</p>'
+    page += f'<p>Показано {min(total, 100)} із {total}. Натисніть на назву колонки, щоб сортувати, або на рядок, щоб побачити деталі.</p><div class="heads">'
+    for key, (title, default) in SORTS.items():
+        target = (key if descending else '-' + key) if key == column else default
+        arrow = (' ↓' if descending else ' ↑') if key == column else ''
+        href = escape(urlencode({'p': platform, 'v': version, 's': target}))
+        page += f'<span><a href="/stats?{href}#devices"{" aria-current=true" if arrow else ""}>{title}{arrow}</a></span>'
+    page += '</div>'
     for i, (id, name, ver, lang, width, height, cores, launches, first, last) in enumerate(db.execute(f"""
             SELECT substr(id,1,4)||'-'||substr(id,5,4),platform,version,lang,width,height,cores,launches,first,last
-            FROM installs WHERE {where} ORDER BY last DESC LIMIT 100""", args)):
+            FROM installs WHERE {where} ORDER BY {order}, last DESC LIMIT 100""", args)):
         if i == 20:
             page += f'<details><summary class="more">Показати ще {min(total, 100) - 20}</summary>'
         first, seen = (time.strftime('%d.%m.%Y %H:%M', time.gmtime(t)) for t in (first, last))
@@ -186,7 +202,7 @@ def devices(db, now, platform, version):
     return page + ('</details>' if total > 20 else '') + '</section>'
 
 
-def dashboard(db, now, platform='', version=''):
+def dashboard(db, now, platform='', version='', sort=''):
     today = now // DAY
 
     def one(sql, *args):
@@ -204,6 +220,7 @@ def dashboard(db, now, platform='', version=''):
     <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumo · Статистика</title><style>{STYLE}</style>
     <h1>Lumo · Статистика</h1><p>Унікальні пристрої за часом отримання звітів. Дні за UTC.</p><div class="cards">"""
     for label, count, note in [
+            ('Усього', one('SELECT count(*) FROM installs WHERE last>=?', now-90*DAY), 'пристрої за 90 діб'),
             # Active clients report every 30 minutes, so allow for a late report.
             ('Зараз', one('SELECT count(*) FROM installs WHERE last>=?', now-35*60), 'звіт за останні 35 хв'),
             ('Сьогодні', unique(today, today+1), f'у середньому {average:.0f} на день за 7 днів' if history else 'ще немає з чим порівняти'),
@@ -211,7 +228,7 @@ def dashboard(db, now, platform='', version=''):
             ('Нові за 7 діб', one('SELECT count(*) FROM installs WHERE first>=?', now-7*DAY),
              f"сьогодні: {one('SELECT count(*) FROM installs WHERE first>=?', today*DAY)}")]:
         page += f'<article>{label}<strong>{count}</strong><small>{note}</small></article>'
-    return page + '</div>' + activity(db, today) + breakdown(db, now) + devices(db, now, platform, version) + '</html>'
+    return page + '</div>' + activity(db, today) + breakdown(db, now) + devices(db, now, platform, version, sort) + '</html>'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -243,7 +260,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(401)
         query = dict(parse_qsl(url.query))
         with closing(sqlite3.connect(DB)) as db:
-            self.reply(200, dashboard(db, int(time.time()), query.get('p', ''), query.get('v', '')))
+            self.reply(200, dashboard(db, int(time.time()), query.get('p', ''), query.get('v', ''), query.get('s', '')))
 
     def do_POST(self):
         if self.path != "/stats/report":

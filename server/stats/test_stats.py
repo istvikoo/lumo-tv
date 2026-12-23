@@ -1,5 +1,6 @@
 from contextlib import closing, ExitStack
 import json
+import re
 import sqlite3
 import tempfile
 import threading
@@ -57,11 +58,19 @@ class StatsTest(unittest.TestCase):
             for i, (days, platform, version) in enumerate([
                     (10, 'android-tv', '0.9.0'), (2, 'android-tv', '0.41.1'), (1, 'android-tv', '0.41.1'),
                     (0, 'macos', '0.41.0'), (16, 'windows', '0.40.0')]):
-                stats.save(db, dict(id=f'AB12CD3{i}', seq=1, launches=1, width=960, height=540, platform=platform,
+                stats.save(db, dict(id=f'AB12CD3{i}', seq=1, launches=(i + 4) % 5 + 1, width=960, height=540, platform=platform,
                                     version=version, lang='uk', cores=0), now - days * stats.DAY)
             page = stats.dashboard(db, now, '"><script>', '"><script>')
             self.assertNotIn('<script>', page)
             self.assertIn('80% на найновішій версії', page)  # 0.9.0 is older than 0.41.1
             self.assertIn('+100% до попередніх 7', page)
             self.assertIn('Показано 5 із 5', page)
+            self.assertIn('Усього<strong>5</strong>', page)
+
+            def order(sort):
+                return re.findall(r'<span>AB12-CD3(\d)</span>', stats.dashboard(db, now, sort=sort))
+            self.assertEqual(order('-version'), ['2', '1', '3', '4', '0'])
+            self.assertEqual(order('version'), ['0', '4', '3', '2', '1'])
+            self.assertEqual(order('launches'), ['1', '2', '3', '4', '0'])
+            self.assertEqual(order('seq; DROP TABLE installs'), ['3', '2', '1', '0', '4'])
             self.assertIn('Показано 2 із 2', stats.dashboard(db, now, 'android-tv', '0.41.1'))
