@@ -88,6 +88,14 @@ public class LumoProxyPlugin extends Plugin {
         execute(c, true);
     }
 
+    /** API keys stay with their server. It may only move from http to https. */
+    static boolean redirectAllowed(HttpUrl from, HttpUrl to, boolean image) {
+        if (from.isHttps() && !to.isHttps()) return false;
+        if (image) return true;
+        boolean secured = !from.isHttps() && to.isHttps() && from.port() == 80 && to.port() == 443;
+        return from.host().equals(to.host()) && (secured || (from.port() == to.port() && from.scheme().equals(to.scheme())));
+    }
+
     private void execute(PluginCall c, boolean parserGet) {
         int id = c.getInt("id");
         // Register before queueing so cancellation also covers the wait for a worker.
@@ -120,8 +128,7 @@ public class LumoProxyPlugin extends Plugin {
                         if (r.isRedirect()) {
                             HttpUrl url = request.url();
                             HttpUrl next = url.resolve(r.header("Location", ""));
-                            if (next == null || (url.isHttps() && !next.isHttps()) || (!image &&
-                                (!url.host().equals(next.host()) || url.port() != next.port() || !url.scheme().equals(next.scheme())))) throw new IOException();
+                            if (next == null || !redirectAllowed(url, next, image)) throw new IOException();
                             request = request.newBuilder().url(next).build();
                             continue;
                         }

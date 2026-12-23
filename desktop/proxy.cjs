@@ -14,6 +14,14 @@ function makeAgent(p, password, secure, timeout) {
   return new SocksProxyAgent(addr, { timeout });
 }
 
+/** API keys stay with their server. It may only move from http to https. */
+function redirectAllowed(from, to, image) {
+  if (from.protocol === 'https:' && to.protocol !== 'https:') return false;
+  // An empty port is the default one of the protocol.
+  const secured = from.protocol === 'http:' && to.protocol === 'https:' && !from.port && !to.port;
+  return !!image || to.origin === from.origin || (secured && to.hostname === from.hostname);
+}
+
 function send(input, password, signal, hops = 0) {
   const { url, headers, body, method, image, proxy, timeout } = input;
   const target = new URL(url);
@@ -31,7 +39,7 @@ function send(input, password, signal, hops = 0) {
         res.destroy();
         try {
           const next = new URL(res.headers.location, target);
-          if (hops >= 4 || (secure && next.protocol !== 'https:') || (!image && next.origin !== target.origin))
+          if (hops >= 4 || !redirectAllowed(target, next, image))
             throw Error('Redirect rejected');
           resolve(send({ ...input, url: next.href }, password, signal, hops + 1));
         } catch (e) { reject(e); }
@@ -86,4 +94,4 @@ function install({ ipcMain, safeStorage }) {
   });
 }
 
-module.exports = { install, send };
+module.exports = { install, send, redirectAllowed };

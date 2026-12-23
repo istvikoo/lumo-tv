@@ -123,7 +123,7 @@ export async function playOffer(s: Screen, card: Card, ep: string, offer: Offer,
   skipPick(offer.link);
 }
 
-/** Add a found release to TorrServer and start it. false = this release can't be used. */
+/** Add a found release to TorrServer and start it. false = this release can't be used (TorrServer itself works). */
 export async function openRelease(s: Screen, card: Card, r: Release, opts: OpenOptions = {}): Promise<boolean> {
   if (s.busy) return true;
   let usable = true;
@@ -136,7 +136,9 @@ export async function openRelease(s: Screen, card: Card, r: Release, opts: OpenO
       return await prepare(card, { title: r.title, hash: added.hash, link: r.link }, { rel: trimRelease(r), ...opts }, w.gone, w.status);
     } catch (e: any) {
       if (w.gone()) return null;
-      usable = false;
+      const fault = await ts.releaseFault(e);
+      if (w.gone()) return null;
+      usable = !fault;
       if (embeddedPlayer()) failure = e?.message || String(e);
       else toast(e?.message || String(e), 5000);
       return null;

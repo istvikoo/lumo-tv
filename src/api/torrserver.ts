@@ -73,6 +73,12 @@ export async function add(link: string, title: string, poster: string): Promise<
   return added;
 }
 
+/** Is the release to blame for this failure? Not if TorrServer itself is off or refuses the password. */
+export async function releaseFault(e: unknown): Promise<boolean> {
+  if (e instanceof HttpError && (e.status === 401 || e.status === 403)) return false;
+  return echo().then(() => true, () => false);
+}
+
 export function get(hash: string): Promise<TsTorrent> {
   return torrents({ action: 'get', hash });
 }
@@ -118,12 +124,18 @@ export async function waitFiles(
 ): Promise<{ files: TsFile[]; hash: string }> {
   const start = Date.now();
   let readded = false;
+  let lost = 0; // failed checks in a row
   while (!isCancelled()) {
     let tor: TsTorrent | null;
     try {
       tor = await get(hash);
+      lost = 0;
     } catch (e) {
-      if (!(e instanceof HttpError && e.status === 404)) throw e;
+      if (!(e instanceof HttpError && e.status === 404)) {
+        if (++lost > 1) throw e;
+        await new Promise((r) => setTimeout(r, 1000)); // one lost request is not the end
+        continue;
+      }
       if (!readd || readded) throw new Error(t('Цієї роздачі вже немає в TorrServer. Вибери її знову через «Інша роздача».'));
       readded = true;
       hash = await readd();

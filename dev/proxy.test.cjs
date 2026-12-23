@@ -2,7 +2,18 @@
 const assert = require('node:assert/strict');
 const net = require('node:net');
 const { once } = require('node:events');
-const { send } = require('../desktop/proxy.cjs');
+const { send, redirectAllowed } = require('../desktop/proxy.cjs');
+
+for (const [allowed, from, to, image] of [
+  [true, 'http://pr.example/api', 'https://pr.example/api'],
+  [true, 'http://pr.example:9696/a', 'http://pr.example:9696/b'],
+  [false, 'https://pr.example/api', 'http://pr.example/api'],
+  [false, 'http://pr.example/api', 'https://other.example/api'],
+  [false, 'http://pr.example/api', 'https://pr.example:8443/api'],
+  [false, 'http://pr.example:9696/api', 'https://pr.example/api'],
+  [true, 'https://img.example/a', 'https://cdn.example/a', true],
+  [false, 'https://img.example/a', 'http://img.example/a', true],
+]) assert.equal(redirectAllowed(new URL(from), new URL(to), image), allowed, from + ' -> ' + to);
 
 async function fixture(type, probe) {
   const target = type === 'socks4' ? '127.0.0.1' : 'catalog.invalid';
