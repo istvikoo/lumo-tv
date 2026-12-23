@@ -196,7 +196,7 @@ public class StreamBenchTest {
                 tap(activity, KeyEvent.KEYCODE_DPAD_RIGHT);
                 tap(activity, KeyEvent.KEYCODE_BACK);
             });
-            SystemClock.sleep(650);
+            SystemClock.sleep(2300);
             assertEquals("Back must cancel a pending seek", 1, seeks.get());
             Sample canceled = sample(scenario);
             assertTrue("Playback must continue after Back", canceled.playWhenReady);

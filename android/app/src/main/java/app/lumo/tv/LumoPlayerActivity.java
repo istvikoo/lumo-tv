@@ -18,8 +18,10 @@ import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
@@ -92,10 +94,14 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     private ImageButton previous, next, chapterList, previousChapter, nextChapter;
     private boolean panelShown, loadingShown = true, openedByOk;
     private TextView elapsed, length, seekStatus;
-    private static final int SEEK_DELAY_MS = 500;
+    private static final int SEEK_DELAY_MS = 2000, TAP_SEEK_DELAY_MS = 500, EXIT_MS = 2000;
+    // Seeking with the controls hidden shows the timeline alone.
+    private boolean seekOnly;
+    private boolean tv;
+    private long backAt;
+    private Toast exitHint;
     private View previousAction;
     private long seekOrigin;
-    private boolean waitingForSeek;
     private StatsOverlay overlay;
     private boolean started, autoplay = true, scrubbing;
     private long position, duration, preview = -1;
@@ -205,7 +211,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         }
         LinearLayout row = findViewById(R.id.actions);
         // The remote has its own Back.
-        boolean tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
+        tv = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK);
         if (tv) findViewById(R.id.loading_back).setVisibility(View.GONE);
         else icon(row, R.string.playback_back, R.drawable.playback_back, this::finish);
         previous = icon(row, R.string.playback_previous, R.drawable.playback_previous,
@@ -475,6 +481,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         keptTracks = player.getTrackSelectionParameters();
         handler.removeCallbacksAndMessages(null);
         cancelPreview();
+        if (seekOnly) hide.run();
         endSeek();
         torrent.close();
         menus.dismiss();
@@ -508,6 +515,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private void complete(boolean ended, boolean error, int selected) {
         if (isFinishing()) return;
+        if (exitHint != null) exitHint.cancel();
         snapshot();
         Intent result = new Intent();
         if (selected >= 0) result.putExtra("episodeIndex", selected).putExtra("episodeName", episodes[selected]);
@@ -565,11 +573,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     @Override public void onPlaybackStateChanged(int state) {
         if (state == Player.STATE_BUFFERING && !journal.waiting() && player.getPlayWhenReady())
             journal.begin("stall", SystemClock.elapsedRealtime(), player.getCurrentPosition());
+        if (state == Player.STATE_BUFFERING && !loadingShown) showBuffering();
         if (state == Player.STATE_READY) {
             journal.end(SystemClock.elapsedRealtime());
             errorName = null;
             endSeek();
             revealVideo();
+        }
+        // The film ran out while the viewer was still choosing where to go.
+        if (state == Player.STATE_ENDED && preview >= 0 && preview != seekOrigin) {
+            commitPreview.run();
+            return;
         }
         if (state == Player.STATE_ENDED && !countdown && !isFinishing()) {
             if (!hasNext() || creditsDismissed || isChangingConfigurations()) complete(true, false);
@@ -644,13 +658,17 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     @Override public void onPositionDiscontinuity(Player.PositionInfo before, Player.PositionInfo after, int reason) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             stalledSince = 0;
-            waitingForSeek = player.getPlaybackState() != Player.STATE_READY;
-            load.seeking(waitingForSeek);
-            if (waitingForSeek) journal.begin("seek", SystemClock.elapsedRealtime(), after.positionMs);
-            handler.removeCallbacks(seekProgress);
+            boolean waiting = player.getPlaybackState() != Player.STATE_READY;
+            load.seeking(waiting);
+            if (waiting) journal.begin("seek", SystemClock.elapsedRealtime(), after.positionMs);
             seekStatus.setVisibility(View.GONE);
-            if (waitingForSeek) handler.postDelayed(seekProgress, 300);
+            if (waiting) showBuffering();
         }
+    }
+
+    private void showBuffering() {
+        handler.removeCallbacks(seekProgress);
+        handler.postDelayed(seekProgress, 300);
     }
 
     @Override public void onTracksChanged(Tracks tracks) {
@@ -752,7 +770,6 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     };
 
     private void endSeek() {
-        waitingForSeek = false;
         load.seeking(false);
         handler.removeCallbacks(seekProgress);
         seekStatus.setVisibility(View.GONE);
@@ -760,12 +777,19 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
 
     private final Runnable seekProgress = new Runnable() {
         @Override public void run() {
-            if (!waitingForSeek || player == null) return;
+            if (player == null) return;
+            if (player.getPlaybackState() != Player.STATE_BUFFERING) {
+                seekStatus.setVisibility(View.GONE);
+                return;
+            }
+            torrent.refresh(2000);
             if (preview < 0 && !scrubbing && !overlay.open()) {
                 long buffered = player.getTotalBufferedDuration();
                 int pct = (int)Math.min(99, buffered * 100 / (load.startMs() * player.getPlaybackParameters().speed));
+                String summary = torrent.summary();
                 seekStatus.setText(PlayerTimeBar.time(player.getCurrentPosition()) + "   ·   " +
-                    localized.getString(R.string.playback_wait) + (buffered > 0 ? " " + pct + "%" : ""));
+                    localized.getString(R.string.playback_wait) + (buffered > 0 ? " " + pct + "%" : "") +
+                    (summary.isEmpty() ? "" : "\n" + summary));
                 seekStatus.setVisibility(View.VISIBLE);
             } else seekStatus.setVisibility(View.GONE);
             handler.postDelayed(this, 200);
@@ -773,7 +797,11 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     };
 
     private void step(boolean forward, int repeats, boolean tap) {
-        if (!player.isCurrentMediaItemSeekable() || player.getDuration() <= 0) return;
+        if (!player.isCurrentMediaItemSeekable() || player.getDuration() <= 0) {
+            if (!tap) showPanel();
+            return;
+        }
+        if (!tap && !visible()) seekOnly = true;
         handler.removeCallbacks(commitPreview);
         seekStatus.setVisibility(View.GONE);
         if (preview < 0) {
@@ -784,12 +812,22 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         preview = Math.max(0, Math.min(player.getDuration(), preview + (forward ? distance : -distance)));
         showPanel();
         displayPosition(preview);
-        if (tap) handler.postDelayed(commitPreview, SEEK_DELAY_MS);
+        if (tap) handler.postDelayed(commitPreview, TAP_SEEK_DELAY_MS);
     }
 
     private void cancelPreview() {
         handler.removeCallbacks(commitPreview);
         preview = -1;
+    }
+
+    private void dropPreview() {
+        cancelPreview();
+        displayPosition(player.getCurrentPosition());
+        afterPreview();
+    }
+
+    private void afterPreview() {
+        if (seekOnly) hide.run(); else showPanel();
     }
 
     private final Runnable commitPreview = () -> {
@@ -798,7 +836,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         if (player == null || target < 0) return;
         if (target != seekOrigin) seek(target);
         else displayPosition(player.getCurrentPosition());
-        showPanel();
+        afterPreview();
     };
 
     long rangeFirstByteMs() { return stats.rangeFirstByteMs(); }
@@ -853,7 +891,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     private final Runnable hide = () -> {
-        panelShown = false;
+        panelShown = seekOnly = false;
         overlay.setCovered(false);
         fade(panel, false, () -> { if (!panelShown) panel.setVisibility(View.GONE); });
         timeline.setFocusable(false);
@@ -872,7 +910,16 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             panel.setVisibility(View.VISIBLE);
         }
         if (hasWindowFocus() && (opening || panel.getAlpha() < 1)) fade(panel, true, null);
-        if (opening && !panel.isInTouchMode()) toggle.requestFocus();
+        if (opening) {
+            // Not on hiding: the controls would flash during the fade.
+            ViewGroup parts = (ViewGroup)panel;
+            for (int i = 0; i < parts.getChildCount(); i++) {
+                View part = parts.getChildAt(i);
+                if (part != timeline) part.setVisibility(seekOnly ? View.GONE : View.VISIBLE);
+            }
+            if (seekOnly) timeline.setFocusable(true);
+            if (!panel.isInTouchMode()) (seekOnly ? timeline : toggle).requestFocus();
+        }
         handler.removeCallbacks(hide);
         if (player != null && player.getPlayWhenReady() && preview < 0 && !scrubbing && hasWindowFocus())
             handler.postDelayed(hide, 4000);
@@ -894,14 +941,15 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
     }
 
     @Override public void onBackPressed() {
-        if (preview >= 0) {
-            cancelPreview();
-            displayPosition(player.getCurrentPosition());
-            showPanel();
-        } else if (visible()) hide.run();
+        if (preview >= 0) dropPreview();
+        else if (visible()) hide.run();
         else if (skip.isShown()) hideSkip();
         else if (overlay.open()) overlay.setOpen(false);
-        else finish();
+        else if (tv && !loadingShown && SystemClock.elapsedRealtime() - backAt > EXIT_MS) {
+            backAt = SystemClock.elapsedRealtime();
+            exitHint = Toast.makeText(this, localized.getString(R.string.playback_exit), Toast.LENGTH_SHORT);
+            exitHint.show();
+        } else finish();
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -921,7 +969,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (first) {
+                if (first && !seekOnly) {
                     showPanel();
                     if (key == KeyEvent.KEYCODE_DPAD_UP) {
                         if (!timeline.hasFocus() && player.isCurrentMediaItemSeekable()) {
@@ -938,24 +986,19 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (!timeline.hasFocus()) {
-                    boolean opening = down && !visible();
+                if (visible() && !seekOnly && !timeline.hasFocus()) {
                     if (down) showPanel();
-                    if (opening) return true;
                     break;
                 }
-                // On the timeline use our preview, not DefaultTimeBar's own key handling.
+                // On the timeline and over the bare video use our preview, not DefaultTimeBar's own key handling.
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
             case KeyEvent.KEYCODE_MEDIA_REWIND:
                 if (down) {
                     step(key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
                         event.getRepeatCount(), false);
                 } else if (preview >= 0) {
-                    if (event.isCanceled()) {
-                        cancelPreview();
-                        displayPosition(player.getCurrentPosition());
-                        showPanel();
-                    } else handler.postDelayed(commitPreview, SEEK_DELAY_MS);
+                    if (event.isCanceled()) dropPreview();
+                    else handler.postDelayed(commitPreview, SEEK_DELAY_MS);
                 }
                 return true;
             case KeyEvent.KEYCODE_ENTER:

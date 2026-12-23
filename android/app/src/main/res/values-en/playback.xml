@@ -17,4 +17,5 @@
     <string name="playback_episode_line">Season %1$d, episode %2$d</string>
     <string name="playback_episode">Episode %1$d</string>
     <string name="playback_previous">Previous episode</string>
+    <string name="playback_exit">Press Back again to exit</string>
 </resources>

@@ -122,8 +122,8 @@ public class LumoPlayerTest {
                 });
             }
             scenario.onActivity(activity -> activity.onBackPressed());
-            // The first press only opens the hidden panel.
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            // The first OK only opens the hidden panel.
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
             scenario.onActivity(activity -> assertTrue(
                 action(activity, R.string.playback_pause).hasFocus()));
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -140,7 +140,7 @@ public class LumoPlayerTest {
                 assertEquals("No button name", 0, ((android.widget.TextView)activity.findViewById(R.id.action_label)).length());
             });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
-            Thread.sleep(650);
+            Thread.sleep(2300);
             queue.clear();
             Bundle next = queue.poll(4, TimeUnit.SECONDS);
             assertNotNull(next);
@@ -167,7 +167,7 @@ public class LumoPlayerTest {
             instrumentation.waitForIdleSync();
             Thread.sleep(400);
             scenario.onActivity(activity -> assertFalse(activity.findViewById(R.id.panel).isShown()));
-            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            exit(instrumentation);
             for (int i = 0; i < 50 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
                 Thread.sleep(100);
             assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
@@ -175,6 +175,88 @@ public class LumoPlayerTest {
             assertEquals(Activity.RESULT_OK, result.getResultCode());
             assertTrue(result.getResultData().getBooleanExtra("started", false));
             assertEquals(next.getLong("position"), result.getResultData().getLongExtra("position", -1));
+        } finally {
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    /** A TV asks for a second Back. */
+    private static void exit(android.app.Instrumentation instrumentation) {
+        boolean tv = instrumentation.getTargetContext().getPackageManager()
+            .hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK);
+        for (int i = 0; i < (tv ? 2 : 1); i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+    }
+
+    @Test public void seekWithHiddenControlsAndExit() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("playerUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        var ready = new LinkedBlockingQueue<Bundle>();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                    .putExtra("title", "Seek")
+                    .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                        @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                    }))) {
+            assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+            Thread.sleep(5000);
+            var before = new java.util.concurrent.atomic.AtomicLong();
+            scenario.onActivity(activity -> {
+                assertFalse(activity.findViewById(R.id.panel).isShown());
+                before.set(player(activity).getCurrentPosition());
+            });
+            for (int i = 0; i < 3; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            Thread.sleep(1200);
+            scenario.onActivity(activity -> {
+                assertTrue(activity.findViewById(R.id.timeline).isShown());
+                for (int id : new int[]{R.id.movie_title, R.id.badges, R.id.elapsed, R.id.actions, R.id.action_label})
+                    assertFalse("Only the timeline", activity.findViewById(id).isShown());
+                assertTrue("Still waiting", player(activity).getCurrentPosition() < before.get() + 8000);
+            });
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            Thread.sleep(2300);
+            scenario.onActivity(activity -> {
+                assertFalse(activity.isFinishing());
+                assertFalse(activity.findViewById(R.id.panel).isShown());
+                assertTrue("Back cancels", player(activity).getCurrentPosition() < before.get() + 12000);
+                before.set(player(activity).getCurrentPosition());
+            });
+            for (int i = 0; i < 3; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+            Thread.sleep(2600);
+            scenario.onActivity(activity -> {
+                assertTrue("Seeks by itself", player(activity).getCurrentPosition() >= before.get() + 26000);
+                assertFalse("The controls stay hidden", activity.findViewById(R.id.panel).isShown());
+            });
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            scenario.onActivity(activity -> {
+                assertTrue("OK seeks at once", player(activity).getCurrentPosition() < before.get() + 26000);
+                assertTrue(player(activity).getPlayWhenReady());
+            });
+            Thread.sleep(400);
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+            scenario.onActivity(activity -> {
+                for (int id : new int[]{R.id.movie_title, R.id.elapsed, R.id.actions})
+                    assertTrue("All controls are back", activity.findViewById(id).isShown());
+                assertTrue(action(activity, R.string.playback_pause).hasFocus());
+            });
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            Thread.sleep(400);
+            if (instrumentation.getTargetContext().getPackageManager()
+                    .hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                Thread.sleep(2300);
+                scenario.onActivity(activity -> assertFalse("Too late for the second Back", activity.isFinishing()));
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+                Thread.sleep(300);
+                scenario.onActivity(activity -> assertFalse("One Back does not exit", activity.isFinishing()));
+            }
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            for (int i = 0; i < 50 && scenario.getState() != androidx.lifecycle.Lifecycle.State.DESTROYED; i++)
+                Thread.sleep(100);
+            assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, scenario.getState());
         } finally {
             instrumentation.runOnMainSync(home::finish);
         }

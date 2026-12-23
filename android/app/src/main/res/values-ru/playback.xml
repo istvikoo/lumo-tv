@@ -17,4 +17,5 @@
     <string name="playback_episode_line">Сезон %1$d, серия %2$d</string>
     <string name="playback_episode">Серия %1$d</string>
     <string name="playback_previous">Предыдущая серия</string>
+    <string name="playback_exit">Нажмите «Назад» ещё раз, чтобы выйти</string>
 </resources>
