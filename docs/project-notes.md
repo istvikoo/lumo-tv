@@ -80,7 +80,10 @@ The repository is **public** since 2026-12-03, so are its releases.
 - Android: `UpdaterPlugin.java` downloads into the cache (follows GitHub's redirect by hand), opens the system installer
   (FileProvider, `REQUEST_INSTALL_PACKAGES`). First time: Android's "allow installs from Lumo" screen, call rejected with code
   `permission`, the user presses again. Same debug key as installed, or Android refuses (never uninstall).
-  On multi-user TVs, check the install permission for the Android user running Lumo.
+  On multi-user TVs, check the install permission for the Android user running Lumo. `adb install` without `--user 0` installs for
+  every user; on the Mi TV (Android 11) the settings switch then lists only user 10's copy (icon with a briefcase), so the permission
+  never reaches user 0 and the button reopens the settings each time. Check: `cmd appops get --user 0 app.lumo.tv
+  REQUEST_INSTALL_PACKAGES`. A reinstall drops the permission.
 - Mac: `lumo:update` in main.cjs (packaged app only, github.com URLs only): zip → `ditto -x -k` → `xattr -cr` → `codesign --verify`,
   then a detached `sh` waits for Lumo to quit, moves `Lumo.app` to `Lumo.app.old`, copies the new one (restores the old on failure),
   opens it. Squirrel/electron-updater would need a Developer ID.

@@ -141,4 +141,4 @@ Media3 читає MKV трьома послідовними запитами —
 - На пристрої — `LumoPlayerTest`, `PlayerSeasonsTest` і `StreamBenchTest`. Передати `-e playerUrl <URL>` з тестовим відео тривалістю понад 90 с і підтримкою HTTP Range. Для перевірки серій натискань додати `-e burst true`, для файлу без відеодоріжки — `-e audioUrl <URL>`.
 - Для сезонів — `npm run test:autopick`, `npm run test:pickfile`, `npm run test:seasons`, `npm run test:episodes`, `npm run test:next`, `npm run test:follows`, `npm run test:resume`.
 - Для змін вебінтерфейсу — `npm run build` і `npm run test:i18n`. Нові рядки перекласти англійською та російською.
-- Перед встановленням звірити версію APK і модель. Встановлювати через `adb -s <serial> install -r <apk>` зі збереженням даних.
+- Перед встановленням звірити версію APK і модель. Встановлювати через `adb -s <serial> install -r --user 0 <apk>` зі збереженням даних.

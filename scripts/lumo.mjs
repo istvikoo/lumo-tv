@@ -310,7 +310,8 @@ async function perDevice(name, dev, cmd, args) {
     }
     const apk = args[0] || path.join(ROOT, 'LumoTV-debug.apk');
     const serial = await ensureAndroid(name, dev);
-    const out = await adb(serial, 'install', '-r', apk);
+    // without --user adb installs for every Android user, and the TV's install permission switch then changes the wrong copy
+    const out = await adb(serial, 'install', '-r', '--user', '0', apk);
     const ver = (await adb(serial, 'shell', 'dumpsys', 'package', PKG)).match(/versionName=(\S+)/)?.[1];
     return console.log((/Success/.test(out) ? c.green('✓') : c.red('✗')) + ` ${name}: ${out.trim().split('\n').pop()} · версія ${ver}`);
   }
