@@ -42,6 +42,15 @@ app.whenReady().then(async () => {
   assert.equal(url, link);
   assert.equal(BrowserWindow.getAllWindows().length, 1);
   assert.ok(win.isVisible());
+  // a file dropped on the window must not replace Lumo and get its bridge
+  const blocked = (url) => {
+    let stopped = false;
+    win.webContents.emit('will-navigate', { preventDefault: () => (stopped = true) }, url);
+    return stopped;
+  };
+  assert.equal(blocked('file:///tmp/other.html'), true);
+  assert.equal(blocked('https://example.com/'), true);
+  assert.equal(blocked(win.webContents.getURL()), false);
   console.log('Single instance and link forwarding passed');
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

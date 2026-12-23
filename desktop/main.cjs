@@ -78,7 +78,8 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => {
     if (DEV_URL && url.startsWith(DEV_URL)) return;
-    if (!url.startsWith('file://')) e.preventDefault();
+    // only its own page again (a reload): another local file would get the preload bridge
+    if (url !== win.webContents.getURL()) e.preventDefault();
   });
   win.on('closed', () => (win = null));
 }

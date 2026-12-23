@@ -30,7 +30,7 @@
 - Для документації перевір посилання, шляхи, назви команд і `git diff --check`. Для коду обери перевірки за зміненими модулями.
 - Платформні адаптери — `npm run test:platforms`, `npm run test:resume`. Оновлення — також `npm run test:update`. Постери — `npm run test:poster`. Сезони й автопідбір — `npm run test:episodes`, `npm run test:seasons`, `npm run test:pickfile`, `npm run test:autopick`.
 
-- `npm run build` перевіряє типи та збирає вебзастосунок. Для навігації запускай `node_modules/.bin/electron dev/navigation.test.cjs` з кореня. Суміжні тести — `npm run test:tint`, `npm run test:store`, `npm run test:catalog`, `npm run test:i18n`. Для синхронізації запускай також `npm run test:sync` і `npm run test:fb` (локальні емулятори, Java 17). Стеження й помилки TorrServer — `npm run test:faults`.
+- `npm run build` перевіряє типи та збирає вебзастосунок. Для навігації запускай `node_modules/.bin/electron dev/navigation.test.cjs` з кореня. Суміжні тести — `npm run test:tint`, `npm run test:store`, `npm run test:catalog`, `npm run test:i18n`. Для синхронізації запускай також `npm run test:sync` і `npm run test:fb` (локальні емулятори, Java 17). Стеження й помилки TorrServer — `npm run test:faults`. Усі набори разом — `npm test`, реліз запускає їх перед збіркою.
 
 ## Збірка та випуск
 

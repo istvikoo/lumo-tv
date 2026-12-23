@@ -3,7 +3,7 @@
 //   npm run release -- "Нотатки українською, кожен пункт з нового рядка"
 //   npm run release -- --android-only "…"     (Windows PC: no Mac build)
 //   npm run release -- --no-windows "…"       (Android and Mac)
-//   npm run release -- --dry-run "…"          (build + check, publish nothing)
+//   npm run release -- --dry-run "…"          (tests + build + check, publish nothing)
 //
 // The repository is PUBLIC, so are its releases: these builds carry NO private values.
 // Every VITE_* from .env.local is emptied for the build; devices get keys and servers from the
@@ -94,6 +94,8 @@ for (const k of PUBLIC) {
   for (let i = secrets.length - 1; i >= 0; i--) if (secrets[i] === v) secrets.splice(i, 1);
 }
 
+sh(win ? 'npm.cmd' : 'npm', ['test']);
+
 console.log(`\n▶ Збираю ${tag} без приватних значень…`);
 const run = (script) => sh(win ? 'npm.cmd' : 'npm', ['run', script], { env });
 run('build');
@@ -138,7 +140,7 @@ fs.mkdirSync(assets, { recursive: true });
 
 sh('npx', ['cap', 'sync', 'android'], { env });
 // ".\": Windows may not look for programs in the current folder (NoDefaultCurrentDirectoryInExePath)
-sh(win ? '.\\gradlew.bat' : './gradlew', ['assembleDebug'], { cwd: 'android', env });
+sh(win ? '.\\gradlew.bat' : './gradlew', ['testDebugUnitTest', 'assembleDebug'], { cwd: 'android', env });
 const apk = path.join(assets, 'Lumo.apk');
 fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
 check(apk);

@@ -36,7 +36,7 @@ final class VideoCueExtractor extends MatroskaExtractor {
     private boolean chaptersRead;
     private long number, type, time, track, position;
 
-    private VideoCueExtractor(Chapters chapters) {
+    VideoCueExtractor(Chapters chapters) {
         super(new DefaultSubtitleParserFactory());
         this.chapters = chapters;
     }
@@ -69,7 +69,10 @@ final class VideoCueExtractor extends MatroskaExtractor {
     @Override protected void startMasterElement(int id, long contentPosition, long contentSize) throws ParserException {
         if (id == CUES) cues.clear();
         if (id == CUE_TRACK_POSITIONS) track = position = -1;
-        if (id == EDITION) edition.clear();
+        if (id == EDITION) {
+            edition.clear();
+            depth = 0; // a lost connection may have ended the last reading inside a chapter
+        }
         // Only the top level: nested chapters are parts of a scene.
         if (id == CHAPTER && ++depth == 1) edition.add(chapter = new Chapters.Chapter());
         if (id == CHAPTER_DISPLAY) {

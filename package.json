@@ -13,6 +13,8 @@
     "win": "npm run build && electron-builder --win --x64",
     "release": "node scripts/release.mjs",
     "icons": "electron scripts/make-icons.cjs",
+    "test": "node scripts/test.mjs",
+    "test:navigation": "electron dev/navigation.test.cjs",
     "test:platforms": "esbuild dev/platforms.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/platforms.test.cjs && node node_modules/.cache/platforms.test.cjs",
     "test:episodes": "esbuild dev/episodes.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/episodes.test.cjs && node node_modules/.cache/episodes.test.cjs",
     "lumo": "node scripts/lumo.mjs",
