@@ -1,4 +1,4 @@
-// Sync between devices, through Firebase (0.27.0; 0.23–0.26 used the user's own server, sync-server/).
+// Sync between devices, through Firebase (0.27.0; 0.23–0.26 used the user's own server).
 // Every user has their own account (e-mail + password, fb.ts); every write() of a synced localStorage key
 // (syncdata.ts) becomes pending items. A sync: take what the server got since the last time, drop pending
 // items the server already has newer, apply the rest of the server's, send the pending ones. On start, on

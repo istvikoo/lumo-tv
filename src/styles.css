@@ -190,11 +190,6 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .field-value { font-size: 1.4rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .field-value.placeholder { color: var(--muted); font-style: italic; }
 /* drop-down list that opens inside the page */
-.select-arrow { margin-left: 1.2rem; color: var(--muted); font-size: 1.2rem; }
-.select-list { max-width: 70rem; margin: -0.2rem 0 0.8rem; padding: 1.2rem 0.7rem 0.5rem 1.4rem; border-radius: 0.8rem; background: var(--bg2); }
-.select-list .chip { background: var(--bg3); }
-.select-list .chip.active { background: var(--accent); }
-.select-note { font-size: 1.2rem; margin-bottom: 0.7rem; }
 .field.focused { border-color: var(--focus); background: var(--bg3); }
 .setting-row { display: flex; align-items: center; margin-bottom: 0.8rem; padding-left: 1.4rem; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; }

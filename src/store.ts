@@ -46,10 +46,6 @@ export interface Settings {
   pickCodec: string;
   /** URL of a JSON file with settings that override the built-in defaults */
   configUrl: string;
-  /** sync server (sync-server/server.mjs), normally from the gist; '' = no sync */
-  syncUrl: string;
-  /** account key (gist): a device that has it joins the sync by itself */
-  syncKey: string;
   /** Firebase sync (0.27.0): the web key and the project id (gist); `fbEmulator` = "authHost,firestoreHost" for tests */
   fbApiKey: string;
   fbProject: string;

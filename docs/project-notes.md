@@ -50,7 +50,6 @@ User speaks Ukrainian; replies are in Ukrainian. The interface is Ukrainian **wi
 | `firebase/firestore.rules`, `firebase/firebase.json` | the rules (each user only their own items, newest `t` wins, a tie keeps; `pairs/{id}` for the TV, 15 min, never listed) — **published by hand in the Firebase console** (Firestore → Rules); the emulator config for `test:fb` |
 | `docs/tv/index.html` | the TV's sign-in page on GitHub Pages (`istvikoo.github.io/lumo-tv/tv/`): the QR carries `#p=<random id>&k=<web key>&pr=<project>` (after `#`, never sent to GitHub); the phone signs in / up there and leaves its refresh token under that id |
 | `proxy/tmdb-worker.js`, `proxy/wrangler.toml` | the **public build's TMDB proxy** (0.28.0): Cloudflare Worker `lumo-tmdb` at `lumo-tmdb.lumo-appapi.workers.dev` (the user's Cloudflare account; subdomain renamed from one made of their e-mail). It adds the key (worker secret `TMDB_KEY` = the user's own TMDB key: TMDB gives one per account), GET only, allow-listed catalog paths, ~120/min per address, cached 10 min / 1 day. Deploy: `cd proxy && npx wrangler deploy`; key: `… secret put TMDB_KEY`. `tmdbReady()` (tmdb.ts): a proxy as `tmdbApi` needs no key on the device. Release builds bake it (`VITE_TMDB_API` in release.mjs); the private gist pins `tmdbApi` to TMDB itself for the user's devices. `tsUrl` defaults to `http://127.0.0.1:8090` (0.29.1, the user's request: TorrServer on the same device); Home asks TorrServer's `/echo` (≤ 4 s) and only when it doesn't answer shows «Щоб дивитися, потрібен TorrServer» (→ Settings · Сервери і ключі) |
-| `sync-server/server.mjs` | legacy sync server (replaced by Firebase): Node, no dependencies, `db.json` + daily copies; CLI `approve <code>` / `devices` |
 | `src/update.ts` | updates from GitHub releases: `checkUpdate` / `autoCheck` (start + resume, every 6 h, one toast per version), `installUpdate`; block «Оновлення» at the top of Settings. See «Updates from GitHub» |
 | `scripts/release.mjs` | `npm run release -- "нотатки"`: **keyless** APK + Mac zip → GitHub release `vX.Y.Z` (`--android-only` on Windows, `--dry-run`) |
 | `src/api/http.ts` | `request()`: hard timeout (own race, Capacitor native POST ignores AbortSignal), `HttpError.status`; Electron goes via `window.lumo.fetch` |
@@ -234,7 +233,7 @@ Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 108
 - Only the opened season is searched, 0.7 s after the page opens (`settled()`). Films without progress get one button that
   is there from the start — results must not move the focus.
 - The user's own torrent always wins for the seasons it has. Playing a chosen release never rebinds following.
-- `pickTracker` is chosen from a drop-down (`selectField`): Prowlarr's enabled indexers + trackers seen in results of the
+- `pickTracker` is chosen from a list: Prowlarr's enabled indexers + trackers seen in results of the
   current sources (localStorage `trackers`, per source URL; jac.red has no list, so while fewer than 6 are known — one sample search).
   Mock for it: parser type Prowlarr, address `/mock/prowlarr`.
 - Mock: shows whose id does not end in 1 have season packs (S01 H.265 on nCore, S02 only H.264 there).
