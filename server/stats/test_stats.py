@@ -66,6 +66,8 @@ class StatsTest(unittest.TestCase):
             self.assertIn('+100% до попередніх 7', page)
             self.assertIn('Показано 5 із 5', page)
             self.assertIn('Усього<strong>5</strong>', page)
+            for key in [*stats.PLATFORMS, *stats.LANGS]:
+                self.assertIn(f'<symbol id="{key}"', page)
 
             def order(sort):
                 return re.findall(r'<span>AB12-CD3(\d)</span>', stats.dashboard(db, now, sort=sort))
