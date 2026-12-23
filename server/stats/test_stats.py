@@ -23,7 +23,7 @@ class StatsTest(unittest.TestCase):
 
                 def request(method, path, body=None, auth=''):
                     with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
-                        conn.request(method, path, json.dumps(body), {'Content-Type': 'application/json', 'Authorization': auth})
+                        conn.request(method, path, json.dumps(body) if body else None, {'Content-Type': 'application/json', 'Authorization': auth})
                         response = conn.getresponse()
                         return response.status, response.read().decode()
 
@@ -42,6 +42,26 @@ class StatsTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertIn('0.38.2', page)
                 self.assertIn('AB12-CD34', page)
+                self.assertIn('AB12-CD34', request('GET', '/stats?p=android-tv&v=0.38.2', auth='Basic test')[1])
+                self.assertNotIn('AB12-CD34', request('GET', '/stats?p=macos', auth='Basic test')[1])
+                self.assertEqual(request('GET', '/stats?p=macos')[0], 401)
                 stats.save(db, dict(data, seq=data["seq"]+1, launches=1), int(stats.time.time()) + stats.DAY)
                 self.assertEqual(db.execute('SELECT count(*) FROM daily').fetchone(), (2,))
                 self.assertEqual(db.execute('SELECT launches FROM installs').fetchall(), [(1,)])
+
+    def test_dashboard(self):
+        with closing(sqlite3.connect(':memory:')) as db:
+            stats.init(db)
+            now = 1800000000
+            self.assertIn('Показано 0 із 0', stats.dashboard(db, now))
+            for i, (days, platform, version) in enumerate([
+                    (10, 'android-tv', '0.9.0'), (2, 'android-tv', '0.41.1'), (1, 'android-tv', '0.41.1'),
+                    (0, 'macos', '0.41.0'), (16, 'windows', '0.40.0')]):
+                stats.save(db, dict(id=f'AB12CD3{i}', seq=1, launches=1, width=960, height=540, platform=platform,
+                                    version=version, lang='uk', cores=0), now - days * stats.DAY)
+            page = stats.dashboard(db, now, '"><script>', '"><script>')
+            self.assertNotIn('<script>', page)
+            self.assertIn('80% на найновішій версії', page)  # 0.9.0 is older than 0.41.1
+            self.assertIn('+100% до попередніх 7', page)
+            self.assertIn('Показано 5 із 5', page)
+            self.assertIn('Показано 2 із 2', stats.dashboard(db, now, 'android-tv', '0.41.1'))

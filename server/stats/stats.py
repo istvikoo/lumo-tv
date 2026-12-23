@@ -8,6 +8,7 @@ import time
 from contextlib import closing
 from html import escape
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 DB = os.getenv("STATS_DB", "/data/stats.db")
 DAY = 86400
@@ -52,41 +53,165 @@ def save(db, data, now):
         db.execute("DELETE FROM installs WHERE last < ?", (now - 90 * DAY,))
 
 
-def table(title, labels, rows):
-    headers = ''.join(f'<th>{escape(label)}</th>' for label in labels)
-    body = ''.join('<tr>' + ''.join(f'<td>{escape(str(x))}</td>' for x in row) + '</tr>' for row in rows)
-    return f'<h2>{title}</h2><section><table><tr>{headers}</tr>{body}</table></section>'
+PLATFORMS = {'android-tv': ('Android TV', '#3987e5'), 'android-touch': ('Android', '#199e70'),
+             'windows': ('Windows', '#c98500'), 'macos': ('macOS', '#9085e9')}
+LANGS = {'uk': 'Українська', 'ru': 'Російська', 'en': 'Англійська'}
+STYLE = """
+*{box-sizing:border-box}
+body{background:#10141e;color:#edf1fc;font:16px system-ui;margin:32px auto;padding:0 16px;max-width:1160px}
+a{color:inherit}p,small,th,dt{color:#a7b6d2}small{font-size:14px}
+h1,h2,h3,p,dl,dd{margin:0}h1{font-size:28px;margin-bottom:8px}h2{font-size:19px;margin-bottom:16px}h3{font-size:16px;margin:0 0 8px}
+section,article{background:#1a2131;border-radius:14px;padding:16px}section{margin-top:16px}
+.cards,.cols{display:grid;gap:16px;margin-top:16px}.cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.cols{gap:24px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}.cols section{margin:0}body>.cols{gap:16px}
+article strong{display:block;font-size:32px}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:16px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.chart{display:grid;grid-template-columns:repeat(30,1fr);height:200px;border:solid #30394c;border-width:1px 0}
+.day{display:flex;align-items:end;justify-content:center;padding:0 1px}.day:hover{background:#30394c}
+.stack{display:flex;flex-direction:column;gap:2px;width:100%;max-width:24px;border-radius:4px 4px 0 0;overflow:hidden}
+.stack i{min-height:1px}
+.axis{display:grid;grid-template-columns:repeat(30,1fr);height:24px;margin-top:4px}
+.axis small{display:flex;justify-content:center;width:0;justify-self:center;white-space:nowrap}
+.bar{display:grid;grid-template-columns:110px 1fr 90px;gap:12px;align-items:center;margin:8px 0}
+.bar b{height:10px;border-radius:0 4px 4px 0;min-width:2px}.bar span:last-child{text-align:right}
+summary{cursor:pointer}.more{padding:12px 0;border-top:1px solid #30394c}#devices p{margin-bottom:12px}.scroll{overflow:auto}
+table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}
+td,th{padding:8px;border-bottom:1px solid #30394c}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+nav a{padding:6px 12px;border:1px solid #30394c;border-radius:99px;text-decoration:none}
+nav a[aria-current]{background:#edf1fc;color:#10141e}
+.device{border-top:1px solid #30394c}
+.device summary{display:grid;grid-template-columns:1.1fr 1.2fr .8fr 1.1fr 1fr 1.1fr;gap:4px 12px;padding:12px 0}
+.device dl{display:flex;flex-wrap:wrap;gap:8px 32px;padding-bottom:12px}
+@media(max-width:700px){.device summary{grid-template-columns:1fr 1fr}.device summary span:nth-child(even){text-align:right}}
+"""
 
 
-def dashboard(db, now):
-    page = """<!doctype html><html lang="uk"><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumo · Статистика</title>
-    <style>body{background:#10141e;color:#edf1fc;font:16px system-ui;margin:4% auto;width:92%;max-width:1160px}
-    main{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
-    section,article{overflow:auto;background:#1a2131;border-radius:14px;padding:16px}
-    strong{display:block;color:#83e5cf;font-size:32px}h2{font-size:19px;margin-top:32px}
-    table{width:100%;text-align:left;white-space:nowrap;border-collapse:collapse}
-    th,p{color:#a7b6d2}td,th{padding:10px;border-bottom:1px solid #30394c}</style>
-    <h1>Lumo · Статистика</h1><p>Унікальні пристрої за часом отримання звітів · UTC</p><main>"""
-    today = now // DAY * DAY
-    for label, field, since in [('30 хв', 'last', now-1800), ('Сьогодні', 'last', today),
-                                ('7 діб', 'last', now-7*DAY), ('30 діб', 'last', now-30*DAY),
-                                ('Нові сьогодні', 'first', today), ('90 діб', 'last', now-90*DAY)]:
-        count = db.execute(f'SELECT count(*) FROM installs WHERE {field} >= ?', (since,)).fetchone()[0]
-        page += f'<article>{label}<strong>{count}</strong></article>'
-    page += '</main>'
-    page += table('Активність за 30 діб', ['Дата', 'Пристрої'], db.execute(
-        "SELECT date(day*86400,'unixepoch'),count(*) FROM daily WHERE day>=? GROUP BY day ORDER BY day DESC",
-        (today//DAY-29,)))
-    page += table('Платформи та версії за 30 діб', ['Платформа', 'Версія', 'Пристрої'], db.execute(
-        'SELECT platform,version,count(*) FROM installs WHERE last>=? GROUP BY platform,version ORDER BY 3 DESC',
-        (now-30*DAY,)))
-    page += table('Останні 100 пристроїв за активністю', ['ID', 'Платформа', 'Версія', 'Мова', 'Екран (CSS px)',
-        'Ядра', 'Запуски', 'Перший звіт', 'Останній звіт'], db.execute("""
-        SELECT substr(id,1,4)||'-'||substr(id,5,4),platform,version,lang,width||'×'||height,cores,launches,
-        datetime(first,'unixepoch'),datetime(last,'unixepoch') FROM installs WHERE last>=? ORDER BY last DESC LIMIT 100
-        """, (now-90*DAY,)))
-    return page + '</html>'
+def ago(seconds):
+    if seconds < 60:
+        return 'щойно'
+    for size, unit in [(DAY, 'дн'), (3600, 'год'), (60, 'хв')]:
+        if seconds >= size:
+            return f'{seconds // size} {unit} тому'
+
+
+def bars(rows, total):
+    return ''.join(f'<div class="bar"><span>{escape(label)}</span><b style="width:{n / total * 100:.1f}%;background:{color}"></b>'
+                   f'<span>{n} · {n / total:.0%}</span></div>' for label, n, color in rows)
+
+
+def activity(db, today):
+    days = {today - i: {} for i in range(29, -1, -1)}
+    for day, platform, n in db.execute('SELECT day,platform,count(*) FROM daily WHERE day>=? GROUP BY day,platform', (today-29,)):
+        if day in days:
+            days[day][platform] = n
+    top = max(sum(counts.values()) for counts in days.values())
+    chart = axis = rows = ''
+    for i, (day, counts) in enumerate(days.items()):
+        date, total = time.strftime('%d.%m', time.gmtime(day * DAY)), sum(counts.values())
+        tip = f'{date}: {total}' + ''.join(f'\n{name}: {counts[key]}' for key, (name, _) in PLATFORMS.items() if key in counts)
+        stack = ''.join(f'<i style="flex:{counts[key]};background:{color}"></i>'
+                        for key, (_, color) in PLATFORMS.items() if key in counts)
+        chart += f'<div class="day" title="{tip}">' + (
+            f'<div class="stack" style="height:{total / top * 100:.1f}%">{stack}</div>' if total else '') + '</div>'
+        axis += f'<small>{date if i % 7 == 1 else ""}</small>'
+        rows = f'<tr><td>{date}<td>{total}' + ''.join(f'<td>{counts.get(key, 0)}' for key in PLATFORMS) + '</tr>' + rows
+    legend = ''.join(f'<span><i class="dot" style="background:{color}"></i>{name}</span>' for name, color in PLATFORMS.values())
+    heads = ''.join(f'<th>{name}</th>' for name, _ in PLATFORMS.values())
+    return f"""<section><h2>Активні пристрої за 30 днів</h2><div class="legend">{legend}</div>
+    <small>Максимум за день: {top}</small><div class="chart" aria-hidden="true">{chart}</div><div class="axis" aria-hidden="true">{axis}</div>
+    <details><summary>Таблиця за днями</summary><div class="scroll"><table><tr><th>Дата</th><th>Разом</th>{heads}</tr>{rows}</table></div></details></section>"""
+
+
+def breakdown(db, now):
+    platforms, langs = {}, {}
+    for platform, version, lang, n in db.execute(
+            'SELECT platform,version,lang,count(*) FROM installs WHERE last>=? GROUP BY 1,2,3', (now-30*DAY,)):
+        versions = platforms.setdefault(platform, {})
+        versions[version] = versions.get(version, 0) + n
+        langs[lang] = langs.get(lang, 0) + n
+    total = sum(langs.values())
+    if not total:
+        return ''
+    updates, latest = '', 0
+    for key, (name, color) in PLATFORMS.items():
+        if key not in platforms:
+            continue
+        versions = sorted(platforms[key].items(), key=lambda x: version_key(x[0]), reverse=True)
+        latest += versions[0][1]
+        rows = [(version, n, color if i == 0 else '#5b6b8c') for i, (version, n) in enumerate(versions[:5])]
+        if versions[5:]:
+            rows.append(('Старіші', sum(n for _, n in versions[5:]), '#5b6b8c'))
+        updates += f'<div><h3>{name}</h3>{bars(rows, sum(platforms[key].values()))}</div>'
+    split = bars([(name, sum(platforms[key].values()), color) for key, (name, color) in PLATFORMS.items() if key in platforms], total)
+    speech = bars([(LANGS[key], n, '#a7b6d2') for key, n in sorted(langs.items(), key=lambda x: -x[1])], total)
+    return f"""<section><h2>Оновлення: {latest / total:.0%} на найновішій версії</h2>
+    <p>Найновіша версія визначається окремо для кожної платформи. Пристрої за 30 діб: {total}.</p><div class="cols">{updates}</div></section>
+    <div class="cols"><section><h2>Платформи за 30 діб</h2>{split}</section><section><h2>Мови за 30 діб</h2>{speech}</section></div>"""
+
+
+def version_key(version):
+    return tuple(map(int, version.split('.')))
+
+
+def devices(db, now, platform, version):
+    known = db.execute('SELECT DISTINCT platform,version FROM installs WHERE last>=?', (now-90*DAY,)).fetchall()
+    versions = sorted({v for _, v in known}, key=version_key, reverse=True)
+    platform = platform if platform in PLATFORMS else ''
+    version = version if version in versions else ''
+
+    def links(title, options, selected, href):
+        return f'<nav aria-label="{title}">' + ''.join(
+            f'<a href="/stats?{escape(urlencode(href(key)))}#devices"{" aria-current=true" if key == selected else ""}>{escape(name)}</a>'
+            for key, name in options) + '</nav>'
+
+    page = '<section id="devices"><h2>Пристрої за 90 діб</h2>'
+    page += links('Платформа', [('', 'Усі платформи')] + [(k, name) for k, (name, _) in PLATFORMS.items()], platform,
+                  lambda key: {'p': key, 'v': version})
+    page += links('Версія', [('', 'Усі версії')] + [(v, v) for v in versions], version, lambda key: {'p': platform, 'v': key})
+    where, args = "last>=? AND ? IN ('',platform) AND ? IN ('',version)", (now-90*DAY, platform, version)
+    total = db.execute(f'SELECT count(*) FROM installs WHERE {where}', args).fetchone()[0]
+    page += f'<p>Показано {min(total, 100)} із {total}, спершу нещодавно активні. Натисніть на рядок, щоб побачити деталі.</p>'
+    for i, (id, name, ver, lang, width, height, cores, launches, first, last) in enumerate(db.execute(f"""
+            SELECT substr(id,1,4)||'-'||substr(id,5,4),platform,version,lang,width,height,cores,launches,first,last
+            FROM installs WHERE {where} ORDER BY last DESC LIMIT 100""", args)):
+        if i == 20:
+            page += f'<details><summary class="more">Показати ще {min(total, 100) - 20}</summary>'
+        first, seen = (time.strftime('%d.%m.%Y %H:%M', time.gmtime(t)) for t in (first, last))
+        page += f"""<details class="device"><summary><span>{escape(id)}</span><span>{PLATFORMS[name][0]}</span><span>{escape(ver)}</span>
+        <span>{LANGS[lang]}</span><span>Запуски: {launches}</span><span>{ago(now - last)}</span></summary>
+        <dl><div><dt>Екран, CSS px</dt><dd>{width}×{height}</dd></div><div><dt>Ядра</dt><dd>{cores or 'невідомо'}</dd></div>
+        <div><dt>Перший звіт, UTC</dt><dd>{first}</dd></div><div><dt>Останній звіт, UTC</dt><dd>{seen}</dd></div></dl></details>"""
+    return page + ('</details>' if total > 20 else '') + '</section>'
+
+
+def dashboard(db, now, platform='', version=''):
+    today = now // DAY
+
+    def one(sql, *args):
+        return db.execute(sql, args).fetchone()[0]
+
+    def unique(start, end):
+        return one('SELECT count(DISTINCT id) FROM daily WHERE day>=? AND day<?', start, end)
+
+    # Compare full days only: today is still incomplete.
+    history = today - (one('SELECT min(day) FROM daily') or today)
+    week, before = unique(today-7, today), unique(today-14, today-7)
+    average = one('SELECT count(*) FROM daily WHERE day>=? AND day<?', today-7, today) / (min(history, 7) or 1)
+    change = f'{(week - before) / before:+.0%} до попередніх 7' if history >= 14 and before else 'ще немає з чим порівняти'
+    page = f"""<!doctype html><html lang="uk"><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1"><title>Lumo · Статистика</title><style>{STYLE}</style>
+    <h1>Lumo · Статистика</h1><p>Унікальні пристрої за часом отримання звітів. Дні за UTC.</p><div class="cards">"""
+    for label, count, note in [
+            # Active clients report every 30 minutes, so allow for a late report.
+            ('Зараз', one('SELECT count(*) FROM installs WHERE last>=?', now-35*60), 'звіт за останні 35 хв'),
+            ('Сьогодні', unique(today, today+1), f'у середньому {average:.0f} на день за 7 днів' if history else 'ще немає з чим порівняти'),
+            ('7 повних днів', week, change),
+            ('Нові за 7 діб', one('SELECT count(*) FROM installs WHERE first>=?', now-7*DAY),
+             f"сьогодні: {one('SELECT count(*) FROM installs WHERE first>=?', today*DAY)}")]:
+        page += f'<article>{label}<strong>{count}</strong><small>{note}</small></article>'
+    return page + '</div>' + activity(db, today) + breakdown(db, now) + devices(db, now, platform, version) + '</html>'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -111,12 +236,14 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204 if self.path == "/stats/report" else 404)
 
     def do_GET(self):
-        if self.path not in ("/stats", "/stats/"):
+        url = urlsplit(self.path)
+        if url.path not in ("/stats", "/stats/"):
             return self.reply(404)
         if not hmac.compare_digest(self.headers.get("Authorization", "").encode(), AUTH):
             return self.reply(401)
+        query = dict(parse_qsl(url.query))
         with closing(sqlite3.connect(DB)) as db:
-            self.reply(200, dashboard(db, int(time.time())))
+            self.reply(200, dashboard(db, int(time.time()), query.get('p', ''), query.get('v', '')))
 
     def do_POST(self):
         if self.path != "/stats/report":
