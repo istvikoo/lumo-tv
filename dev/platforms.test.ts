@@ -73,7 +73,20 @@ async function session(os: string) {
       name: os, isNativePlatform: () => os === 'android', registerPlugin: (name: string) => plugins[name],
     } },
   });
-  const { settings } = await import('../src/store');
+  const { settings, settingsChanged } = await import('../src/store');
+  const storage = new Map<string, string>();
+  Object.assign(globalThis, { localStorage: { getItem: (key: string) => storage.get(key) ?? null } });
+  function profile(values: Record<string, string>) {
+    storage.set('user-settings', JSON.stringify(values));
+    settingsChanged();
+    return settings().tmdbApi;
+  }
+  const direct = 'https://api.themoviedb.org/3';
+  assert.equal(profile({ tmdbApi: direct, tmdbKey: 'own' }), direct);
+  assert.equal(profile({ tmdbApi: 'https://example.org/3' }), 'https://example.org/3');
+  assert.equal(profile({ tmdbApi: direct }), os === 'win32' ? 'https://lumo-tmdb.lumo-appapi.workers.dev/3' : direct);
+  profile({});
+  assert.equal(settings().tmdbApi, os === 'win32' ? 'https://lumo-tmdb.lumo-appapi.workers.dev/3' : 'https://api.themoviedb.org/3');
   Object.assign(settings(), { desktopPlayer: 'lumo', playerPkg: 'lumo' });
   bridge.onUpdateProgress = cb => cb(42);
   bridge.update = async url => { events.push(url); return { ok: true }; };

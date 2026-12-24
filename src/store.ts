@@ -118,6 +118,12 @@ export function settings(): Settings {
   if (!cache) {
     const { remote, user } = layers();
     cache = { ...DEFAULTS, ...clean(remote), ...clean(user) };
+    // Older Windows profiles can store the direct TMDB URL explicitly.
+    // Fall back only for that endpoint without a key. Keep stored settings intact.
+    if (typeof window !== 'undefined' && window.lumo?.os === 'win32' && !cache.tmdbKey.trim() &&
+        /^https:\/\/api\.themoviedb\.org\/3\/?$/i.test(cache.tmdbApi.trim())) {
+      cache.tmdbApi = 'https://lumo-tmdb.lumo-appapi.workers.dev/3';
+    }
   }
   return cache;
 }
