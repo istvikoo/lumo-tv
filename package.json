@@ -10,7 +10,8 @@
     "mac:player": "bash scripts/mac-player.sh --app",
     "mac:dev": "npm run build && electron .",
     "mac": "npm run build && electron-builder --mac",
-    "win": "npm run build && electron-builder --win --x64",
+    "win:player": "node scripts/win-player.mjs",
+    "win": "npm run build && npm run win:player && electron-builder --win --x64",
     "release": "node scripts/release.mjs",
     "icons": "electron scripts/make-icons.cjs",
     "test": "node scripts/test.mjs",
@@ -129,6 +130,20 @@
       }
     ],
     "win": {
+      "extraResources": [
+        {
+          "from": "vendor/win-player/mpv.exe",
+          "to": "win-player/mpv.exe"
+        },
+        {
+          "from": "licenses/windows",
+          "to": "licenses"
+        },
+        {
+          "from": "LICENSE",
+          "to": "licenses/LICENSE-Lumo.txt"
+        }
+      ],
       "target": [
         {
           "target": "nsis",

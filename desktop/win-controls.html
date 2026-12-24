@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <link rel="stylesheet" href="win-controls.css">
+  <script defer src="win-controls.js"></script>
+</head>
+<body>
+  <div id="controls">
+    <header>
+      <button id="close" aria-label="Esc"></button>
+      <div id="titles"><strong id="heading"></strong><div id="subtitle"></div></div>
+      <div id="badges"></div>
+      <button id="minimize" aria-label="−"></button>
+    </header>
+    <footer>
+      <div id="timeline">
+        <time id="position"></time>
+        <div id="seek" class="slider"><div class="rail"><i id="buffer"></i><i id="played"></i></div></div>
+        <time id="duration"></time>
+      </div>
+      <nav>
+        <div>
+          <button id="mute" aria-label="M"></button>
+          <div id="sound" class="slider"><div class="rail"><i id="volume"></i></div></div>
+          <button id="episodes"></button>
+          <button id="previous"></button>
+          <button id="next"></button>
+          <button id="chapters"></button>
+        </div>
+        <div>
+          <button id="previousChapter"></button>
+          <button id="backward" aria-label="−10"></button>
+          <button id="pause" aria-label="Space"></button>
+          <button id="forward" aria-label="+10"></button>
+          <button id="nextChapter"></button>
+        </div>
+        <div>
+          <button id="rate"></button>
+          <button id="stats"></button>
+          <button id="audio"></button>
+          <button id="subs"></button>
+          <button id="fullscreen" aria-label="F"></button>
+        </div>
+      </nav>
+    </footer>
+  </div>
+  <div id="notice" hidden></div>
+  <div id="waiting" hidden></div>
+  <div id="panels">
+    <div id="offers">
+      <button id="skip" hidden></button>
+      <section id="card" hidden>
+        <div id="countdown"></div>
+        <strong id="nextTitle"></strong>
+        <div class="rail"><i id="remaining"></i></div>
+        <div><button id="watch"></button><button id="cancel"></button></div>
+      </section>
+    </div>
+    <section id="panel" hidden></section>
+  </div>
+</body>
+</html>

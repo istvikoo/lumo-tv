@@ -140,7 +140,7 @@ for (const p of Object.values(WIN_PLAYERS)) p.installed = () => !!p.bin();
 const WIN_ORDER = ['vlc', 'potplayer', 'mpchc', 'mpcbe', 'mpv'];
 
 module.exports = {
-  PLAYERS: WIN ? WIN_PLAYERS : MAC_PLAYERS,
+  PLAYERS: WIN ? { lumo: require('./win-player.cjs'), ...WIN_PLAYERS } : MAC_PLAYERS,
   AUTO_ORDER: WIN ? WIN_ORDER : MAC_ORDER,
   SUGGEST: WIN ? 'VLC (videolan.org) або PotPlayer' : 'IINA (iina.io) або VLC',
 };

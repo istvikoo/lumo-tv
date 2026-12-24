@@ -81,7 +81,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
   return new Promise((done) => open.set(id, { progress, done, loading }));
 };
 
-export const embedded = () => window.lumo?.os === 'darwin' && settings().desktopPlayer === 'lumo';
+export const embedded = () => (window.lumo?.os === 'darwin' || window.lumo?.os === 'win32') && settings().desktopPlayer === 'lumo';
 export const rememberEmbedded = () => false;
 export const recover: RecoverPlayer = (p, complete, discard) => {
   if (p.last) complete({ code: -1, ...p.last });

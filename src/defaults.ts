@@ -52,7 +52,7 @@ export const DEFAULTS: Settings = {
   pickQuality: '1080p',
   pickTracker: 'any',
   pickCodec: 'any',
-  desktopPlayer: typeof window !== 'undefined' && window.lumo?.os === 'darwin' ? 'lumo' : '',
+  desktopPlayer: typeof window !== 'undefined' && (window.lumo?.os === 'darwin' || window.lumo?.os === 'win32') ? 'lumo' : '',
   configUrl: env.VITE_CONFIG_URL || '',
   fbApiKey: env.VITE_FB_API_KEY || '',
   fbProject: env.VITE_FB_PROJECT || '',

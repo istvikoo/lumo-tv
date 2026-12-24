@@ -174,7 +174,12 @@ if (!androidOnly) {
 if (!androidOnly && !noWindows) {
   // Windows installer (0.30.0), built here too. The .exe is compressed, so its contents are checked through the
   // unpacked app it was made from (resources/app.asar holds the page and the main process, stored plainly).
+  run('win:player');
   sh('npx', ['electron-builder', '--win', '--x64'], { env });
+  const resources = path.join('release', 'win-unpacked', 'resources');
+  for (const file of ['win-player/mpv.exe', 'licenses/README.md', 'licenses/mpv.txt', 'licenses/ffmpeg.txt']) {
+    if (!fs.existsSync(path.join(resources, file))) die(`У збірці Windows немає ${file}`);
+  }
   check(path.join('release', 'win-unpacked', 'resources', 'app.asar'));
   const exe = path.join(assets, 'Lumo-Setup.exe');
   fs.copyFileSync(path.join('release', `Lumo-Setup-${version}.exe`), exe);

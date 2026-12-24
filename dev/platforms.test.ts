@@ -100,7 +100,7 @@ async function session(os: string) {
   }
   const { player } = await import('../src/player');
   assert.deepEqual(toggles, os === 'darwin' || os === 'win32' ? [] : ['m-touch', 'm-remote']);
-  assert.equal(player.embedded(), os === 'android' || os === 'darwin');
+  assert.equal(player.embedded(), os === 'android' || os === 'darwin' || os === 'win32');
   if (os === 'web') {
     assert.deepEqual(events, ['p-web']);
     return;

@@ -20,7 +20,7 @@ export interface Settings {
   /** cache of the built-in TorrServer, MB */
   tsCacheMB: string;
   playerPkg: string;
-  /** macOS player id: '' (auto) | iina | vlc | infuse | mpv */
+  /** Desktop player id: '' (auto) | lumo | platform-specific external player */
   desktopPlayer: string;
   /** Control mode on Android: auto | remote (D-pad) | touch */
   inputMode: string;
@@ -189,7 +189,7 @@ try {
  */
 export function keepOldPlayer() {
   keepOld('playerPkg', 'player-default');
-  if (DEFAULTS.desktopPlayer) keepOld('desktopPlayer', 'desktop-player-default');
+  if (DEFAULTS.desktopPlayer && window.lumo?.os !== 'win32') keepOld('desktopPlayer', 'desktop-player-default');
 }
 function keepOld(setting: 'playerPkg' | 'desktopPlayer', asked: string) {
   if (read(asked, false)) return;

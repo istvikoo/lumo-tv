@@ -166,7 +166,7 @@ ipcMain.on('lumo:playerEpisodes', (e, id, menu) => {
   if (e.sender === win?.webContents) embedded.get(id)?.episodes(menu);
 });
 ipcMain.handle('lumo:warmIndex', (e, url, fileBytes, start) => {
-  if (e.sender === win?.webContents) return PLAYERS.lumo.warmIndex(url, fileBytes, start);
+  if (e.sender === win?.webContents && PLAYERS.lumo?.warmIndex) return PLAYERS.lumo.warmIndex(url, fileBytes, start);
 });
 ipcMain.handle('lumo:openPlayer', async (e, url, title, wanted, from, tracks) => {
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'Невірне посилання на потік' };
