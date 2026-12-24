@@ -40,7 +40,9 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   // Keep the catalogue alive under a native video surface. The transparent
   // owned window keeps HTML controls above Direct3D without copying frames.
   const options = { ...win.getContentBounds(), show: false, frame: false, skipTaskbar: true,
-    resizable: false, hasShadow: false, fullscreenable: false, title: 'Lumo' };
+    // Windows 11 otherwise paints a one-pixel border and exposes the catalogue at the corners.
+    thickFrame: false, roundedCorners: false, resizable: false, hasShadow: false,
+    fullscreenable: false, title: 'Lumo' };
   const host = new BaseWindow({ ...options, parent: win, focusable: false, backgroundColor: '#000000' });
   const ui = new BrowserWindow({ ...options, parent: host, transparent: true,
     webPreferences: { preload: path.join(__dirname, 'win-preload.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false } });

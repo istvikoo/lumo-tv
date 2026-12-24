@@ -1,4 +1,5 @@
 // Run with Electron on Windows after npm run win:player. Requires ffmpeg.
+// Set LUMO_TEST_EDGE=1 on an unobstructed display to verify the fullscreen border.
 const { app, BrowserWindow } = require('electron');
 const { execFileSync } = require('node:child_process');
 const http = require('node:http');
@@ -9,7 +10,7 @@ const { PLAYERS } = require('../desktop/players.cjs');
 async function test() {
   const player = PLAYERS.lumo;
   assert(player.installed());
-  const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
+  const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24,drawbox=y=0:h=32:color=black:t=fill',
     '-t', '12', '-c:v', 'libx264', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 8 << 20 });
   const server = http.createServer((req, res) => {
     if (req.url === '/slow') return;
@@ -44,6 +45,28 @@ async function test() {
   assert(loading.at(-1).ready);
   assert(ui.isVisible());
   assert(ui.isFocused());
+  if (process.env.LUMO_TEST_EDGE) {
+    await ui.webContents.executeJavaScript("window.player.send('fullscreen')");
+    await sleep(3800);
+    assert(win.isFullScreen());
+    assert(await ui.webContents.executeJavaScript("document.body.classList.contains('idle')"));
+    const { desktopCapturer, screen } = require('electron');
+    const display = screen.getDisplayMatching(win.getBounds());
+    const { width, height } = screen.dipToScreenRect(win, display.bounds);
+    const screens = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width, height } });
+    const frame = screens.find(s => s.display_id === String(display.id)).thumbnail;
+    // The test video has a black strip above the pattern. A visible native
+    // frame or a rounded corner leaks the red background of the parent window.
+    assert.deepEqual(frame.getSize(), { width, height });
+    const pixels = frame.toBitmap();
+    for (let i = 0; i < width * 2; i++) {
+      const offset = i * 4;
+      assert(Math.max(pixels[offset], pixels[offset + 1], pixels[offset + 2]) <= 12,
+        'Unexpected top edge at ' + (i % width) + ',' + Math.floor(i / width));
+    }
+    await ui.webContents.executeJavaScript("window.player.send('fullscreen')");
+    await sleep(500);
+  }
   if (process.env.LUMO_TEST_FRAME) {
     await sleep(500);
     const { screen } = require('electron');
