@@ -213,7 +213,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   append(content, [spin, ...slots, tail]);
 
   // AniList answers up to 6 rows in one request and allows few requests: take whole batches there
-  const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 2, 2, 2];
+  const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV
   const catalog = active === 'home' ? homeRows.map((r) => r.title) : [];
   let started = 0;
   let pending = 0;

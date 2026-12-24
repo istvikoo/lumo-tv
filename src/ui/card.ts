@@ -21,6 +21,8 @@ const RETRY = 3000;
 
 /** Posters in a row before its tile «Всі», unless Settings say otherwise: with the remote it must not be far. */
 const ROW = 20;
+/** …and how many of them are there at once: a TV screen shows 7. */
+const SEEN = 8;
 
 type Hold = (c: Card, el: HTMLElement) => void;
 
@@ -167,7 +169,20 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
     return fresh.length;
   };
   if (tile) track.appendChild(tile);
-  add(initial);
+  if (all) {
+    // a whole row at once held up the movement on the TV (67–117 ms): the rest comes a few per frame
+    add(initial.slice(0, SEEN));
+    let at = SEEN;
+    const rest = () => {
+      add(initial.slice(at, (at += 3)));
+      loading = at < initial.length;
+      if (loading) requestAnimationFrame(rest);
+    };
+    if (at < initial.length) {
+      loading = true; // no next page before these
+      requestAnimationFrame(rest);
+    }
+  } else add(initial);
 
   const scroller = h('div', { class: 'row-scroll' }, track);
 

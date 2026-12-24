@@ -90,6 +90,8 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .row-scroll { overflow: hidden; padding: 0.8rem 3rem 1rem; }
 .row-track { display: flex; white-space: nowrap; }
 .row-track .card { margin-right: 1.4rem; }
+/* with the last card's margin: the same edge as on the left (the scroller's own padding is not scrolled to) */
+.row-track::after { content: ''; flex: none; width: 1.6rem; }
 .card { width: 13rem; flex: none; white-space: normal; transition: transform 170ms cubic-bezier(.22,.7,.32,1); }
 .poster {
   position: relative;
@@ -370,6 +372,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-touch .f:active { opacity: 0.7; }
 .m-touch .overview { max-height: none; }
 .m-touch .card.focused { transform: none; }
+.m-touch .row-track::after { width: 0.2rem; }
 /* a phone on its side is too low for all the sections */
 .m-touch .menu { overflow-y: auto; }
 .m-touch .menu .logo { display: none; }
