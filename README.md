@@ -12,6 +12,10 @@ The interface is available in **English, Ukrainian and Russian**.
 |---|---|
 | ![Cartoons section with the side menu open](docs/screenshots/cartoons.webp) | ![General settings](docs/screenshots/settings.webp) |
 
+| Phone: home | Phone: film page |
+|---|---|
+| ![Lumo on an Android phone: home screen](docs/screenshots/phone-home.webp) | ![Lumo on an Android phone: Big Buck Bunny page](docs/screenshots/phone-details.webp) |
+
 - Remote-friendly UI for TV (D-pad navigation), touch UI for phones, mouse and keyboard on desktop
 - Catalog: trending, now playing, series, cartoons, anime (AniList), search
 - Automatic release choice by quality, tracker and codec — press play and it starts
