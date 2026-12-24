@@ -1,3 +1,4 @@
+import { isTouch } from './platforms/detect';
 import { imageUrl } from './proxyImages';
 // The background takes the color of the poster the user stops on (as in Lampa). Not on touch
 // phones: nothing is focused there. The pure part is `pickColor`. Tests: npm run test:tint
@@ -103,7 +104,7 @@ function paint(color: string, smooth: boolean) {
 /** The poster in focus ('' = something else). */
 let src = '';
 let timer = 0;
-const on = () => !economy() && settings().posterTint === '1' && !document.documentElement.classList.contains('m-touch');
+const on = () => !economy() && settings().posterTint === '1' && !isTouch();
 
 /** Called by nav.ts for every move: `focusin` events don't come while the window itself is unfocused. */
 export function tintFocus(el: HTMLElement | null) {

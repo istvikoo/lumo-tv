@@ -1,3 +1,4 @@
+import { isTouch } from '../platforms/detect';
 import { statsAvailable, statsEnabled, setStats } from '../telemetry';
 // Settings, two panes (0.25.0, the user's choice «A · дві панелі»): sections on the left, their rows on the right.
 // Every row is «name · value ›»; OK opens a list (askChoice) or the text input, switches a yes / no at once,
@@ -34,11 +35,11 @@ import { checkAniList } from '../api/anilist';
 type Cat = 'proxy' | 'home' | 'general' | 'watch' | 'sync' | 'update' | 'servers' | 'about';
 const CATS: { id: Cat; label: string; icon: string }[] = [
   { id: 'general', label: t('Загальне'), icon: '⚙' },
-  { id: 'home', label: t('Головна сторінка'), icon: '⌂' },
+  { id: 'servers', label: t('Сервери і ключі'), icon: '☰' },
   { id: 'watch', label: t('Перегляд'), icon: '▶' },
+  { id: 'home', label: t('Головна сторінка'), icon: '⌂' },
   { id: 'sync', label: t('Синхронізація'), icon: '⇅' },
   { id: 'update', label: t('Оновлення'), icon: '⬇' },
-  { id: 'servers', label: t('Сервери і ключі'), icon: '☰' },
   { id: 'proxy', label: t('Проксі'), icon: '⇄' },
   { id: 'about', label: t('Про Lumo'), icon: '♥' },
 ];
@@ -55,7 +56,6 @@ export function settingsAt(c: Cat) {
 }
 
 export function settingsScreen(): Screen {
-  const touch = () => document.documentElement.classList.contains('m-touch');
   const cats = h('div', { class: 'set-cats', 'data-enter-active': 'all', 'data-nav-column': '' });
   const pane = h('div', { class: 'set-pane', 'data-nav-column': '' });
   const split = h('div', { class: 'set-split' }, cats, pane);
@@ -230,11 +230,11 @@ export function settingsScreen(): Screen {
       t('Повна якість постерів. «Авто» зменшує навантаження на слабких пристроях.')));
     out.push(toggleRow(t('Якість на постерах фільмів'), 'posterQuality'));
     out.push(note(t('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.')));
-    if (!economy() && !document.documentElement.classList.contains('m-touch')) {
+    if (!economy() && !isTouch()) {
       out.push(toggleRow(t('Фон у колір постера'), 'posterTint'));
       out.push(note(t('Зупинись на постері — за секунду фон набуде його кольору.')));
     }
-    out.push(sub(t('Меню')));
+    if (!isTouch() || menuMoved()) out.push(sub(t('Меню')));
     if (menuMoved())
       out.push(
         actionRow(t('Повернути стандартний порядок'), () => {
@@ -244,7 +244,8 @@ export function settingsScreen(): Screen {
           toast(t('Повернуто стандартний порядок'));
         }),
       );
-    out.push(note(t('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.')));
+    if (!isTouch())
+      out.push(note(t('Щоб перемістити розділ меню, утримуй на ньому OK, переміщуй ↑ ↓ і натисни OK.')));
     if (statsAvailable) {
       out.push(sub(t('Приватність')));
       out.push(row(t('Надсилати статистику'), statsEnabled() ? t('Так') : t('Ні'), () => {
@@ -671,7 +672,7 @@ export function settingsScreen(): Screen {
       out.push(sub(t('Підтримати розробника'), true));
       const icon: Record<string, string> = { btc: '₿', eth: 'Ξ' };
       // phone: two coin buttons side by side, a tap shows that coin's QR (0.31.0, the user's choice)
-      const touch = document.documentElement.classList.contains('m-touch');
+      const touch = isTouch();
       if (touch)
         out.push(
           h(
@@ -838,7 +839,7 @@ export function settingsScreen(): Screen {
   function drawPane() {
     checks.abort();
     checks = new AbortController();
-    const back = touch()
+    const back = isTouch()
       ? h('div', { f: true, class: 'set-back', onclick: () => closePhone() }, t('‹ Усі налаштування'))
       : null;
     pane.replaceChildren(...(back ? [back] : []), h('h2', null, CATS.find((c) => c.id === cat)!.label), ...SECTIONS[cat]());
@@ -853,12 +854,12 @@ export function settingsScreen(): Screen {
       drawPane();
       pane.scrollTop = 0;
     }
-    if (touch() && byUser) {
+    if (isTouch() && byUser) {
       opened = true;
       split.classList.add('opened');
       if (!changed) drawPane();
       content.scrollTop = 0;
-    } else if (byUser && !touch()) {
+    } else if (byUser && !isTouch()) {
       // OK / click on a section: go into it
       const first = focusables(pane)[0];
       if (first) focusEl(first);
@@ -893,7 +894,7 @@ export function settingsScreen(): Screen {
   // remote: moving onto a section shows it at once. Watched through the `focused` mark (nav.ts sets it),
   // not focus events: those don't come while the window itself isn't focused.
   new MutationObserver(() => {
-    if (touch()) return;
+    if (isTouch()) return;
     const id = cats.querySelector('.set-cat.focused')?.getAttribute('data-cat') as Cat | null;
     if (id && id !== cat) open(id, false);
   }).observe(cats, { subtree: true, attributes: true, attributeFilter: ['class'] });
@@ -901,13 +902,13 @@ export function settingsScreen(): Screen {
 
   drawCats();
   drawPane();
-  if (touch() && opened) split.classList.add('opened');
+  if (isTouch() && opened) split.classList.add('opened');
 
   return {
     el,
     destroy: () => { checks.abort(); pairing = null; },
     onBack: () => {
-      if (touch() && opened) {
+      if (isTouch() && opened) {
         closePhone();
         return true;
       }

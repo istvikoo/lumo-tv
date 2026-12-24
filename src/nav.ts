@@ -3,6 +3,7 @@
 // geometrically: nearest "band" (row/column) first, then nearest on the cross axis.
 
 import { tintFocus } from './tint';
+import { isTouch } from './platforms/detect';
 
 export type Dir = 'left' | 'right' | 'up' | 'down';
 
@@ -22,10 +23,19 @@ export function focusFirst(root: HTMLElement, allowLoadingMenu = false) {
     list[0];
   // Wait for contentReady rather than opening the drawer while a section loads.
   if (!allowLoadingMenu && pick?.matches('.menu-item') && root.querySelector('.catalog-skeleton, .loader')) return;
-  if (pick) focusEl(pick);
+  if (pick) restEl(pick);
 }
 
 let marked: HTMLElement | null = null;
+
+/** A finger needs no focus frame. Keys bring it back: a keyboard, or a TV box taken for a phone. */
+let keys = false;
+const finger = () => !keys && isTouch();
+export function usingKeys(on: boolean) {
+  if (keys === on) return;
+  keys = on;
+  marked?.classList.toggle('focused', !finger());
+}
 
 /** Highlight via class: :focus is unreliable when the window itself lacks focus. */
 export function mark(el: HTMLElement | null) {
@@ -37,14 +47,22 @@ export function mark(el: HTMLElement | null) {
   if (before?.parentElement && before.parentElement !== marked?.parentElement)
     before.parentElement.classList.remove('traversing');
   if (marked !== before) tintFocus(marked);
-  marked?.classList.add('focused');
+  if (!finger()) marked?.classList.add('focused');
   if (before?.matches('.card') && marked?.matches('.card')) return;
+  if (isTouch()) return; // the menu does not open there
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
 }
 
 /** `smooth`: glide to the element (moving with the remote); otherwise it is there at once. */
 export function focusEl(el: HTMLElement, smooth = false) {
   ensureVisible(el, smooth); // first: measuring after the changes below would cost a second layout
+  el.focus({ preventScroll: true });
+  mark(el);
+}
+
+/** Focus that comes by itself (a new screen, Back): under a finger the page must not move. */
+export function restEl(el: HTMLElement) {
+  if (!finger()) return focusEl(el);
   el.focus({ preventScroll: true });
   mark(el);
 }
@@ -329,7 +347,7 @@ const goal = (p: HTMLElement, axis: Axis) => glides[axis].get(p)?.to ?? p[axis];
 
 const still = () =>
   document.documentElement.classList.contains('economy') ||
-  document.documentElement.classList.contains('m-touch') ||
+  isTouch() ||
   (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {

@@ -14,3 +14,6 @@ export function detectPlatform(bridge: { os?: string } | undefined, native: () =
 export function inputLayout(mode: string, coarse: boolean) {
   return mode === 'touch' || (mode !== 'remote' && coarse) ? 'touch' : 'remote';
 }
+
+/** The touch layout is on (platform.ts sets the class). */
+export const isTouch = () => document.documentElement.classList.contains('m-touch');

@@ -4,7 +4,7 @@ import { unseenReady } from '../follows';
 import { read, write } from '../store';
 import { mergeOrder } from '../next';
 import { grabKeys, onHold } from '../input';
-import { focusEl } from '../nav';
+import { focusEl, restEl } from '../nav';
 import { t } from '../i18n';
 
 const ICONS: Record<Section | 'more', string> = {
@@ -120,7 +120,7 @@ function openMore(active: Section) {
     grabKeys(null);
     overlay.classList.remove('show');
     setTimeout(() => overlay.remove(), 180);
-    if (prev?.isConnected) focusEl(prev);
+    if (prev?.isConnected) restEl(prev);
   };
   const sheet = h(
     'div',

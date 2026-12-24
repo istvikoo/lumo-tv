@@ -1,5 +1,6 @@
 // Episode buttons on a series page: what is in the torrent the user watches, plus seasons
 // that are searched only when they are opened (see episodesBlock in screens/details.ts).
+import { isTouch } from '../platforms/detect';
 import { h } from './dom';
 import { chips } from './field';
 import { focusEl } from '../nav';
@@ -175,7 +176,7 @@ export function episodesEl(opts: {
   const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, h('span', { class: 'eps-hint' }, t('Утримуй OK — ✓'))),
+    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, h('span', { class: 'eps-hint' }, isTouch() ? t('Утримуй серію — ✓') : t('Утримуй OK — ✓'))),
     seasons,
     grid,
   );

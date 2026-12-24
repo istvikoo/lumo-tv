@@ -24,6 +24,7 @@ import { episodeToPlay, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
 import { clock } from '../resume';
 import { canResume } from '../platform';
+import { isTouch } from '../platforms/detect';
 import { t } from '../i18n';
 
 export function openDetails(c: Card, resume = false) {
@@ -258,7 +259,7 @@ async function load(s: Screen, c: Card, resume = false) {
           cast ? h('div', { class: 'credits' }, h('b', null, t('У ролях: ')), cast) : null,
           buttons,
           pickNote,
-          film ? h('div', { class: 'tick-hint' }, t('Утримуй OK на першій кнопці, щоб поставити або зняти ✓')) : null,
+          film ? h('div', { class: 'tick-hint' }, isTouch() ? t('Утримуй першу кнопку, щоб поставити або зняти ✓') : t('Утримуй OK на першій кнопці, щоб поставити або зняти ✓')) : null,
           nextNote,
           eps?.el,
           tv,

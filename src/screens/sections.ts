@@ -1,3 +1,4 @@
+import { isTouch } from '../platforms/detect';
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
@@ -410,7 +411,7 @@ function libraryScreen(active: Section, title: string, src: () => Card[], emptyT
     shown = list;
     content.innerHTML = '';
     content.appendChild(h('h1', null, title));
-    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
+    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, isTouch() ? t('Утримуй постер, щоб видалити його з історії.') : t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
     content.appendChild(
       list.length
         ? gridEl(list, removable ? (c, el) => {

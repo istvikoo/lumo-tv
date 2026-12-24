@@ -1,6 +1,6 @@
 import { isAndroid } from '../platforms';
 import { h } from './dom';
-import { focusEl, move } from '../nav';
+import { focusEl, restEl, move } from '../nav';
 import { grabKeys } from '../input';
 import { t } from '../i18n';
 
@@ -21,7 +21,7 @@ export function askText(label: string, value: string, secret = false): Promise<s
     const done = (v: string | null) => {
       overlay.remove();
       document.removeEventListener('keydown', onKey, true);
-      if (prev && document.body.contains(prev)) focusEl(prev);
+      if (prev && document.body.contains(prev)) restEl(prev);
       resolve(v);
     };
     const onKey = (e: KeyboardEvent) => {
@@ -66,7 +66,7 @@ export function askChoice<T extends string>(
     const done = (v: T | null) => {
       grabKeys(null);
       overlay.remove();
-      if (prev && document.body.contains(prev)) focusEl(prev);
+      if (prev && document.body.contains(prev)) restEl(prev);
       resolve(v);
     };
     const box = h(

@@ -367,11 +367,20 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-touch .row-scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .m-touch ::-webkit-scrollbar { display: none; }
 .m-touch * { -webkit-tap-highlight-color: transparent; }
-/* no "remote" effects: menu doesn't expand, cards don't zoom */
-.m-touch .menu.open { width: 6rem; box-shadow: none; }
-.m-touch .menu.open .label, .m-touch .menu.open .logo { opacity: 0; }
+.m-touch .f:active { opacity: 0.7; }
+.m-touch .overview { max-height: none; }
 .m-touch .card.focused { transform: none; }
-.m-touch .menu-item.focused:not(.active) { background: none; color: var(--muted); }
+/* a phone on its side is too low for all the sections */
+.m-touch .menu { overflow-y: auto; }
+.m-touch .menu .logo { display: none; }
+.m-touch .row-all { margin: -0.8rem -1rem; padding: 0.8rem 1rem; font-size: inherit; text-align: left; }
+.m-touch .row-all:not(.focused) { color: inherit; background: none; }
+@media (min-width: 701px) and (max-height: 500px) {
+  .m-touch .menu { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+  .m-touch .menu-item { padding-top: 0.6rem; padding-bottom: 0.6rem; margin-bottom: 0.2rem; }
+  .m-touch .details-head { padding-top: 2rem; }
+  .m-touch .details-poster { width: 16rem; padding-top: 24rem; margin-right: 2.4rem; }
+}
 .m-touch .back-btn {
   position: fixed; top: 1rem; left: 1rem; z-index: 120;
   width: 4.4rem; height: 4.4rem; border-radius: 50%; border: 0;
@@ -384,21 +393,8 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 
 /* phone portrait: bottom tab bar, stacked layouts */
 @media (max-width: 700px) {
-  .m-touch .with-menu { padding-left: 0; padding-bottom: 6.4rem; }
-  .m-touch .menu,
-  .m-touch .menu.open {
-    top: auto; bottom: 0; left: 0; right: 0;
-    width: auto; height: 6.4rem; padding: 0;
-    display: flex; align-items: center; justify-content: space-around;
-    box-shadow: 0 -0.5rem 2rem rgba(0,0,0,0.5);
-  }
-  .m-touch .menu .logo { display: none; }
-  .m-touch .menu-item { margin: 0; padding: 1.2rem 0; flex: 1 1 0; min-width: 0; justify-content: center; }
-  .m-touch .menu-item .icon { margin-right: 0; }
-  .m-touch .menu-item .label { display: none; }
-
   .m-touch .row h2 { margin-left: 1.6rem; }
-  .m-touch .row-head { margin-left: 1.6rem; }
+  .m-touch .row-head { margin-left: 1.6rem; margin-right: 1.6rem; }
   .m-touch .row-head h2 { margin-left: 0; }
   .m-touch .row-scroll { padding: 0.8rem 1.6rem 1rem; }
   .m-touch .page,
@@ -410,10 +406,16 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .grid { justify-content: space-between; }
   .m-touch .grid .card { width: 31.5%; margin: 0 0 2rem; }
 
-  .m-touch .details-head { flex-direction: column; align-items: center; padding: 6rem 1.6rem 2rem; }
-  .m-touch .details-poster { width: 18rem; padding-top: 27rem; margin: 0 0 2rem; }
+  .m-touch .details-head { flex-direction: column; align-items: center; padding: 2.4rem 1.6rem 2rem; }
+  .m-touch .details-poster { width: 16rem; padding-top: 24rem; margin: 0 0 2rem; }
+  /* what to press comes before the long text */
+  .m-touch .details-info { display: flex; flex-direction: column; width: 100%; }
+  .m-touch .details-info > h1, .m-touch .original, .m-touch .meta, .m-touch .genres { order: -2; }
+  .m-touch .details .buttons, .m-touch .pick-note, .m-touch .tick-hint, .m-touch .next-note { order: -1; }
+  .m-touch .details .buttons { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.4rem; }
+  .m-touch .details .buttons .btn { flex: 1 1 auto; margin: 0; padding: 1.1rem 1.2rem; }
+  .m-touch .details .buttons .btn.primary { flex-basis: 100%; }
   .m-touch .details-info h1 { font-size: 2.6rem; }
-  .m-touch .overview { max-height: none; }
   .m-touch .details-rows { padding: 0 0 4rem; }
 
   .m-touch .field { flex-wrap: wrap; }
@@ -423,6 +425,12 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .sep { width: 100%; height: 0; }
   .m-touch .ttitle { font-size: 1.4rem; }
   .m-touch .tmeta > span { margin-right: 1rem; }
+  .m-touch .card-year, .m-touch .eps-hint, .m-touch .tick-hint { font-size: 1.15rem; }
+  .m-touch .tick-hint { margin-top: 0.8rem; }
+  .m-touch .settings:has(.set-split.opened) > h1 { display: none; }
+  .m-touch .search-bar { padding: 0 1.4rem; }
+  .m-touch .search-icon { margin-right: 1rem; }
+  .m-touch .search-input { font-size: 1.5rem; text-overflow: ellipsis; }
 }
 .card-note { font-size: 1.05rem; color: var(--accent); margin-top: 0.2rem; font-weight: 600; }
 
@@ -511,6 +519,13 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .tinfo-mid { margin: 0; }
   .m-touch .tsize, .m-touch .tdate, .m-touch .tinfo .peers { min-width: 0; }
   .m-touch .tdate { margin-left: 1.2rem; }
+
+  /* filters: one line each, moved with a finger, so the releases start higher */
+  .m-touch .torrents .fbox, .m-touch .fgroup > .chips { border: 0; border-radius: 0; padding: 0; margin: 0 0 0.3rem; }
+  .m-touch .fgroup { display: block; }
+  .m-touch .fgroup > .muted { display: block; margin: 0.1rem 0 0.8rem; }
+  .m-touch .torrents .chips { flex-wrap: nowrap; overflow-x: auto; margin-left: -1.6rem; margin-right: -1.6rem; padding: 0 0.9rem 0 1.6rem; }
+  .m-touch .torrents .chip { flex: none; }
 }
 
 /* ---------- following: updates screen, badge, manual tick ---------- */
@@ -625,12 +640,21 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   background: none; border: 0; outline: none; user-select: text;
 }
 .search-input::placeholder { color: var(--muted); }
+.search-input { -webkit-appearance: none; appearance: none; padding: 0; }
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none; width: 2.8rem; height: 2.8rem; margin-left: 0.8rem; cursor: pointer;
+  opacity: 1; pointer-events: auto; /* Chromium shows it only in focus */
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%238b92a3' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / 2.2rem no-repeat;
+}
 .search-busy {
   flex: none; width: 2.2rem; height: 2.2rem; margin-left: 1.4rem;
   border: 0.25rem solid var(--bg3); border-top-color: var(--accent); border-radius: 50%;
   opacity: 0; transition: opacity 0.2s;
 }
 .search-bar.busy .search-busy { opacity: 1; animation: spin 0.8s linear infinite; }
+/* touch: it spins in place of the magnifier, the cross keeps the right edge */
+.m-touch .search-busy { position: absolute; margin-left: 0; }
+.m-touch .search-bar.busy .search-icon { visibility: hidden; }
 .search-hints .chips { margin-bottom: 0.5rem; }
 .search-hints .chip { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hints-label { color: var(--muted); font-size: 1.2rem; margin: 0 1.2rem 0.7rem 0; }
@@ -643,6 +667,20 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .search-results .row h2 { margin: 1rem 0 0.2rem 0.8rem; color: var(--accent); }
 .search-results .row-scroll { padding: 0.8rem 0.8rem 0.6rem; }
 .search-tv .row .card { width: 10.8rem; margin-right: 1.2rem; }
+
+@media (max-width: 700px) {
+  /* rows and hints reach the edges of the screen, hints take one line */
+  .m-touch .search-results .row { margin-left: -1.6rem; margin-right: -1.6rem; }
+  .m-touch .search-results .row h2 { margin-left: 1.6rem; }
+  .m-touch .search-results .row-scroll { padding-left: 1.6rem; padding-right: 1.6rem; }
+  .m-touch .search-hints .chips { flex-wrap: nowrap; overflow-x: auto; margin-left: -1.6rem; margin-right: -1.6rem; padding: 0 0.9rem 0 1.6rem; }
+  .m-touch .search-hints .chips > * { flex: none; }
+}
+/* the system keyboard is open: the bottom bar leaves its place to the results */
+@media (max-width: 700px) and (max-height: 600px) {
+  .m-touch .with-menu:has(.search-input:focus) { padding-bottom: 0; }
+  .m-touch .with-menu:has(.search-input:focus) > .menu { display: none; }
+}
 
 /* remote: keyboard on the left, hints and results on the right */
 .page.search-tv { display: flex; flex-direction: column; padding: 2.2rem 0 0 3rem; overflow: hidden; }
@@ -694,6 +732,10 @@ html:not(.m-touch):not(.economy) .card.focused,
 .edit-field .field { max-width: none; margin: 0 0.7rem 0.7rem 0; }
 .edit-field .field-value { flex: 1; min-width: 0; white-space: pre; }
 .edit-field .field-label { width: 8rem; }
+@media (max-width: 700px) {
+  .m-touch .edit-field .field { flex-wrap: nowrap; margin-right: 0; }
+  .m-touch .edit-field .field-label { width: auto; margin: 0 1.2rem 0 0; }
+}
 .field.editing { border-color: var(--accent); background: var(--bg3); }
 .field.editing .field-value { text-overflow: clip; }
 .field-cursor { display: inline-block; width: 0.2rem; height: 1.7rem; margin: 0 -0.1rem; vertical-align: -0.3rem; background: var(--accent); }
@@ -775,6 +817,10 @@ html:not(.m-touch):not(.economy) .card.focused,
 .set-back { display: none; }
 .modal-choice { max-height: 82vh; overflow-y: auto; }
 .modal-choice .btn.current { color: var(--accent); }
+/* phone: the choices come up from the bottom, near the thumb */
+@media (max-width: 700px) {
+  .m-touch .modal-overlay:not(.update-prompt) > .modal-choice { width: 100%; max-width: none; margin-top: auto; border-radius: 2rem 2rem 0 0; }
+}
 
 /* phone: the list of sections, a section opens on its own */
 .m-touch .set-split { display: block; }
@@ -791,14 +837,18 @@ html:not(.m-touch):not(.economy) .card.focused,
 /* ---------- phone bottom bar: 4 sections + «Ще» (layout.ts, 0.26.0) ---------- */
 .m-more { display: none; }
 @media (max-width: 700px) {
-  .m-touch .with-menu { padding-bottom: 7.6rem; }
-  .m-touch .menu, .m-touch .menu.open { height: 7.6rem; padding: 0 0.4rem; }
+  .m-touch .with-menu { padding-left: 0; padding-bottom: 7.6rem; }
+  .m-touch .menu {
+    top: auto; right: 0; width: auto; height: 7.6rem; padding: 0 0.4rem;
+    display: flex; align-items: center; justify-content: space-around;
+    box-shadow: 0 -0.5rem 2rem rgba(0,0,0,0.5);
+  }
   .m-touch .menu-item.in-more { display: none; }
   .m-touch .menu-item.in-bar { order: var(--bar-order); }
   .m-touch .menu-item.m-more { display: flex; order: 9; }
-  .m-touch .menu-item { flex-direction: column; gap: 0.5rem; padding: 1rem 0 1.1rem; border-radius: 1.2rem; }
-  .m-touch .menu-item .icon { width: 2.6rem; height: 2.6rem; }
-  .m-touch .menu-item .label { display: block; opacity: 1; font-size: 1.05rem; line-height: 1; white-space: nowrap; }
+  .m-touch .menu-item { flex: 1 1 0; min-width: 0; justify-content: center; flex-direction: column; gap: 0.5rem; margin: 0; padding: 1rem 0 1.1rem; border-radius: 1.2rem; }
+  .m-touch .menu-item .icon { width: 2.6rem; height: 2.6rem; margin-right: 0; }
+  .m-touch .menu-item .label { opacity: 1; font-size: 1.15rem; line-height: 1; }
 }
 .more-overlay {
   position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,0); display: flex; align-items: flex-end;

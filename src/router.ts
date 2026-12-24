@@ -1,4 +1,4 @@
-import { focusFirst, focusEl } from './nav';
+import { focusFirst, restEl } from './nav';
 
 export interface Screen {
   el: HTMLElement;
@@ -55,7 +55,7 @@ export function back(): boolean {
   const c = current()!;
   c.el.style.display = '';
   c.onShow?.();
-  if (c.lastFocus && c.el.contains(c.lastFocus)) focusEl(c.lastFocus);
+  if (c.lastFocus && c.el.contains(c.lastFocus)) restEl(c.lastFocus);
   else focusFirst(c.el);
   notify();
   return true;

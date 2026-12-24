@@ -1,3 +1,4 @@
+import { isTouch } from '../platforms/detect';
 import { setPoster } from '../proxyImages';
 import { h, append, toast } from './dom';
 import { img, type Row } from '../api/tmdb';
@@ -81,7 +82,7 @@ let preview = 0;
 function prefetch(c: Card, el: HTMLElement) {
   clearTimeout(preview);
   // Reserve AniList's limited request budget for explicit opens and catalog rows.
-  if (isAni(c) || economy() || document.documentElement.classList.contains('m-touch')) return;
+  if (isAni(c) || economy() || isTouch()) return;
   preview = window.setTimeout(() => {
     if (el.isConnected && document.activeElement === el && !document.hidden && !economy())
       details(c.type, c.id).catch(() => {});
@@ -210,8 +211,10 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
     ? h(
         'div',
         { class: 'row-head' },
-        h('h2', null, title),
-        h('button', { f: true, class: 'row-all', onclick: all }, t('Всі ›')),
+        // phone: the title itself opens the list
+        ...(isTouch()
+          ? [h('h2', null, h('button', { f: true, class: 'row-all', onclick: all }, title + ' ›'))]
+          : [h('h2', null, title), h('button', { f: true, class: 'row-all', onclick: all }, t('Всі ›'))]),
       )
     : h('h2', null, title);
   return h('section', { class: 'row' }, head, scroller);

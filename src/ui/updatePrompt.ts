@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 import { grabKeys, keysTaken } from '../input';
-import { focusEl, focusFirst } from '../nav';
+import { focusEl, restEl, focusFirst } from '../nav';
 import { isDesktop } from '../platform';
 import { isPlaying } from '../playback';
 import { current } from '../router';
@@ -46,7 +46,7 @@ function showPrompt(rel: Release) {
     grabKeys(null);
     overlay.remove();
     app.removeAttribute('inert');
-    if (prev?.isConnected && prev !== document.body) focusEl(prev);
+    if (prev?.isConnected && prev !== document.body) restEl(prev);
     else if (current()) focusFirst(current()!.el);
   }
 

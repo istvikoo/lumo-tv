@@ -22,6 +22,21 @@ app.whenReady().then(async () => {
     entryPoints: ['src/nav.ts'], bundle: true, globalName: 'nav', write: false, define: { 'import.meta.env': '{}' },
   }).outputFiles[0].text;
   await page.executeJavaScript(code + '\nvoid 0');
+  // A finger: focus that comes by itself neither moves the page nor draws a frame; a key brings both back.
+  assert.deepEqual(await page.executeJavaScript(`(() => {
+    document.documentElement.className = 'p-android m-touch';
+    document.body.innerHTML = '<div class="screen rows"><div style="height:3000px"></div>' +
+      '<button class="btn f">1</button><button class="btn f">2</button></div>';
+    const root = document.querySelector('.rows');
+    const state = () => [root.scrollTop > 0, document.querySelectorAll('.focused').length, document.activeElement.textContent];
+    nav.focusFirst(root);
+    const finger = state();
+    nav.usingKeys(true);
+    nav.move(root, 'right');
+    const key = state();
+    nav.usingKeys(false);
+    return [finger, key, document.querySelectorAll('.focused').length];
+  })()`), [[false, 0, '1'], [true, 1, '2'], 0]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

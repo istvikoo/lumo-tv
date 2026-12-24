@@ -8,7 +8,7 @@ installLogCapture();
 installDebug();
 
 import { exitApp, onAppEvents, afterFirstRender } from './platforms/lifecycle';
-import { move, focusFirst, mark, type Dir } from './nav';
+import { move, focusFirst, mark, usingKeys, type Dir } from './nav';
 import { grabbed, okDown, okRepeats, okUp, cancelHold } from './input';
 import { back, current, depth } from './router';
 import { openSection, currentSection } from './screens/sections';
@@ -78,6 +78,7 @@ document.addEventListener('keydown', (e) => {
   lastLeft = dir === 'left' ? now : -Infinity;
   const isEnter = e.key === 'Enter' || e.keyCode === 13 || e.keyCode === 23;
   const repeat = isEnter && okRepeats(e);
+  if (dir || isEnter) usingKeys(true);
   if (dir) cancelHold();
   if ((dir && grabbed(dir)) || (isEnter && !repeat && grabbed('ok'))) {
     e.preventDefault();
@@ -117,6 +118,7 @@ document.addEventListener('keyup', (e) => {
 
 // Focus highlight via a class (works even when the window itself is not focused)
 document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
+document.addEventListener('touchstart', () => usingKeys(false), { passive: true });
 import { applyPerformance } from './performance';
 applyPerformance();
 installTint();

@@ -10,7 +10,7 @@ import { openTorrents } from './torrents';
 import { contentReady, current, type Screen } from '../router';
 import { noKeyBox } from './sections';
 import { isDesktop } from '../platform';
-import { focusEl } from '../nav';
+import { focusEl, restEl } from '../nav';
 import { t } from '../i18n';
 
 const WAIT = 350; // ms after the last letter
@@ -55,7 +55,7 @@ export function searchScreen(): Screen {
   const PLACEHOLDER = t('Фільм, серіал, мультфільм або аніме');
 
   const text = h('span', { class: 'search-text' });
-  const input = h('input', { class: 'search-input', type: 'text', placeholder: PLACEHOLDER, spellcheck: false, autocomplete: 'off' });
+  const input = h('input', { class: 'search-input', type: 'search', placeholder: PLACEHOLDER, spellcheck: false, autocomplete: 'off' });
   const bar = h(
     'div',
     { class: 'search-bar' },
@@ -92,7 +92,7 @@ export function searchScreen(): Screen {
 
   const focusResult = () => {
     const el = results.querySelector<HTMLElement>('.card') || right.querySelector<HTMLElement>('.f');
-    if (el && current() === s) focusEl(el);
+    if (el && current() === s) restEl(el);
   };
 
   /** Replace what is on the right; the focus must not get lost with it. */
@@ -255,6 +255,8 @@ export function searchScreen(): Screen {
   } else {
     content.appendChild(right);
     input.addEventListener('input', () => setQuery(input.value));
+    // looking through the results: the keyboard gives its place to them
+    right.addEventListener('touchmove', () => input.blur(), { passive: true });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         remember(input.value);
