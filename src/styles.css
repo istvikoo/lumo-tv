@@ -413,7 +413,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   /* what to press comes before the long text */
   .m-touch .details-info { display: flex; flex-direction: column; width: 100%; }
   .m-touch .details-info > h1, .m-touch .original, .m-touch .meta, .m-touch .genres { order: -2; }
-  .m-touch .details .buttons, .m-touch .pick-note, .m-touch .tick-hint, .m-touch .next-note { order: -1; }
+  .m-touch .details .buttons, .m-touch .pick-note, .m-touch .next-note { order: -1; }
   .m-touch .details .buttons { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.4rem; }
   .m-touch .details .buttons .btn { flex: 1 1 auto; margin: 0; padding: 1.1rem 1.2rem; }
   .m-touch .details .buttons .btn.primary { flex-basis: 100%; }
@@ -427,8 +427,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .sep { width: 100%; height: 0; }
   .m-touch .ttitle { font-size: 1.4rem; }
   .m-touch .tmeta > span { margin-right: 1rem; }
-  .m-touch .card-year, .m-touch .eps-hint, .m-touch .tick-hint { font-size: 1.15rem; }
-  .m-touch .tick-hint { margin-top: 0.8rem; }
+  .m-touch .card-year, .m-touch .eps-hint { font-size: 1.15rem; }
   .m-touch .settings:has(.set-split.opened) > h1 { display: none; }
   .m-touch .search-bar { padding: 0 1.4rem; }
   .m-touch .search-icon { margin-right: 1rem; }
@@ -606,9 +605,8 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-btn.watched { background: none; border-color: var(--bg3); color: var(--muted); }
 .ep-btn.now { border-color: var(--accent); color: var(--accent); }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
-.eps-hint, .tick-hint { color: var(--muted); font-size: 1.1rem; }
+.eps-hint { color: var(--muted); font-size: 1.1rem; }
 .eps-hint { margin-left: 1.6rem; }
-.tick-hint { margin-top: 0.4rem; }
 .seen-mark { color: var(--good); font-weight: 600; margin-left: 1.2rem; }
 .eps-note { font-size: 1.3rem; margin-bottom: 0.9rem; }
 .eps-note .chip { margin-left: 1.2rem; }
