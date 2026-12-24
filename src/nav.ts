@@ -18,7 +18,7 @@ export function focusFirst(root: HTMLElement, allowLoadingMenu = false) {
   // Prefer the content area over the side menu
   const pick =
     root.querySelector<HTMLElement>('[data-autofocus].f') ||
-    list.find((e) => !e.classList.contains('menu-item') && !e.classList.contains('row-all')) || // a card, not «Усі ›»
+    list.find((e) => !e.classList.contains('menu-item') && !e.classList.contains('row-all')) || // a card, not the title of a row
     list.find((e) => e.classList.contains('active')) ||
     list[0];
   // Wait for contentReady rather than opening the drawer while a section loads.
@@ -158,7 +158,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
     if (!horizontal && candidateMenu !== inMenu) continue;
     if (!inMenu && candidateMenu && (dir !== 'left' || repeat)) continue;
     const b = el.getBoundingClientRect();
-    // «Всі ›» beside a row's title: only its own row gets there (see rowAll)
+    // a row's title: only its own row gets there (see rowAll)
     if (!horizontal && el.classList.contains('row-all')) continue;
     let main: number;
     switch (dir) {
@@ -222,10 +222,9 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
 let cameFrom: HTMLElement | null = null;
 
 /**
- * «Всі ›» beside a row's title, the way the remote gets there and back: "up" from any card of the
- * row (the user tried that first; "left" must go to the menu, the user asked), "down" back to the
- * card it came from, "right" to the first card. Other rows never stop on it, so "down" through the
- * rows is one press each; going up, each row takes two.
+ * "Up" from a card: the card above, one press per row, the same as "down" (the user asked). Only the
+ * topmost row, with nothing above, goes to its title, which opens the whole row; "down" goes back to
+ * the card it came from, "right" to the first card. Other rows are opened with the tile at their end.
  */
 function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
   const row = cur.closest('.row');
@@ -241,13 +240,17 @@ function rowAll(cur: HTMLElement, dir: Dir): HTMLElement | null {
   const button = row.querySelector<HTMLElement>('.row-all');
   if (!button || !cur.closest('.row-track') || button.offsetParent === null) return null;
   if (dir === 'up') {
+    const above = row.previousElementSibling;
+    if (above?.matches('.row-failed')) return null; // its retry button
+    const card = above?.matches('.row') ? nearestCard(above, cur) : null;
+    if (card) return card;
     cameFrom = cur;
     return button;
   }
   return null;
 }
 
-/** "Up" from «Всі ›»: the row above, in the column the user came from (not its first card). */
+/** "Up" from the title: the row above, in the column the user came from (not its first card). */
 function sameColumn(row: Element, from: HTMLElement): HTMLElement | null {
   let above = row.previousElementSibling;
   while (above && !above.querySelector('.row-track > .f')) above = above.previousElementSibling;

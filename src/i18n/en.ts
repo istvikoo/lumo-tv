@@ -125,7 +125,6 @@ export const EN: Record<string, string> = {
   'Вкажи ключ TMDB у налаштуваннях': 'Set the TMDB key in Settings',
   'Вказати TorrServer': 'Set TorrServer',
   'Всі': 'All',
-  'Всі ›': 'All ›',
   'Входжу…': 'Signing in…',
   'Вхід за поштою вимкнено в Firebase': 'E-mail sign-in is off in Firebase',
   'Вхід застарів — увійди знову': 'Signed out — sign in again',

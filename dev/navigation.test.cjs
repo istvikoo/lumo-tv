@@ -56,9 +56,10 @@ app.whenReady().then(async () => {
         const index = [...tracks[1].children].indexOf(document.activeElement);
         const downReads = count;
         nav.move(root, 'up');
-        const onAll = document.activeElement.matches('.row-all');
-        nav.move(root, 'up');
         const back = document.activeElement === tracks[0].children[6];
+        nav.move(root, 'up');
+        const onAll = document.activeElement.matches('.row-all');
+        nav.move(root, 'down');
         nav.move(root, 'right');
         const right = document.activeElement === tracks[0].children[7];
         const prepared = tracks[0].classList.contains('traversing');

@@ -60,7 +60,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
   background-position: bottom;
 }
 .menu.open { width: 20rem; box-shadow: 1rem 0 3rem rgba(0,0,0,0.6); }
-.logo { font-weight: 800; font-size: 1.6rem; color: var(--accent); padding: 0 0.9rem 2rem; white-space: nowrap; overflow: hidden; }
+.logo { font-weight: 800; font-size: 1.6rem; color: var(--accent); padding: 0 0 2rem; width: 18.4rem; text-align: center; white-space: nowrap; overflow: hidden; } /* the width of the open menu: it must not slide while that opens */
 .menu-item {
   display: flex;
   align-items: center;
@@ -373,8 +373,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 /* a phone on its side is too low for all the sections */
 .m-touch .menu { overflow-y: auto; }
 .m-touch .menu .logo { display: none; }
-.m-touch .row-all { margin: -0.8rem -1rem; padding: 0.8rem 1rem; font-size: inherit; text-align: left; }
-.m-touch .row-all:not(.focused) { color: inherit; background: none; }
+.m-touch .row-all { margin: -0.8rem -1rem; padding: 0.8rem 1rem; }
 @media (min-width: 701px) and (max-height: 500px) {
   .m-touch .menu { padding-top: 0.6rem; padding-bottom: 0.6rem; }
   .m-touch .menu-item { padding-top: 0.6rem; padding-bottom: 0.6rem; margin-bottom: 0.2rem; }
@@ -750,10 +749,10 @@ html:not(.m-touch):not(.economy) .card.focused,
 .row-head { display: flex; align-items: baseline; gap: 1.2rem; margin: 1.2rem 3rem 0.8rem; }
 .row-head h2 { margin: 0; }
 .row-all {
-  background: none; border: 0; padding: 0.2rem 0.6rem; border-radius: 0.5rem;
-  color: var(--muted); font: inherit; font-size: 1.15rem; cursor: pointer;
+  background: none; border: 0; padding: 0.2rem 0.8rem; margin: -0.2rem -0.8rem; border-radius: 0.5rem;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
-.row-all:hover { color: var(--text); background: var(--bg3); }
+html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 /* the remote: as clear as a focused button (the grey one was not seen on the projector) */
 .row-all.focused { color: var(--bg); background: var(--focus); box-shadow: 0 0 0 0.25rem var(--accent); }
 .card-all .poster { background: var(--bg2, var(--bg3)); }

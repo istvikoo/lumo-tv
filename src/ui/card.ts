@@ -19,6 +19,9 @@ import { economy } from '../performance';
 /** After a failed page: not again at once (scrolling fires many events). */
 const RETRY = 3000;
 
+/** Posters in a row before its tile «Всі», unless Settings say otherwise: with the remote it must not be far. */
+const ROW = 20;
+
 type Hold = (c: Card, el: HTMLElement) => void;
 
 /** How much of a film was watched, along the bottom of its poster, wherever it is shown. */
@@ -137,13 +140,14 @@ function allTile(open: () => void): HTMLElement {
 
 /**
  * Horizontal carousel. If `row.load` is given, more pages load as focus nears the end.
- * `all`: the row gets «Всі» (beside the title and a tile at its end) and shows
+ * `all`: the row's title opens it whole, and so does the tile «Всі» at its end; the row shows
  * only a few pages itself — the rest is on the screen it opens.
  */
 export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void, limit = 0): HTMLElement {
   const track = h('div', { class: 'row-track' });
   const tile = all ? allTile(all) : null;
-  const maxPage = all ? 3 : 10;
+  const maxPage = 10;
+  if (all && !limit) limit = ROW;
   let page = 1;
   let loading = false;
   let done = false;
@@ -205,16 +209,13 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
     );
   }
 
-  // the button beside the title, also for the remote: "left" from the row's first card gets there,
+  // the title is a button, also for the remote: "left" from the row's first card gets there,
   // up / down never stop on it (nav.ts), so it costs no extra press between rows
   const head = all
     ? h(
         'div',
         { class: 'row-head' },
-        // phone: the title itself opens the list
-        ...(isTouch()
-          ? [h('h2', null, h('button', { f: true, class: 'row-all', onclick: all }, title + ' ›'))]
-          : [h('h2', null, title), h('button', { f: true, class: 'row-all', onclick: all }, t('Всі ›'))]),
+        h('h2', null, h('button', { f: true, class: 'row-all', onclick: all }, title + ' ›')),
       )
     : h('h2', null, title);
   return h('section', { class: 'row' }, head, scroller);
