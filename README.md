@@ -36,6 +36,17 @@ Get the latest version from **[Releases](https://github.com/istvikoo/lumo-tv/rel
 
 Installed copies check for updates themselves (Settings → Updates).
 
+### Android TV: install with Downloader
+
+No computer or USB stick needed:
+
+1. On the TV, install [Downloader by AFTVnews](https://play.google.com/store/apps/details?id=com.esaba.downloader) from Google Play.
+2. In the TV settings, allow Downloader to install unknown apps. The TV may also ask for this during step 4.
+3. Open Downloader and enter this address: `github.com/istvikoo/lumo-tv/releases/latest/download/Lumo.apk`
+4. Press **Go**, wait for the download, then press **Install**.
+
+If the file is not found, the latest release has no Android file: take `Lumo.apk` from an earlier one on the [Releases](https://github.com/istvikoo/lumo-tv/releases) page.
+
 ### Android: install and update with Obtainium
 
 [Obtainium](https://github.com/ImranR98/Obtainium) installs apps straight from their GitHub releases and tells you about new versions.
