@@ -844,6 +844,7 @@ html:not(.m-touch):not(.economy) .card.focused,
     box-shadow: 0 -0.5rem 2rem rgba(0,0,0,0.5);
   }
   .m-touch .menu-item.in-more { display: none; }
+  .m-touch #toast { bottom: 9rem; width: max-content; max-width: 90vw; } /* above the bar */
   .m-touch .menu-item.in-bar { order: var(--bar-order); }
   .m-touch .menu-item.m-more { display: flex; order: 9; }
   .m-touch .menu-item { flex: 1 1 0; min-width: 0; justify-content: center; flex-direction: column; gap: 0.5rem; margin: 0; padding: 1rem 0 1.1rem; border-radius: 1.2rem; }

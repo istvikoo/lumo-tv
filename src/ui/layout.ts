@@ -5,6 +5,7 @@ import { read, write } from '../store';
 import { mergeOrder } from '../next';
 import { grabKeys, onHold } from '../input';
 import { focusEl, restEl } from '../nav';
+import { isTouch } from '../platforms/detect';
 import { t } from '../i18n';
 
 const ICONS: Record<Section | 'more', string> = {
@@ -44,7 +45,8 @@ const menuItems = () => {
   const order = mergeOrder(read<unknown>(ORDER, []), LABELS.map(([id]) => id));
   return order.map((id) => LABELS.find((x) => x[0] === id)!);
 };
-export const menuMoved = () => read<unknown[]>(ORDER, []).length > 0;
+/** The saved order may be the usual one: a section was picked up and put down where it was. */
+export const menuMoved = () => menuItems().some(([id], i) => id !== LABELS[i][0]);
 export const resetMenu = () => write(ORDER, []);
 
 /**
@@ -191,7 +193,8 @@ export function withMenu(active: Section, content: HTMLElement): HTMLElement {
         id === 'updates' ? badge : null,
         h('span', { class: 'label' }, label),
       );
-      return onHold(item, () => moveItem(menu, item));
+      // moved with ↑ ↓ of a remote: a finger has nothing to do it with
+      return onHold(item, () => isTouch() || moveItem(menu, item));
     }),
     more,
   );
