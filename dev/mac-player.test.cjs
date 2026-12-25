@@ -107,11 +107,49 @@ async function test() {
         seasons: [1, 1, 2], watched: [true, false, false] }), 1500));
     assert.equal(credits.episodeName, 'S01E02');
     assert(credits.card >= 20000 && credits.card < 24000, 'card at ' + credits.card);
+    // Media keys: 0 play, 1 pause, 3 next, 4 previous, 5 skip. A repeated pause must not resume.
+    const { remote } = require('../vendor/lumo-player/LumoPlayer.node');
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    let at = 0, on = false;
+    const keys = await PLAYERS.lumo.open(base + '/long', 'Lumo test', 1000, (p, state) => {
+      at = p.position;
+      on = state.playing;
+    }, win, () => {}, { episodes });
+    while (!on) await wait(50);
+    remote(1);
+    remote(1);
+    await wait(400);
+    assert(!on, 'paused');
+    const before = at;
+    remote(5, 10);
+    await wait(1000);
+    assert(Math.abs(at - before - 10000) < 200, 'skip from ' + before + ' to ' + at);
+    remote(0);
+    remote(0);
+    await wait(700);
+    assert(on, 'resumed');
+    remote(3);
+    await wait(1000);
+    assert(at >= 19900 && at < 21500, 'next chapter at ' + at);
+    remote(4);
+    await wait(1000);
+    assert(at >= 4900 && at < 6500, 'previous chapter at ' + at);
+    keys.stop();
+    assert.equal((await keys.done).episodeName, undefined);
+    // No chapters in this file: the same key opens the next episode.
+    on = false;
+    const plain = await PLAYERS.lumo.open(base + '/stream', 'Lumo test', 0, (p, state) => { on = state.playing; },
+      win, () => {}, { episodes });
+    while (!on) await wait(50);
+    remote(3);
+    const next = await plain.done;
+    assert.deepEqual([next.episodeName, next.endBy], ['S01E02', undefined]);
+    remote(2); // after the player is closed
     for (const path of ['/header', '/audio']) assert.equal((await series(path, 0, episodes)).endBy, 'error', path);
     const broken = await series('/broken', 0, episodes);
     assert.equal(broken.endBy, 'error');
     assert.equal(broken.episodeName, undefined);
-    console.log('OK: HTTP MKV, resume, progress, EOF, HTTP error, next episode, credits, broken stream');
+    console.log('OK: HTTP MKV, resume, progress, EOF, HTTP error, next episode, credits, media keys, broken stream');
   } finally {
     server.close();
   }

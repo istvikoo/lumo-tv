@@ -1,4 +1,5 @@
 #import <Cocoa/Cocoa.h>
+#import <MediaPlayer/MediaPlayer.h>
 #import <OpenGL/gl3.h>
 #import <QuartzCore/QuartzCore.h>
 #include <dlfcn.h>
@@ -53,6 +54,7 @@ static NSString *timestamp(int seconds) {
 
 static void stopWaiting(void);
 static void hold(void);
+static void endNowPlaying(void);
 #include "Controls.h"
 
 @interface LumoVideo : NSView
@@ -290,6 +292,7 @@ static void hold(void);
 @end
 
 static void cleanup(void) {
+    endNowPlaying();
     if (movementMonitor) {
         [NSEvent removeMonitor:movementMonitor];
         movementMonitor = nil;
@@ -383,6 +386,8 @@ static int waitKind(void) { // 0 none, 1 start, 2 seek, 3 stall
     if (controls.stats.seekStart) return 2;
     return stream.reloading || controls.stats.buffering ? 3 : 0;
 }
+
+#include "NowPlaying.h"
 
 // How much to collect before playing, as StreamLoadControl does on Android. libmpv goes on
 // after a second of data, so a slow stream would stop again at once.
@@ -617,6 +622,7 @@ static int pollPlayer(void) {
         controls.previewingKey = NO;
     }
     [controls tick];
+    updateNowPlaying();
     adaptForwardCache();
     if (ended) {
         int status = endOfFile(controls.config);
@@ -861,12 +867,24 @@ static napi_value updateEpisodes(napi_env env, napi_callback_info info) {
     return NULL;
 }
 
+// The same path as a media key, for dev/mac-player.test.cjs: (command, value).
+static napi_value sendRemote(napi_env env, napi_callback_info info) {
+    size_t count = 2;
+    napi_value args[2];
+    double fields[2] = {-1, 0};
+    napi_get_cb_info(env, info, &count, args, NULL, NULL);
+    for (size_t i = 0; i < count && i < 2; i++) napi_get_value_double(env, args[i], &fields[i]);
+    remote(fields[0], fields[1]);
+    return NULL;
+}
+
 NAPI_MODULE_INIT() {
     napi_property_descriptor methods[] = {
         { .utf8name="open", .method=openPlayer },
         { .utf8name="poll", .method=poll },
         { .utf8name="stop", .method=stop },
-        { .utf8name="episodes", .method=updateEpisodes }
+        { .utf8name="episodes", .method=updateEpisodes },
+        { .utf8name="remote", .method=sendRemote }
     };
     napi_define_properties(env, exports, sizeof(methods) / sizeof(methods[0]), methods);
     return exports;

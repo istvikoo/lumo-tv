@@ -28,7 +28,7 @@ static NSString *const INTRO = @"(the )?(opening|intro)( (credits?|titles?|theme
 static NSString *const NUMBER = @"(chapter|chap|розділ|глава|fejezet)?[ ._#-]*\\d*|\\d+:\\d+[\\d:.,]*";
 
 static void readChapters(NSDictionary *config) {
-    NSMutableArray *found = [NSMutableArray array];
+    NSMutableArray<NSDictionary *> *found = [NSMutableArray array];
     NSInteger count = mpvText(@"chapter-list/count").integerValue;
     for (NSInteger i = 0; i < count; i++) {
         NSString *prefix = [NSString stringWithFormat:@"chapter-list/%ld/", (long)i];

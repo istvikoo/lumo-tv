@@ -55,6 +55,8 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 - (void)showChapters:(id)sender;
 - (void)next:(id)sender;
 - (void)previous:(id)sender;
+- (void)chapterBack:(id)sender;
+- (void)chapterForward:(id)sender;
 - (void)adjustVolume:(double)value;
 - (void)seekTo:(double)target;
 - (void)skipIntro:(id)sender;
