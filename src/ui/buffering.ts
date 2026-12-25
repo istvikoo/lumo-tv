@@ -12,7 +12,7 @@ import type { Screen } from '../router';
 export const embeddedPlayer = player.embedded;
 
 let playing = false;
-/** Hold the app in landscape (fullscreen on a Mac) while a loading screen or the player is open.
+/** Hold the app in landscape (fullscreen on desktop) while a loading screen or the player is open.
  * Later than this task: one loading screen may take over from another. */
 export function landscape(open = playing) {
   playing = open;

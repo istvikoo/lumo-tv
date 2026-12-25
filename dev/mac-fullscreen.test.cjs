@@ -1,4 +1,4 @@
-// Run with Electron on a Mac: the film screen of desktop/main.cjs. Run bash scripts/mac-player.sh first. Requires ffmpeg.
+// Run with Electron on macOS or Windows after building the platform player. Requires ffmpeg.
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -70,6 +70,13 @@ async function test() {
   server.closeAllConnections();
   console.log('OK: fullscreen film screen');
 }
-const end = code => { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); app.exit(code); };
+const end = code => {
+  try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); }
+  catch (error) {
+    // Chromium can keep the temporary profile locked until Electron exits on Windows.
+    if (process.platform !== 'win32' || !['EPERM', 'EBUSY'].includes(error.code)) throw error;
+  }
+  app.exit(code);
+};
 setTimeout(() => { console.error('Timeout'); end(1); }, 60000);
 app.whenReady().then(test).then(() => end(0), error => { console.error(error); end(1); });

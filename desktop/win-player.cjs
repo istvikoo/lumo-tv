@@ -1,6 +1,8 @@
 const { app, BaseWindow, BrowserWindow, ipcMain, powerSaveBlocker } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const preferences = require('./win-preferences.cjs');
+const replay = require('./replay.cjs');
 const mpv = require('./win-mpv.cjs');
 const newJournal = require('./journal.cjs');
 const { warmIndex } = require('./mac-player.cjs'); // portable HTTP range prefetch
@@ -12,31 +14,16 @@ app.commandLine.appendSwitch('disable-direct-composition');
 const writable = new Set(['pause', 'mute', 'volume', 'speed', 'aid', 'sid', 'sub-delay', 'audio-delay',
   'sub-scale', 'sub-border-style', 'sub-pos', 'sub-color', 'sub-back-color']);
 const missing = Array(7).fill(-1);
-let active;
-
-function audioPreference(series, list, selected) {
-  if (!Number.isSafeInteger(series) || !series || !list) return;
-  const file = path.join(app.getPath('userData'), 'win-audio.json');
-  let prefs = {};
-  try { prefs = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* first use */ }
-  const audio = list.filter(t => t.type === 'audio');
-  if (selected === undefined) {
-    const saved = prefs?.[series];
-    if (!saved) return;
-    const matches = audio.filter(t => t.lang === saved.lang);
-    return (matches.find(t => t.title && t.title === saved.title) || matches[saved.index])?.id;
-  }
-  const track = audio.find(t => t.id === Number(selected));
-  if (!track) return;
-  const { lang, title } = track;
-  const index = audio.filter(t => t.lang === lang).indexOf(track);
-  try { fs.writeFileSync(file, JSON.stringify({ ...prefs, [series]: { lang, title, index } })); } catch { /* optional */ }
-}
+const MIB = 1048576;
+let active, continuation;
 
 async function open(url, title, from = 0, progress, win, loading = () => {}, tracks = {}, requestStats = () => {}) {
   active?.();
   const started = Date.now(), journal = newJournal();
-  const fullscreen = win.isFullScreen();
+  const prefs = preferences(app.getPath('userData'), tracks.series);
+  let speed = continuation && continuation.series === tracks.series ? continuation.speed : 1;
+  continuation = undefined;
+  let local;
   // Keep the catalogue alive under a native video surface. The transparent
   // owned window keeps HTML controls above Direct3D without copying frames.
   const options = { ...win.getContentBounds(), show: false, frame: false, skipTaskbar: true,
@@ -57,6 +44,7 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   let firstMs = 0, stalls = 0, stallMs = 0, stallAt = 0, seeks = 0, lastSeekMs = 0, seekAt = 0;
   let began = started, since = started, high = -1, target, kept, eofAt = 0;
   let sampled = 0, slow = 0, expanded = false, limit = 32;
+  let switchUntil = 0, waitSeconds = 1, interrupted = false;
   journal.note('start', started, from);
   function stats(...values) {
     metrics = missing.map((_, i) => Number.isFinite(values[i]) && values[i] >= 0 ? values[i] : -1);
@@ -102,53 +90,74 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     ipcMain.removeListener('player:action', action);
     for (const [event, fn] of Object.entries(listeners)) win.removeListener(event, fn);
     engine.close();
+    local?.close();
+    prefs.flush();
+    if (episodeName && tracks.series) continuation = { series: tracks.series, speed };
     if (!ui.isDestroyed()) ui.destroy();
     if (!host.isDestroyed()) host.destroy();
-    if (!win.isDestroyed()) {
-      if (win.isFullScreen() !== fullscreen) win.setFullScreen(fullscreen);
-      if (shown && !win.isMinimized()) win.focus();
-    }
+    if (shown && !win.isDestroyed() && !win.isMinimized()) win.focus();
     resolve({ code: last ? -1 : 4, ...last, endBy, episodeName, journal: journal.text(Date.now()) });
   }
   function stop() { finish(); }
   function fail() { finish('error'); }
-  function set(key, value) { engine.command('set_property', key, value); }
+  function cacheWait(seconds) {
+    if (waitSeconds === seconds) return;
+    waitSeconds = seconds;
+    engine.command('set_property', 'cache-pause-wait', seconds);
+  }
+  function set(key, value) {
+    if (key === 'aid' || key === 'sid') {
+      if (props[key] === value || (value === 'no' && props[key] === false)) return;
+      local?.switchTrack();
+      interrupted = false;
+      // Re-reading local packets is not a network underrun. Don't make mpv
+      // accumulate a slow-stream reserve again just to start the new decoder.
+      if (value !== 'no' && local && ready && !seekAt && !props.seeking && !props['paused-for-cache'] &&
+          (props['demuxer-cache-duration'] > speed || props['demuxer-cache-state']?.eof)) {
+        switchUntil = Date.now() + 1500;
+        cacheWait(0.1);
+      }
+    }
+    engine.command('set_property', key, value);
+  }
   function load(ms) {
+    switchUntil = 0;
+    cacheWait(1);
     began = Date.now();
     ready = loaded = false;
     eofAt = 0;
     props['eof-reached'] = false;
-    engine.command('loadfile', url, 'replace', -1, { start: String(ms / 1000) });
+    engine.command('loadfile', local?.url || url, 'replace', -1, { start: String(ms / 1000) });
   }
   function recover() {
     if (!alive() || Date.now() - began < 10000) return fail();
     kept ??= { aid: props.aid, sid: props.sid };
     load(target != null ? target * 1000 : last?.position ?? from);
   }
-  let restoredAudio = false;
-  function event(msg) {
-    if (msg.event === 'property-change') {
-      props[msg.name] = msg.data;
-      // Track metadata can arrive after playback-restart.
-      if (msg.name === 'track-list' && loaded && !restoredAudio && msg.data?.some(t => t.type === 'audio')) {
-        restoredAudio = true;
-        const aid = audioPreference(tracks.series, msg.data);
-        if (aid) set('aid', aid);
-      }
+  function unblockSwitch(now) {
+    // A blocked speculative read can hold the demuxer even with many seconds
+    // cached. Free it only when a track change actually drained the packet queue.
+    if (!interrupted && now < switchUntil && props['paused-for-cache'] && props['demuxer-cache-duration'] === 0) {
+      interrupted = local.interruptRead();
     }
+  }
+  function event(msg) {
+    if (msg.event === 'property-change') props[msg.name] = msg.data;
+    if (switchUntil) unblockSwitch(Date.now());
     if (msg.event === 'file-loaded') loaded = true;
     if (msg.event === 'playback-restart' && loaded) {
-      if (!ready) {
-        const aid = kept?.aid ?? (restoredAudio ? undefined : audioPreference(tracks.series, props['track-list']));
-        restoredAudio ||= !!props['track-list']?.some(t => t.type === 'audio');
-        if (aid) set('aid', aid);
-        if (kept?.sid != null) set('sid', kept.sid);
+      if (kept) {
+        if (kept.aid != null) set('aid', kept.aid);
+        if (kept.sid != null) set('sid', kept.sid);
         kept = undefined;
       }
       ready = true;
-      target = undefined;
       if (seekAt) lastSeekMs = Date.now() - seekAt;
       seekAt = 0;
+    }
+    // Metadata may arrive after playback-restart. Restore only once per file.
+    if (ready && (msg.name === 'track-list' || msg.event === 'playback-restart') && props['track-list']?.length) {
+      prefs.restore(props['track-list'], set);
     }
     if (msg.event === 'end-file' && msg.reason !== 'stop') recover();
   }
@@ -183,12 +192,15 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
         if (!Array.isArray(value) || !writable.has(value[0])) break;
         const [key, val] = value;
         if (!['string', 'number', 'boolean'].includes(typeof val)) break;
-        if (key === 'aid') audioPreference(tracks.series, props['track-list'], val);
+        if (key === 'speed' && Number.isFinite(val)) speed = val;
+        prefs.remember(key, val, props['track-list']);
         set(key, val);
         break;
       }
       case 'seek':
         if (!Number.isFinite(value)) break;
+        switchUntil = 0;
+        cacheWait(1);
         target = Math.max(0, Math.min(value, props.duration || Infinity));
         seekAt = since = Date.now();
         high = -1;
@@ -200,15 +212,20 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   }
 
   function adapt(now) {
+    if (now < switchUntil) return unblockSwitch(now);
+    switchUntil = 0;
+    // Keep real network stalls adaptive even when file size/duration are unknown.
+    cacheWait(props['paused-for-cache'] && !seekAt && !props.seeking ? (expanded ? 5 : 3) : 1);
     if (now - sampled < 1000 || !props.duration || !props['file-size']) return;
     sampled = now;
     const rate = props['file-size'] / props.duration;
-    const low = !props.pause && !props.seeking && props.duration - props['time-pos'] > 36 &&
-      props['demuxer-cache-duration'] < 8 && props['cache-speed'] < 1.25 * rate;
+    const low = !props.pause && !seekAt && !props.seeking && props.duration - props['time-pos'] > 36 * speed &&
+      props['demuxer-cache-duration'] < 8 * speed && props['cache-speed'] < 1.25 * rate * speed;
     slow = low ? slow + 1 : 0;
     expanded ||= slow >= 2;
-    const size = Math.max(32, Math.min(192, Math.ceil(rate * (expanded ? 60 : 36) / 1048576)));
-    if (limit !== size) set('demuxer-max-bytes', (limit = size) * 1048576);
+    const size = Math.max(32, Math.min(192, Math.ceil(rate * speed * (expanded ? 60 : 36) / MIB)));
+    local?.reserve(size * MIB, rate);
+    if (limit !== size) set('demuxer-max-bytes', (limit = size) * MIB);
   }
   function tick() {
     const now = Date.now();
@@ -223,6 +240,8 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     } else if (!shown) loading({ ready: false, percent: props['cache-buffering-state'] ?? -1 });
     const waiting = !ready || !!seekAt || !!props.seeking || !!props['paused-for-cache'];
     const playing = shown && !waiting && !props.pause && !props['eof-reached'];
+    // mpv can report playback-restart before the final seeking=false snapshot.
+    if (ready && !seekAt && !props.seeking) target = undefined;
     const kind = !shown ? 'start' : seekAt || props.seeking ? 'seek' : waiting ? 'stall' : '';
     if (kind === 'stall') {
       if (!stallAt) { stallAt = now; stalls++; }
@@ -260,7 +279,15 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
       stallMs: stallMs + (stallAt ? now - stallAt : 0), seeks, lastSeekMs, expanded, fullscreen: win.isFullScreen(),
       hdr, output, waiting });
   }
-  const engine = mpv.start(host, () => load(from), event, fail);
+  async function start() {
+    if (/^https?:/i.test(url) && !tracks.baseline) local = await replay(url).catch(() => null);
+    if (ended) return local?.close();
+    local?.reserve(limit * MIB, 0);
+    prefs.apply(set);
+    set('speed', speed);
+    load(from);
+  }
+  const engine = mpv.start(host, start, event, fail);
   const timer = setInterval(tick, 150);
   active = stop;
   ui.on('closed', stop);

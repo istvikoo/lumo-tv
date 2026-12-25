@@ -21,7 +21,7 @@ export interface DesktopBridge {
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
   playerStats?: PlayerAdapter['sendPlayerStats'];
   cancelPlayer?(id: number): void;
-  /** a film is being loaded or played: fullscreen on a Mac */
+  /** a film is being loaded or played: fullscreen on desktop */
   filmScreen?(on: boolean): void;
   updateEpisodes?(id: number, episodes: EpisodeMenu): void;
   warmIndex?: PlayerAdapter['warmIndex'];

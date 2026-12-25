@@ -56,7 +56,7 @@ export interface PlayerAdapter {
   embedded(): boolean;
   /** Only Android restores embedded playback after the OS kills the app. */
   rememberEmbedded(): boolean;
-  /** From the loading screen until the player is closed. Phones turn the way the player is, a Mac goes fullscreen. */
+  /** From the loading screen until the player is closed. Phones turn the way the player is, desktop players go fullscreen. */
   landscape?(on: boolean): void;
   /** Load the picture before the player opens on it. */
   prepareArtwork?(url: string): Promise<void>;
