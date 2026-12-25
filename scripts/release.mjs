@@ -3,6 +3,7 @@
 //   npm run release -- "Нотатки українською, кожен пункт з нового рядка"
 //   npm run release -- --android-only "…"     (Windows PC: no Mac build)
 //   npm run release -- --no-windows "…"       (Android and Mac)
+//   npm run release -- --mac-only "…"         (no APK, no Windows; "Latest" stays on the release with the APK)
 //   npm run release -- --dry-run "…"          (tests + build + check, publish nothing)
 //
 // The repository is PUBLIC, so are its releases: these builds carry NO private values.
@@ -19,7 +20,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(root);
 const args = process.argv.slice(2);
 const androidOnly = args.includes('--android-only');
-const noWindows = args.includes('--no-windows');
+const macOnly = args.includes('--mac-only');
+const noWindows = macOnly || args.includes('--no-windows');
 const dry = args.includes('--dry-run');
 const notes = args.filter((a) => !a.startsWith('--')).join('\n').trim();
 const win = process.platform === 'win32';
@@ -32,6 +34,7 @@ const sh = (cmd, cmdArgs, opts = {}) =>
   execFileSync(cmd, cmdArgs, { stdio: 'inherit', shell: win, ...opts });
 const out = (cmd, cmdArgs) => execFileSync(cmd, cmdArgs, { shell: win }).toString().trim();
 
+if (macOnly && androidOnly) die('--mac-only і --android-only разом не працюють');
 const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
 if (!gradle.includes(`versionName "${version}"`)) die(`build.gradle versionName ≠ ${version}`);
@@ -138,15 +141,17 @@ const assets = path.join('release', 'github');
 fs.rmSync(assets, { recursive: true, force: true });
 fs.mkdirSync(assets, { recursive: true });
 
-sh('npx', ['cap', 'sync', 'android'], { env });
-// ".\": Windows may not look for programs in the current folder (NoDefaultCurrentDirectoryInExePath)
-sh(win ? '.\\gradlew.bat' : './gradlew', ['testDebugUnitTest', 'assembleDebug'], { cwd: 'android', env });
-const apk = path.join(assets, 'Lumo.apk');
-fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
-check(apk);
-console.log('✓ Lumo.apk без приватних значень');
-
-const files = [apk];
+const files = [];
+if (!macOnly) {
+  sh('npx', ['cap', 'sync', 'android'], { env });
+  // ".\": Windows may not look for programs in the current folder (NoDefaultCurrentDirectoryInExePath)
+  sh(win ? '.\\gradlew.bat' : './gradlew', ['testDebugUnitTest', 'assembleDebug'], { cwd: 'android', env });
+  const apk = path.join(assets, 'Lumo.apk');
+  fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
+  check(apk);
+  console.log('✓ Lumo.apk без приватних значень');
+  files.push(apk);
+}
 if (!androidOnly) {
   if (process.platform !== 'darwin') die('Mac збирається лише на Mac: --android-only');
   // The player's libraries come from IINA. Their sources have to be of the same version (GPL).
@@ -192,6 +197,6 @@ if (dry) {
   process.exit(0);
 }
 // no shell: on Windows it would split the title and the notes at every space
-sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main'], { shell: false });
+sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main', ...(macOnly ? ['--latest=false'] : [])], { shell: false });
 console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом 6 год (або «Перевірити» в Налаштуваннях).`);
 console.log('  Не забудь: звичайні збірки з ключами — npm run apk / npm run mac.');
