@@ -4,7 +4,7 @@ static NSDictionary *shownInfo;                // the last published info, witho
 static double shownPosition, shownAt, shownRate;
 
 enum { REMOTE_PLAY, REMOTE_PAUSE, REMOTE_TOGGLE, REMOTE_NEXT, REMOTE_PREVIOUS, REMOTE_SKIP, REMOTE_SEEK,
-       REMOTE_AUDIO }; // the last one is only for tests
+       REMOTE_AUDIO, REMOTE_SUBS, REMOTE_STYLE, REMOTE_RATE, REMOTE_VOLUME }; // from REMOTE_AUDIO on: only for tests
 
 static void remote(int command, double value) {
     if (!player || !revealed || stopped) return;
@@ -21,6 +21,18 @@ static void remote(int command, double value) {
         case REMOTE_SKIP: [controls skip:value]; break;
         case REMOTE_SEEK: [controls seekTo:value]; break;
         case REMOTE_AUDIO: mpv_set_property_string(player, "aid", @((int)value).stringValue.UTF8String); break;
+        case REMOTE_SUBS: case REMOTE_STYLE: case REMOTE_RATE: {
+            // The buttons of the panels.
+            NSButton *button = [NSButton buttonWithTitle:@"" target:nil action:nil];
+            button.tag = value;
+            if (command == REMOTE_RATE) { [controls chooseRate:button]; break; }
+            [controls showTracks:YES];
+            if (command == REMOTE_SUBS) [controls.panel selectTrack:button];
+            else [controls.panel change:button];
+            [controls.panel removeFromSuperview];
+            break;
+        }
+        case REMOTE_VOLUME: [controls adjustVolume:value]; break;
     }
 }
 

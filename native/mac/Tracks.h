@@ -35,28 +35,44 @@ static NSArray<NSDictionary *> *tracksFor(BOOL subs) {
     return tracks;
 }
 
-static NSString *audioKey(NSDictionary *config) {
+static NSString *trackKey(NSDictionary *config, BOOL subs) {
     NSInteger series = [config[@"series"] integerValue];
-    return series ? [NSString stringWithFormat:@"Lumo.Audio.%ld", (long)series] : nil;
+    return series ? [NSString stringWithFormat:subs ? @"Lumo.Subs.%ld" : @"Lumo.Audio.%ld", (long)series] : nil;
 }
 
-static void restoreAudio(NSDictionary *config) {
-    NSString *key = audioKey(config);
+// Subtitles start switched off, so only a chosen track needs restoring.
+static void restoreTrack(NSDictionary *config, BOOL subs) {
+    NSString *key = trackKey(config, subs);
     if (!key) return;
     NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:key];
     if (!saved) return;
-    NSArray *tracks = tracksFor(NO);
+    const char *property = subs ? "sid" : "aid";
+    NSArray *tracks = tracksFor(subs);
     NSDictionary *fallback = nil;
     NSInteger index = 0;
     for (NSDictionary *track in tracks) {
         if (![track[@"lang"] isEqual:saved[@"lang"]]) continue;
         if ([saved[@"name"] length] && [track[@"name"] isEqual:saved[@"name"]]) {
-            mpv_set_property_string(player, "aid", [track[@"id"] UTF8String]);
+            mpv_set_property_string(player, property, [track[@"id"] UTF8String]);
             return;
         }
         if (index++ == [saved[@"index"] integerValue]) fallback = track;
     }
-    if (fallback) mpv_set_property_string(player, "aid", [fallback[@"id"] UTF8String]);
+    if (fallback) mpv_set_property_string(player, property, [fallback[@"id"] UTF8String]);
+}
+
+// The look of subtitles is the same for every film. The delay belongs to one file.
+static NSString *const SUB_STYLE = @"Lumo.SubStyle";
+static NSArray<NSString *> *subStyle(void) { return @[@"sub-scale", @"sub-color", @"sub-back-color", @"sub-border-style"]; }
+static void saveSubStyle(void) {
+    NSMutableDictionary *style = [NSMutableDictionary dictionary];
+    for (NSString *key in subStyle()) style[key] = mpvText(key);
+    [NSUserDefaults.standardUserDefaults setObject:style forKey:SUB_STYLE];
+}
+static void restoreSubStyle(void) {
+    NSDictionary *style = [NSUserDefaults.standardUserDefaults dictionaryForKey:SUB_STYLE];
+    for (NSString *key in subStyle())
+        if ([style[key] length]) mpv_set_property_string(player, key.UTF8String, [style[key] UTF8String]);
 }
 
 @interface LumoTrackList : NSView
@@ -75,6 +91,8 @@ static void restoreAudio(NSDictionary *config) {
 - (CGFloat)wanted;
 - (void)refresh;
 - (BOOL)place;
+- (void)selectTrack:(NSButton *)button;
+- (void)change:(NSButton *)sender;
 - (NSButton *)button:(NSString *)text frame:(NSRect)frame action:(SEL)action tag:(NSInteger)tag;
 @end
 
@@ -125,6 +143,7 @@ static void restoreAudio(NSDictionary *config) {
         mpv_set_property_string(player, "sub-back-color", on ? "#00000000" : "#A6000000");
         mpv_set_property_string(player, "sub-border-style", on ? "outline-and-shadow" : "background-box");
     }
+    if (labs(tag) != 1 && tag != 11) saveSubStyle();
     [self refresh];
 }
 
@@ -133,8 +152,10 @@ static void restoreAudio(NSDictionary *config) {
     NSDictionary *track = row >= 0 ? _tracks[row] : nil;
     NSString *value = track ? track[@"id"] : @"no";
     if (mpv_set_property_string(player, _subs ? "sid" : "aid", value.UTF8String) < 0) return;
-    NSString *key = audioKey(_config);
-    if (!_subs && key) {
+    NSString *key = trackKey(_config, _subs);
+    if (!track) {
+        if (key) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
+    } else if (key) {
         NSInteger index = 0;
         for (NSInteger i = 0; i < row; i++)
             if ([_tracks[i][@"lang"] isEqual:track[@"lang"]]) index++;

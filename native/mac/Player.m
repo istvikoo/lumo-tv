@@ -565,7 +565,10 @@ static int pollPlayer(void) {
             if (stream.reloading && revealed) {
                 mpv_set_property_string(player, "aid", keptAudio.UTF8String);
                 mpv_set_property_string(player, "sid", keptSubs.UTF8String);
-            } else restoreAudio(controls.config);
+            } else {
+                restoreTrack(controls.config, NO);
+                restoreTrack(controls.config, YES);
+            }
             readChapters(controls.config);
             [controls arrange];
             // No first frame would ever close the loading screen.
@@ -663,6 +666,16 @@ static int pollPlayer(void) {
 static BOOL start(NSView *host, const char *url, double from, NSDictionary *config) {
     double began = uptime();
     BOOL continuing = chosen != nil;
+    // The speed is for the next episode, not for another film.
+    static NSInteger lastSeries;
+    NSInteger series = [config[@"series"] integerValue];
+    if (!continuing || series != lastSeries) lastRate = 1;
+    lastSeries = series;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        double saved = [NSUserDefaults.standardUserDefaults doubleForKey:VOLUME];
+        if (saved > 0 && saved <= 100) lastVolume = saved;
+    });
     stopped = presented = restarted = revealed = finished = holding = landed = NO;
     waitPercent = -1;
     memset(&refill, 0, sizeof(refill));
@@ -702,6 +715,8 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     mpv_set_option_string(player, "ytdl", "no");
     mpv_set_option_string(player, "start", [@(from).stringValue UTF8String]);
     if (mpv_initialize(player) < 0) return NO;
+    restoreSubStyle();
+    mpv_set_property(player, "speed", MPV_FORMAT_DOUBLE, &lastRate);
 
     overlay = [[LumoSurface alloc] initWithFrame:host.bounds];
     // Keep AppKit rendering while waiting for the first decoded video frame.
@@ -895,7 +910,7 @@ static napi_value updateEpisodes(napi_env env, napi_callback_info info) {
     return NULL;
 }
 
-// The same path as a media key, for dev/mac-player.test.cjs: (command, value).
+// The same path as a media key, for the tests: (command, value). Returns "sid speed volume sub-scale".
 static napi_value sendRemote(napi_env env, napi_callback_info info) {
     size_t count = 2;
     napi_value args[2];
@@ -903,7 +918,11 @@ static napi_value sendRemote(napi_env env, napi_callback_info info) {
     napi_get_cb_info(env, info, &count, args, NULL, NULL);
     for (size_t i = 0; i < count && i < 2; i++) napi_get_value_double(env, args[i], &fields[i]);
     remote(fields[0], fields[1]);
-    return NULL;
+    if (!player) return NULL;
+    napi_value state;
+    NSString *text = [NSString stringWithFormat:@"%@ %g %g %g", mpvText(@"sid"), metric("speed"), metric("volume"), metric("sub-scale")];
+    napi_create_string_utf8(env, text.UTF8String, NAPI_AUTO_LENGTH, &state);
+    return state;
 }
 
 NAPI_MODULE_INIT() {

@@ -60,12 +60,16 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 - (void)adjustVolume:(double)value;
 - (void)seekTo:(double)target;
 - (void)skipIntro:(id)sender;
+- (void)chooseRate:(NSButton *)sender;
+- (void)showTracks:(BOOL)subs;
 @end
 
 static LumoControls *controls;
 // Kept between episodes: a sudden full volume is unpleasant.
 static double lastVolume = 100;
 static BOOL lastMuted;
+static double lastRate = 1;
+static NSString *const VOLUME = @"Lumo.Volume";
 
 static double seekGoal = -1, seekSlack;
 static void seekPlayer(double target, BOOL keyframe) {
@@ -145,14 +149,14 @@ static CGFloat badgeWidth(NSString *name) {
     NSButton *forward = [self button:@"goforward.10" size:24 action:@selector(forward:) x:frame.size.width/2+44 y:18];
     for (NSButton *button in @[rewind, _pauseButton, forward])
         button.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin;
-    _playbackRate = 1;
-    _rateButton = [NSButton buttonWithTitle:@"1×" target:self action:@selector(showRates:)];
+    _playbackRate = lastRate;
+    _rateButton = [NSButton buttonWithTitle:[NSString stringWithFormat:@"%g×", lastRate] target:self action:@selector(showRates:)];
     _rateButton.frame = NSMakeRect(frame.size.width-296,18,62,48);
     _rateButton.autoresizingMask = NSViewMinXMargin;
     _rateButton.bordered = NO;
     _rateButton.refusesFirstResponder = YES;
     _rateButton.font = [NSFont monospacedDigitSystemFontOfSize:15 weight:NSFontWeightSemibold];
-    _rateButton.contentTintColor = NSColor.whiteColor;
+    _rateButton.contentTintColor = lastRate == 1 ? NSColor.whiteColor : accent();
     [self addSubview:_rateButton];
     _infoButton = [self button:@"info.circle" size:19 action:@selector(info:) x:frame.size.width-230 y:18];
     _infoButton.autoresizingMask = NSViewMinXMargin;
@@ -247,7 +251,7 @@ static CGFloat badgeWidth(NSString *name) {
 - (void)chooseRate:(NSButton *)sender {
     double rate = sender.tag / 100.0;
     if (mpv_set_property(player, "speed", MPV_FORMAT_DOUBLE, &rate) < 0) return;
-    _playbackRate = rate;
+    _playbackRate = lastRate = rate;
     _rateButton.title = sender.title;
     _rateButton.contentTintColor = rate == 1 ? NSColor.whiteColor : accent();
     [_ratePanel removeFromSuperview];
@@ -502,6 +506,8 @@ static CGFloat badgeWidth(NSString *name) {
 - (void)adjustVolume:(double)value {
     _volume = MIN(100, MAX(0, value));
     _muted = NO;
+    // A silent start another day would look like a broken film.
+    if (_volume > 0) [NSUserDefaults.standardUserDefaults setDouble:_volume forKey:VOLUME];
     [self updateSound];
 }
 - (void)mute:(id)sender {
