@@ -21,6 +21,8 @@ export interface DesktopBridge {
   /** `from` = where to start, ms. `watch` = the player will tell where it was stopped: see onPlay */
   playerStats?: PlayerAdapter['sendPlayerStats'];
   cancelPlayer?(id: number): void;
+  /** a film is being loaded or played: fullscreen on a Mac */
+  filmScreen?(on: boolean): void;
   updateEpisodes?(id: number, episodes: EpisodeMenu): void;
   warmIndex?: PlayerAdapter['warmIndex'];
   openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | EpisodeMenu | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;

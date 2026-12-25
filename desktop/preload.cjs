@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('lumo', {
   updateEpisodes: (id, episodes) => ipcRenderer.send('lumo:playerEpisodes', id, episodes),
   warmIndex: (url, fileBytes, start) => ipcRenderer.invoke('lumo:warmIndex', url, fileBytes, start),
   cancelPlayer: id => ipcRenderer.send('lumo:cancelPlayer', id),
+  filmScreen: on => ipcRenderer.send('lumo:filmScreen', on),
   openPlayer: (url, title, player, from, tracks) => ipcRenderer.invoke('lumo:openPlayer', url, title, player, from, tracks),
   onPlay: (cb) => {
     ipcRenderer.removeAllListeners('lumo:play');

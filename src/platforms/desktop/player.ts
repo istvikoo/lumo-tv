@@ -84,6 +84,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
 
 export const embedded = () => (window.lumo?.os === 'darwin' || window.lumo?.os === 'win32') && settings().desktopPlayer === 'lumo';
 export const rememberEmbedded = () => false;
+export const landscape = (on: boolean) => window.lumo?.filmScreen?.(on);
 export const recover: RecoverPlayer = (p, complete, discard) => {
   if (p.last) complete({ code: -1, ...p.last });
   else discard();

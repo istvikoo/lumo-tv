@@ -17,7 +17,6 @@ static __weak NSResponder *previous;
 static BOOL landed;             // the seek has shown its frame, the data may still be short
 static BOOL stopped, presented, restarted, revealed;
 static BOOL finished;           // the chosen episode comes after the end of this one
-static BOOL windowedBefore;     // fullscreen was entered in the player, episodes ago
 static NSProgressIndicator *spinner;
 static NSView *waitView;        // the spinner and what it waits for, above the controls
 static NSTextField *waitLabel, *torrentLabel;
@@ -687,8 +686,6 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     episodes = config[@"episodes"];
     window = host.window;
     if (!window) return NO;
-    BOOL fullscreen = (window.styleMask & NSWindowStyleMaskFullScreen) != 0;
-    if (!continuing || !fullscreen) windowedBefore = !fullscreen;
     previous = window.firstResponder;
     player = mpv_create();
     if (!player) return NO;
@@ -758,7 +755,6 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     spinner.displayedWhenStopped = NO;
 
     controls = [[LumoControls alloc] initWithFrame:overlay.bounds];
-    controls.startedFullscreen = !windowedBefore;
     controls.config = config;
     controls.stats.started = began;
     mpv_observe_property(player, 1, "paused-for-cache", MPV_FORMAT_FLAG);

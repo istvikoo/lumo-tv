@@ -43,7 +43,7 @@ static NSImage *symbol(NSString *name, CGFloat size) {
 @property double subtitlePosition, keyTarget;
 @property BOOL previewingKey;
 @property double position, duration, buffered, volume, preview, deadline, noticeUntil;
-@property BOOL startedFullscreen, muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
+@property BOOL muted, paused, hiddenControls, draggingTime, draggingSound, hovering;
 @property NSString *notice;
 - (void)wake;
 - (void)tick;
@@ -477,8 +477,6 @@ static CGFloat badgeWidth(NSString *name) {
 - (void)back:(id)sender {
     if (stopped) return;
     stopped = YES;
-    if (!_startedFullscreen && (window.styleMask & NSWindowStyleMaskFullScreen))
-        [window toggleFullScreen:nil];
 }
 - (void)toggle:(id)sender {
     [self wake];

@@ -67,7 +67,7 @@ function createWindow() {
     },
   });
   win.once('ready-to-show', () => win.show());
-  win.webContents.on('did-navigate', () => { linksReady = false; });
+  win.webContents.on('did-navigate', () => { linksReady = film = false; });
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
 
@@ -164,6 +164,16 @@ ipcMain.on('lumo:playerStats', (e, id, ...values) => {
 });
 ipcMain.on('lumo:playerEpisodes', (e, id, menu) => {
   if (e.sender === win?.webContents) embedded.get(id)?.episodes(menu);
+});
+// Mac: a film fills the display from its loading screen on. Afterwards the window is as it was.
+// Between episodes nothing changes, so leaving fullscreen by hand lasts until the player is closed.
+let film = false, wasWindowed = false;
+ipcMain.on('lumo:filmScreen', (e, on) => {
+  if (process.platform !== 'darwin' || e.sender !== win?.webContents || film === !!on) return;
+  film = !!on;
+  if (film) wasWindowed = !win.isFullScreen();
+  // Electron queues this if the window is still on its way to fullscreen.
+  if (wasWindowed) win.setFullScreen(film);
 });
 ipcMain.handle('lumo:warmIndex', (e, url, fileBytes, start) => {
   if (e.sender === win?.webContents && PLAYERS.lumo?.warmIndex) return PLAYERS.lumo.warmIndex(url, fileBytes, start);
