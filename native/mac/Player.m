@@ -679,7 +679,8 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     mpv_set_option_string(player, "vo", "libmpv");
     mpv_set_option_string(player, "target-prim", "bt.709");
     mpv_set_option_string(player, "target-trc", "srgb");
-    mpv_set_option_string(player, "hwdec", "videotoolbox-copy");
+    // Frames stay in video memory. Copying them doubles the CPU load on 4K, so it is only the fallback.
+    mpv_set_option_string(player, "hwdec", "videotoolbox,videotoolbox-copy");
     mpv_set_option_string(player, "ytdl", "no");
     mpv_set_option_string(player, "start", [@(from).stringValue UTF8String]);
     if (mpv_initialize(player) < 0) return NO;
