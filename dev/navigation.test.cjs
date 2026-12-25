@@ -28,16 +28,19 @@ app.whenReady().then(async () => {
       const closed = bounds('.menu');
       document.querySelector('.menu').classList.add('open');
       const opened = bounds('.menu');
-      document.querySelector('#app').innerHTML = '<div class="screen details"><div class="details-scroll"></div></div>';
+      document.querySelector('#app').innerHTML = '<div class="screen details"><div class="details-scroll"><div class="details-head"><h1>Film</h1></div><div style="height:3000px"></div></div></div>';
+      const scroll = document.querySelector('.details-scroll');
       const card = document.createElement('div');
       card.className = 'card focused';
       document.body.append(card);
       const style = getComputedStyle(card);
       return [closed, opened, bounds('.details-scroll'), bounds('.back-btn')[0],
         getComputedStyle(document.body, '::before').content !== 'none',
-        style.transform === 'none' && style.willChange === 'auto'];
+        style.transform === 'none' && style.willChange === 'auto', scroll.offsetWidth - scroll.clientWidth,
+        Math.abs(Math.round(scroll.querySelector('h1').getBoundingClientRect().top - 5 * parseFloat(getComputedStyle(document.documentElement).fontSize)))];
     })()`);
-    assert.deepEqual(layout, [[top, 0], [top, 0], [top, 0], top + 10, top > 0, os === 'win32'], os);
+    // On a Mac the menu and a film's page run up behind the title bar, its text does not; no scrollbars.
+    assert.deepEqual(layout, [[0, 0], [0, 0], [0, 0], top + 10, top > 0, os === 'win32', os === 'win32' ? 8 : 0, top], os);
   }
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-desktop';

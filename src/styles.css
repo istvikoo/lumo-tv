@@ -339,6 +339,8 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 }
 .p-macos #app { top: var(--titlebar-height); }
 .p-desktop .menu { padding-top: 1rem; }
+/* The rail runs up to the window's edge, behind the traffic lights: no step under the title bar. */
+.p-macos:not(.m-touch) .menu { top: calc(-1 * var(--titlebar-height)); padding-top: calc(1rem + var(--titlebar-height)); }
 .p-desktop .rows,
 .p-desktop .page,
 .p-desktop .details-scroll { overflow-y: auto; }
@@ -406,6 +408,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .win-row-arrow:hover { color: var(--accent); }
 .p-desktop ::-webkit-scrollbar { width: 8px; }
 .p-desktop ::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 4px; }
+.p-macos ::-webkit-scrollbar { display: none; }
 .p-desktop .f:hover { cursor: pointer; }
 .p-desktop .back-btn {
   position: fixed; top: calc(10px + var(--titlebar-height, 0px)); left: 1.4rem; z-index: 120;
@@ -419,6 +422,9 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .p-desktop .screen > .page,
 .p-desktop .screen.page { padding-left: 6.5rem; }
 .p-desktop .details-head { padding-left: 7rem; }
+/* The film's picture runs up behind the traffic lights too; the text stays where it was. */
+.p-macos:not(.m-touch) .details { top: calc(-1 * var(--titlebar-height)); }
+.p-macos:not(.m-touch) .details-head { padding-top: calc(5rem + var(--titlebar-height)); }
 .tracker { color: var(--text); font-weight: 600; }
 .trackers .chip, .seasons-filter .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
 
@@ -668,6 +674,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
 .eps-hint { color: var(--muted); font-size: 1.1rem; }
 .eps-hint { margin-left: 1.6rem; }
+.p-macos .eps-hint { display: none; } /* about the OK of a remote */
 .seen-mark { color: var(--good); font-weight: 600; margin-left: 1.2rem; }
 .eps-note { font-size: 1.3rem; margin-bottom: 0.9rem; }
 .eps-note .chip { margin-left: 1.2rem; }
