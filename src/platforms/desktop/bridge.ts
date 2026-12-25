@@ -34,7 +34,9 @@ export interface DesktopBridge {
   /** lumo:// links opened on desktop */
   onUrl?(cb: (url: string) => void): void;
   /** Install the asset selected for this OS (src/update.ts). */
-  update?(url: string): Promise<{ ok?: boolean; error?: string }>;
+  update?(url: string, quiet?: boolean): Promise<{ ok?: boolean; error?: string }>;
+  /** Mac: restart into the update that is ready, if nobody is at the computer. */
+  updateIdle?(): void;
   onUpdateProgress?(cb: (pct: number) => void): void;
 }
 

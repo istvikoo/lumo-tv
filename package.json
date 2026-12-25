@@ -41,7 +41,7 @@
     "test:poster": "electron dev/poster.test.cjs",
     "test:instance": "node dev/instance.test.cjs",
     "test:search": "electron dev/searchFallback.test.cjs",
-    "test:update": "electron dev/download.test.cjs && electron dev/updatePrompt.test.cjs",
+    "test:update": "node dev/swap.test.cjs && electron dev/download.test.cjs && electron dev/updatePrompt.test.cjs",
     "test:proxy": "node dev/proxy.test.cjs",
     "test:replay": "node dev/replay.test.cjs"
   },

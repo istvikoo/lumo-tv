@@ -4,7 +4,7 @@ import { focusEl, restEl, focusFirst } from '../nav';
 import { isDesktop } from '../platform';
 import { isPlaying } from '../playback';
 import { current } from '../router';
-import { autoCheck, canUpdate, installUpdate, lastCheck, UPDATE_INTERVAL, type Release } from '../update';
+import { autoCheck, canUpdate, installUpdate, lastCheck, prepareUpdate, silent, UPDATE_INTERVAL, type Release } from '../update';
 import { h } from './dom';
 
 let started = false;
@@ -14,9 +14,14 @@ const reminder = 3 * 60 * 60 * 1000;
 export function startUpdates() {
   if (!canUpdate || started) return;
   started = true;
+  if (silent) setInterval(() => { if (ready && !occupied()) silent!.installIdle(); }, 60 * 1000);
   void remindUpdate();
 }
 
+const occupied = () => isPlaying() || current()?.busy || keysTaken() || !!document.querySelector('.modal-overlay, input:focus, textarea:focus');
+
+/** Mac: the update is downloaded and waits for Lumo to quit. */
+let ready = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 async function refresh() {
@@ -24,16 +29,18 @@ async function refresh() {
   clearTimeout(timer);
   const remaining = lastCheck() + UPDATE_INTERVAL - Date.now();
   timer = setTimeout(() => {
-    if (!document.hidden) void refresh();
+    if (silent || !document.hidden) void refresh();
   }, remaining > 0 ? Math.min(remaining, UPDATE_INTERVAL) : UPDATE_INTERVAL);
+  // the download would compete with a film
+  if (rel && silent && !isPlaying()) ready = await prepareUpdate(rel);
   return rel;
 }
 
 export async function remindUpdate() {
   if (!started) return;
   const rel = await refresh();
-  if (!rel || document.hidden || Date.now() - lastShown < reminder) return;
-  if (isPlaying() || current()?.busy || keysTaken() || document.querySelector('.modal-overlay, input:focus, textarea:focus')) return;
+  if (!rel || ready || document.hidden || Date.now() - lastShown < reminder) return;
+  if (occupied()) return;
   lastShown = Date.now();
   showPrompt(rel);
 }

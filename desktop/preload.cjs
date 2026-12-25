@@ -22,7 +22,8 @@ contextBridge.exposeInMainWorld('lumo', {
   },
   players: () => ipcRenderer.invoke('lumo:players'),
   tsLocal: (action, opts) => ipcRenderer.invoke('lumo:tsLocal', action, opts),
-  update: (url) => ipcRenderer.invoke('lumo:update', url),
+  update: (url, quiet) => ipcRenderer.invoke('lumo:update', url, quiet),
+  updateIdle: () => ipcRenderer.send('lumo:updateIdle'),
   onUpdateProgress: (cb) => {
     ipcRenderer.removeAllListeners('lumo:update-progress');
     ipcRenderer.on('lumo:update-progress', (_e, pct) => cb(pct));

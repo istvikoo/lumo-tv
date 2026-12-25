@@ -83,9 +83,13 @@ The repository is **public** since 2026-12-03, so are its releases.
   every user; on the Mi TV (Android 11) the settings switch then lists only user 10's copy (icon with a briefcase), so the permission
   never reaches user 0 and the button reopens the settings each time. Check: `cmd appops get --user 0 app.lumo.tv
   REQUEST_INSTALL_PACKAGES`. A reinstall drops the permission.
-- Mac: `lumo:update` in main.cjs (packaged app only, github.com URLs only): zip → `ditto -x -k` → `xattr -cr` → `codesign --verify`,
-  then a detached `sh` waits for Lumo to quit, moves `Lumo.app` to `Lumo.app.old`, copies the new one (restores the old on failure),
-  opens it. Squirrel/electron-updater would need a Developer ID.
+- Mac installs updates by itself: `prepareUpdate` (start, focus, every 30 min, not during a film) calls `lumo:update` with `quiet`
+  (packaged app only, github.com URLs only): zip → `ditto -x -k` → `.Lumo-update.app` next to `Lumo.app` → `xattr -cr` →
+  `codesign --verify`. On `will-quit` `desktop/swap.cjs` waits for Lumo to exit and swaps the apps with two renames (the old one is
+  restored on failure). Lumo quits for it when its window is closed, or (then it reopens behind other apps) after 5 minutes without
+  input on the Mac while nothing plays; both wait if the built-in TorrServer runs. The old prompt appears only if getting ready
+  failed or the version did not install. The button in Settings installs at once.
+  Squirrel/electron-updater would need a Developer ID.
 - Versions compare as numbers (`compareVersions`); bump `package.json` + `build.gradle` before a release; the tag must be pushed.
 
 ## Sync through Firebase (v0.27.0)

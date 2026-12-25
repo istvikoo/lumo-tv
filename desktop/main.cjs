@@ -1,5 +1,5 @@
 // Lumo for macOS: Electron shell around the same web UI as the Android TV app.
-const { app, BrowserWindow, ipcMain, net, shell, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, net, powerMonitor, shell, Menu } = require('electron');
 app.setName('Lumo');
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -46,6 +46,7 @@ function showWindow() {
   win.focus();
 }
 
+let firstWindow = true;
 function createWindow() {
   win = new BrowserWindow({
     width: 1440,
@@ -66,7 +67,10 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.once('ready-to-show', () => win.show());
+  // after an update while the Mac was idle: do not cover what is on the screen
+  const quiet = firstWindow && process.argv.includes('--lumo-background');
+  firstWindow = false;
+  win.once('ready-to-show', () => quiet ? win.showInactive() : win.show());
   win.webContents.on('did-navigate', () => { linksReady = film = false; });
   if (DEV_URL) win.loadURL(DEV_URL);
   else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
@@ -415,8 +419,8 @@ app.setAsDefaultProtocolClient('lumo');
 
 /* ---------------- in-app update (src/update.ts) ---------------- */
 
-// Lumo-mac.zip from a GitHub release → unpack → after Lumo quits, a detached shell swaps
-// Lumo.app (the old one is kept until the copy succeeds) and opens it again.
+// Mac: Lumo-mac.zip from a GitHub release is unpacked and checked next to Lumo.app while Lumo runs.
+// The apps are swapped when Lumo quits (swap.cjs): by the user, by the button, or while the Mac is idle.
 // Squirrel / electron-updater would need an Apple Developer ID signature; we are ad-hoc signed.
 const run = (cmd, args) =>
   new Promise((resolve, reject) =>
@@ -424,55 +428,88 @@ const run = (cmd, args) =>
   );
 
 const download = require('./download.cjs');
+const swap = require('./swap.cjs');
 let updating = false;
+let staging = null; // the promise of a running stage()
+let staged = null; // { url, app, fresh, open }: ready to replace Lumo.app
 
-ipcMain.handle('lumo:update', async (e, url) => {
+async function stage(url, appPath, onProgress) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
+  // same volume as Lumo.app: the swap is a rename
+  const fresh = path.join(path.dirname(appPath), '.Lumo-update.app');
+  try {
+    const file = path.join(tmp, 'Lumo-mac.zip');
+    await download(url, file, onProgress);
+    const unpacked = path.join(tmp, 'x');
+    await run('ditto', ['-x', '-k', file, unpacked]);
+    const app = path.join(unpacked, 'Lumo.app');
+    if (!fs.existsSync(path.join(app, 'Contents/MacOS'))) throw new Error('в архіві немає Lumo.app');
+    staged = null;
+    await fs.promises.rm(fresh, { recursive: true, force: true });
+    await run('ditto', [app, fresh]);
+    await run('xattr', ['-cr', fresh]);
+    await run('codesign', ['--verify', '--deep', '--strict', fresh]);
+    staged = { url, app: appPath, fresh, open: '' };
+  } catch (err) {
+    await fs.promises.rm(fresh, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  } finally {
+    await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+  }
+}
+
+app.on('will-quit', () => {
+  if (staged) swap(process.pid, staged.app, staged.fresh, staged.open).unref();
+});
+
+/** `quiet` (Mac): only get it ready, Lumo keeps running. */
+ipcMain.handle('lumo:update', async (e, url, quiet) => {
   if (updating) return { error: 'Оновлення вже завантажується' };
   if (!app.isPackaged) return { error: 'Оновлення працює лише у зібраному Lumo.app' };
   if (!/^https:\/\/github\.com\//.test(url)) return { error: 'Невідоме посилання на оновлення' };
-  const appPath = path.resolve(process.execPath, '../../..');
+  // on a Mac the window can be closed during the download
+  const onProgress = pct => !e.sender.isDestroyed() && e.sender.send('lumo:update-progress', pct);
   if (!WIN) {
+    const appPath = path.resolve(process.execPath, '../../..');
     if (!appPath.endsWith('.app')) return { error: 'Не знайдено Lumo.app' };
     try {
       fs.accessSync(path.dirname(appPath), fs.constants.W_OK);
     } catch {
       return { error: 'Немає права змінювати ' + path.dirname(appPath) };
     }
+    try {
+      if (staged?.url !== url) await (staging ??= stage(url, appPath, onProgress).finally(() => { staging = null; }));
+      if (!quiet) {
+        staged.open = 'front';
+        setTimeout(() => app.quit(), 300);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { error: 'Не вдалося оновити: ' + (err && err.message) };
+    }
   }
   updating = true;
   let tmp;
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
-    const file = path.join(tmp, WIN ? 'Lumo-Setup.exe' : 'Lumo-mac.zip');
-    await download(url, file, pct => e.sender.send('lumo:update-progress', pct));
-    if (WIN) {
-      // NSIS closes Lumo and restarts it after installation.
-      spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
-      setTimeout(() => app.quit(), 500);
-      return { ok: true };
-    }
-    const unpacked = path.join(tmp, 'x');
-    await run('ditto', ['-x', '-k', file, unpacked]);
-    const fresh = path.join(unpacked, 'Lumo.app');
-    if (!fs.existsSync(path.join(fresh, 'Contents/MacOS'))) throw new Error('в архіві немає Lumo.app');
-    await run('xattr', ['-cr', fresh]);
-    await run('codesign', ['--verify', '--deep', '--strict', fresh]);
-    const script =
-      'while kill -0 "$PID" 2>/dev/null; do sleep 0.3; done; ' +
-      'rm -rf "$OLD"; mv "$APP" "$OLD" && if ditto "$NEW" "$APP"; then rm -rf "$OLD"; else rm -rf "$APP"; mv "$OLD" "$APP"; fi; ' +
-      'open "$APP"; rm -rf "$TMP"';
-    spawn('/bin/sh', ['-c', script], {
-      detached: true,
-      stdio: 'ignore',
-      env: { ...process.env, PID: String(process.pid), APP: appPath, OLD: appPath + '.old', NEW: fresh, TMP: tmp },
-    }).unref();
-    setTimeout(() => app.quit(), 300);
+    const file = path.join(tmp, 'Lumo-Setup.exe');
+    await download(url, file, onProgress);
+    // NSIS closes Lumo and restarts it after installation.
+    spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    setTimeout(() => app.quit(), 500);
     return { ok: true };
   } catch (err) {
     updating = false;
     if (tmp) await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     return { error: 'Не вдалося оновити: ' + (err && err.message) };
   }
+});
+
+// The page asks while nothing plays. An external player may still read from the built-in TorrServer.
+ipcMain.on('lumo:updateIdle', () => {
+  if (!staged || ts.proc || embedded.size || powerMonitor.getSystemIdleTime() < 5 * 60) return;
+  staged.open = 'back';
+  app.quit();
 });
 
 /* ---------------- lifecycle ---------------- */
@@ -483,5 +520,5 @@ app.whenReady().then(() => {
   app.on('activate', showWindow);
 });
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' || (staged && !ts.proc)) app.quit();
 });

@@ -61,6 +61,33 @@ app.whenReady().then(async () => {
   assert.equal(await run('promptTest.checkUpdate().then(r => r.version)'), '1.12.0');
   await run("window.lumo.fetch = async () => ({ status: 200, text: '[]' }); true");
   assert.equal(await run('promptTest.checkUpdate()'), null);
+  // Mac: the update gets ready without a question and is installed when nobody is there.
+  const mac = async (update, prepared = '') => {
+    await page.loadFile('../src/styles.css');
+    await page.executeJavaScript(`
+      document.body.innerHTML = '<div id="app"></div>';
+      window.calls = [];
+      window.tick = null;
+      window.setInterval = cb => { tick = cb; return 1; };
+      window.lumo = { os: 'darwin', update: async (url, quiet) => { calls.push([url, quiet]); return ${update}; },
+        updateIdle: () => calls.push('idle') };
+      localStorage.setItem('update', JSON.stringify({ version: '1.1.0', at: Date.now(), notes: '', url: 'mock' }));
+      localStorage.setItem('update-prepared', '${prepared}');
+      ${code}
+      promptTest.startUpdates();
+      new Promise(r => setTimeout(r, 50));
+    `);
+    return run('({ calls, prompt: !!document.querySelector(".update-prompt") })');
+  };
+  assert.deepEqual(await mac('{ ok: true }'), { calls: [['mock', true]], prompt: false });
+  await run('document.body.insertAdjacentHTML("beforeend", "<div class=modal-overlay></div>"); tick()');
+  assert.equal(await run('calls.length'), 1, 'does not restart under an open dialog');
+  await run('document.querySelector(".modal-overlay").remove(); tick()');
+  assert.equal(await run('calls[1]'), 'idle');
+  assert.deepEqual(await mac('{ error: "offline" }'), { calls: [['mock', true]], prompt: true });
+  await run('tick()');
+  assert.equal(await run('calls.length'), 1, 'nothing is ready to install');
+  assert.deepEqual(await mac('{ ok: true }', '1.1.0'), { calls: [], prompt: true }, 'a failed swap is not repeated');
   console.log('Update prompt passed');
   app.quit();
 }).catch(e => { console.error(e); app.exit(1); });

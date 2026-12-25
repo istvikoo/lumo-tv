@@ -66,9 +66,31 @@ export function autoCheck() {
 
 /**
  * Download and install. Android: the system installer opens (first time: a screen to allow
- * installs from Lumo). Mac: Lumo.app is replaced and restarted.
+ * installs from Lumo). Mac: Lumo.app is replaced and restarted, at once if prepareUpdate() got it ready.
  */
 export async function installUpdate(rel: Release, onProgress: (pct: number) => void): Promise<void> {
   if (!updater.install) throw new Error(t('Оновлення тут не підтримується'));
   await updater.install(rel.url, onProgress);
+}
+
+/** Mac only: updates install themselves. */
+export const silent = 'prepare' in updater && updater.prepare ? { prepare: updater.prepare, installIdle: updater.installIdle } : null;
+
+// Got ready before this start, but still not installed: the swap failed. Ask instead of downloading it forever.
+const PREPARED = 'update-prepared';
+const stuck = localStorage.getItem(PREPARED);
+let failedAt = 0;
+
+/** true = the update is ready and needs no question */
+export async function prepareUpdate(rel: Release): Promise<boolean> {
+  if (!silent || stuck === rel.version || Date.now() - failedAt < UPDATE_INTERVAL) return false;
+  try {
+    await silent.prepare(rel.url);
+    localStorage.setItem(PREPARED, rel.version);
+    return true;
+  } catch (e: any) {
+    failedAt = Date.now();
+    log('warn', 'silent update failed', e?.message || String(e));
+    return false;
+  }
 }
