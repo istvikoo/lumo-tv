@@ -357,6 +357,8 @@ export const EN: Record<string, string> = {
   'Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.': 'Badges 4K, FHD, HD, SD — the best release found; TC, TS, CAM — recorded in a cinema. No extra requests.',
   'Позначку знято': 'Mark removed',
   'Показати всі': 'Show all',
+  'Прокрутити ліворуч': 'Scroll left',
+  'Прокрутити праворуч': 'Scroll right',
   'Помилка {0}: {1}': 'Error {0}: {1}',
   'Популярні': 'Popular',
   'Популярні мультсеріали': 'Popular animated series',

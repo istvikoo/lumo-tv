@@ -403,6 +403,10 @@ function anyAbove(p: HTMLElement, el: HTMLElement, top: number): boolean {
   return false;
 }
 
+export function scrollRowTo(row: HTMLElement, left: number, smooth: boolean) {
+  scrollTo(row, 'scrollLeft', left, smooth);
+}
+
 function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boolean) {
   const m = Math.min(pr.width * 0.08, 80);
   const left = r.left - pr.left + p.scrollLeft;
@@ -410,7 +414,7 @@ function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boole
   let to = from;
   if (left - to < m) to = left - m;
   else if (left + r.width - to > pr.width - m) to = left + r.width - (pr.width - m);
-  if (to !== from) scrollTo(p, 'scrollLeft', to, smooth);
+  if (to !== from) scrollRowTo(p, to, smooth);
 }
 
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */

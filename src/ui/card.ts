@@ -1,4 +1,6 @@
 import { isTouch } from '../platforms/detect';
+import { isWindows } from '../platforms';
+import { installWindowsRow } from './windowsRow';
 import { setPoster } from '../proxyImages';
 import { h, append, toast } from './dom';
 import { img, type Row } from '../api/tmdb';
@@ -233,7 +235,9 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
         h('h2', null, h('button', { f: true, class: 'row-all', onclick: all }, title + ' ›')),
       )
     : h('h2', null, title);
-  return h('section', { class: 'row' }, head, scroller);
+  const section = h('section', { class: 'row' }, head, scroller);
+  if (isWindows) installWindowsRow(section, scroller, track);
+  return section;
 }
 
 export function gridEl(list: Card[], hold?: Hold): HTMLElement {

@@ -344,6 +344,65 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .p-desktop .details-scroll { overflow-y: auto; }
 .p-desktop .row-scroll { overflow-x: auto; scrollbar-width: none; }
 .p-desktop .row-scroll::-webkit-scrollbar { display: none; }
+/* Reserve the poster's footprint. Resize the image itself so Chromium paints
+   from the source instead of stretching a cached layer of the whole card. */
+.p-windows .card.focused { transform: none; }
+.p-windows .card:has(> .poster)::before {
+  content: '';
+  display: block;
+  padding-top: calc(150% - .75rem);
+  border-block: .25rem solid transparent;
+}
+.p-windows .card > .poster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  margin-top: 0;
+}
+.p-windows:not(.economy) .card.focused > .poster {
+  width: 104.5%;
+  left: -2.25%;
+  margin-top: -4.5%;
+  padding-top: calc(156.75% - .75rem);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .p-windows:not(.economy) .card > .poster {
+    transition: width 170ms var(--ease), left 170ms var(--ease),
+                margin-top 170ms var(--ease), padding-top 170ms var(--ease);
+  }
+}
+.win-row { position: relative; }
+.win-row .row-scroll { position: relative; }
+.win-row .poster img { -webkit-user-drag: none; }
+.win-row .dragging, .win-row .dragging * { cursor: grabbing; }
+.win-row-arrow {
+  position: absolute;
+  z-index: 4;
+  width: 3rem;
+  border: 0;
+  padding: 0;
+  color: white;
+  background: radial-gradient(ellipse 1.5rem 2.4rem at center, rgba(0,0,0,.58), transparent 100%);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms, color 120ms;
+}
+.win-row-prev { left: 0; }
+.win-row-next { right: 0; }
+.win-row-arrow::before {
+  content: '';
+  display: inline-block;
+  width: 1rem;
+  height: 1rem;
+  border: solid currentColor;
+  border-width: .28rem .28rem 0 0;
+  transform: rotate(45deg);
+  filter: drop-shadow(0 1px 3px #000);
+}
+.win-row-prev::before { transform: rotate(-135deg); }
+.win-row:hover .row-scroll:not(.dragging) ~ .win-row-arrow:not([hidden]) { opacity: 1; pointer-events: auto; }
+.win-row-arrow:hover { color: var(--accent); }
 .p-desktop ::-webkit-scrollbar { width: 8px; }
 .p-desktop ::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 4px; }
 .p-desktop .f:hover { cursor: pointer; }
@@ -715,7 +774,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .rows, .row-scroll { will-change: scroll-position; }
 /* Only promote the strip during horizontal navigation. Promoting each row
    on the way down costs frames on Android TV. */
-html:not(.m-touch):not(.economy) .card.focused,
+html:not(.p-windows):not(.m-touch):not(.economy) .card.focused,
 .p-android.m-remote:not(.economy) .row-track.traversing > .card { will-change: transform; }
 .p-android.m-remote .tint { contain: strict; isolation: isolate; }
 .btn, .chip, .field, .titem, .ep-btn, .key, .menu-item, .upd-card {

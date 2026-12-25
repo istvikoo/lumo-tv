@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { partition: 'motion-test' } });
+  // Offscreen rendering keeps animation frames running in the hidden test window.
+  const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { partition: 'motion-test', offscreen: true } });
   const page = win.webContents;
   await page.loadURL('about:blank');
   await page.insertCSS(fs.readFileSync('src/styles.css', 'utf8'));
@@ -28,10 +29,15 @@ app.whenReady().then(async () => {
       document.querySelector('.menu').classList.add('open');
       const opened = bounds('.menu');
       document.querySelector('#app').innerHTML = '<div class="screen details"><div class="details-scroll"></div></div>';
+      const card = document.createElement('div');
+      card.className = 'card focused';
+      document.body.append(card);
+      const style = getComputedStyle(card);
       return [closed, opened, bounds('.details-scroll'), bounds('.back-btn')[0],
-        getComputedStyle(document.body, '::before').content !== 'none'];
+        getComputedStyle(document.body, '::before').content !== 'none',
+        style.transform === 'none' && style.willChange === 'auto'];
     })()`);
-    assert.deepEqual(layout, [[top, 0], [top, 0], [top, 0], top + 10, top > 0], os);
+    assert.deepEqual(layout, [[top, 0], [top, 0], [top, 0], top + 10, top > 0, os === 'win32'], os);
   }
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-desktop';
@@ -138,6 +144,8 @@ app.whenReady().then(async () => {
       import { openSection } from './src/screens/sections';
       import { openDetails } from './src/screens/details';
       import { openAll } from './src/screens/all';
+      import { rowEl } from './src/ui/card';
+      window.rowEl = rowEl;
       import { focusEl } from './src/nav';
       import { back, current } from './src/router';
       import { saveSettings, write } from './src/store';
@@ -257,5 +265,93 @@ app.whenReady().then(async () => {
   assert.deepEqual(report.recovered, ['Film 1', 'Film 5']);
   assert.equal(report.errors, 1);
   assert.deepEqual(report.pending, [1, 1, 0, 1, 0]);
+
+  // Reload the modules after setting the preload OS, as in a fresh desktop window.
+  const run = script => page.executeJavaScript(script);
+  const waitFor = async condition => {
+    for (let i = 0; i < 100; i++) {
+      if (await run(condition)) return;
+      await new Promise(resolve => setTimeout(resolve, 16));
+    }
+    assert.fail(condition);
+  };
+  for (const os of ['darwin', 'win32']) {
+    await page.loadURL('about:blank');
+    await page.insertCSS(fs.readFileSync('src/styles.css', 'utf8'));
+    const point = await run(`
+      window.lumo = { os: '${os}' };
+      Object.defineProperty(window, 'localStorage', { value: {
+        getItem(k) { return this[k] ?? null }, setItem(k,v) { this[k] = String(v) }, removeItem(k) { delete this[k] }
+      } });
+      ${screens}
+      ${platform}
+      document.body.innerHTML = '<div id="app"><div class="screen with-menu"><div class="rows content"></div></div></div>';
+      const cards = Array.from({ length: 20 }, (_, i) => ({ type: 'movie', id: i + 1, title: 'Film ' + i }));
+      const row = rowEl('Home', cards, undefined, () => {});
+      document.querySelector('.rows').append(row);
+      const scroller = row.querySelector('.row-scroll');
+      const prev = row.querySelector('.win-row-prev'), next = row.querySelector('.win-row-next');
+      const visible = el => el && el.offsetWidth && getComputedStyle(el).visibility === 'visible'
+        && Number(getComputedStyle(el).opacity) > 0;
+      const wheel = shiftKey => !scroller.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, shiftKey, deltaY: 120
+      }));
+      let clicks = 0;
+      const card = row.querySelector('.card');
+      const measure = () => [
+        card.querySelector('.poster').getBoundingClientRect().width,
+        card.querySelector('.card-title').getBoundingClientRect().top,
+        card.nextElementSibling.getBoundingClientRect().left,
+        row.offsetHeight,
+      ];
+      row.querySelector('.row-track').addEventListener('click', event => {
+        event.stopPropagation();
+        clicks++;
+      }, true);
+      const rect = card.getBoundingClientRect();
+      ({ x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) })
+    `);
+    const mouse = (type, dx = 0) => page.sendInputEvent({
+      type, x: point.x + dx, y: point.y, button: 'left', clickCount: 1,
+    });
+    assert.equal(await run('wheel(false)'), false, 'plain wheel');
+    assert.equal(await run('scroller.scrollLeft'), 0);
+    if (os === 'darwin') {
+      assert.equal(await run('!!prev || !!next || wheel(true)'), false);
+    } else {
+      assert.equal(await run('!!visible(next)'), false);
+      mouse('mouseMove');
+      await waitFor('visible(next)');
+      const before = await run('measure()');
+      await run("card.classList.add('focused')");
+      await waitFor('measure()[0] > card.clientWidth * 1.04');
+      const after = await run('measure()');
+      assert.deepEqual(after.slice(1), before.slice(1), 'zoom keeps caption, neighbour and row stable');
+      await run("card.classList.remove('focused')");
+      assert.ok(await run("getComputedStyle(next).backgroundImage.startsWith('radial-gradient')"));
+      assert.equal(await run('!!visible(prev)'), false);
+      await run('next.click()');
+      await waitFor('scroller.scrollLeft > scroller.clientWidth / 2 && visible(prev)');
+      await run('prev.click()');
+      await waitFor('scroller.scrollLeft === 0');
+      assert.equal(await run('wheel(true)'), true);
+      await waitFor('scroller.scrollLeft > 0');
+      await run('scroller.scrollLeft = scroller.scrollWidth');
+      await waitFor('next.hidden && !prev.hidden');
+      await run('scroller.scrollLeft = 0');
+    }
+    mouse('mouseDown');
+    mouse('mouseMove', -40);
+    if (os === 'win32') await waitFor('scroller.scrollLeft > 0');
+    mouse('mouseUp', -40);
+    if (os === 'win32') await waitFor('!scroller.classList.contains("dragging")');
+    else await waitFor('clicks === 1');
+    assert.equal(await run('clicks'), os === 'win32' ? 0 : 1, os);
+    if (os === 'darwin') assert.equal(await run('scroller.scrollLeft'), 0);
+    await run('scroller.scrollLeft = 0');
+    mouse('mouseDown');
+    mouse('mouseUp');
+    await waitFor(os === 'win32' ? 'clicks === 1' : 'clicks === 2');
+  }
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

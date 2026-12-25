@@ -8,6 +8,7 @@ export type { Place } from './core/playback/types';
 export { LOCAL_TS_ENABLED, canLocalTs, localTs } from './platforms/desktop/torrserver';
 
 document.documentElement.classList.add('p-' + platform);
+if (isWindows) document.documentElement.classList.add('p-windows');
 if (isDesktop && !isWindows) document.documentElement.classList.add('p-macos');
 
 /**
