@@ -1,7 +1,27 @@
 import { t } from '../i18n';
-import { isWindows } from '../platforms';
+import { isDesktop, isWindows } from '../platforms';
 import { scrollRowTo, stopRowGlide } from '../nav';
 import { h } from './dom';
+
+/** Some mouse drivers on macOS send Shift+wheel as a plain vertical one. */
+function shiftWheel(e: WheelEvent) {
+  if (!e.shiftKey || e.ctrlKey || !e.cancelable || e.defaultPrevented) return;
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const row = (e.target as Element).closest('.win-row')?.querySelector<HTMLElement>('.row-scroll');
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  e.preventDefault();
+  scrollRowTo(row, row.scrollLeft + e.deltaY, false);
+}
+
+// A blocking wheel listener delays the start of every swipe, so keep it only while Shift is held.
+if (isDesktop && !isWindows) {
+  const onShift = (e: KeyboardEvent) => {
+    if (e.shiftKey) window.addEventListener('wheel', shiftWheel, { passive: false });
+    else window.removeEventListener('wheel', shiftWheel);
+  };
+  window.addEventListener('keydown', onShift, true);
+  window.addEventListener('keyup', onShift, true);
+}
 
 /** Arrows, dragging and Shift+wheel for a row on Windows and macOS. */
 export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, track: HTMLElement) {
@@ -69,31 +89,27 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
     scrollRowTo(scroller, scroller.scrollLeft + delta * unit, false);
   }
 
-  /**
-   * macOS scrolls the row itself for a trackpad, a Magic Mouse and Shift+wheel (the system turns
-   * it into deltaX), with its own inertia and direction. Step in only where it would not.
-   */
-  function macWheel(e: WheelEvent) {
-    if (e.ctrlKey) return; // pinch
-    if (drag && moved) {
-      // a finger sliding over the Magic Mouse while its button is held
-      if (e.cancelable) e.preventDefault();
-      return;
-    }
-    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    if (sideways) stopRowGlide(scroller);
+  const sideways = (e: WheelEvent) => !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY);
+  /** The arrows lie over the scroller, not in it: nothing scrolls sideways under the pointer there. */
+  function arrowWheel(e: WheelEvent) {
     // Not cancelable: this gesture is already being scrolled natively.
-    if (!e.cancelable || !max()) return;
-    let delta = 0;
-    // The arrows lie over the scroller, not in it: nothing scrolls sideways under the pointer there.
-    if (sideways) delta = (e.target as Element).closest('.win-row-arrow') ? e.deltaX : 0;
-    // Some mouse drivers send Shift+wheel as a plain vertical one.
-    else if (e.shiftKey) delta = e.deltaY;
-    if (!delta) return;
+    if (!sideways(e) || !e.cancelable || (drag && moved)) return;
     e.preventDefault();
-    scrollRowTo(scroller, scroller.scrollLeft + delta, false);
+    scrollRowTo(scroller, scroller.scrollLeft + e.deltaX, false);
   }
-  section.addEventListener('wheel', isWindows ? windowsWheel : macWheel, { passive: false });
+  /** A finger sliding over the Magic Mouse while its button is held. */
+  function dragWheel(e: WheelEvent) {
+    if (moved && e.cancelable) e.preventDefault();
+  }
+
+  if (isWindows) section.addEventListener('wheel', windowsWheel, { passive: false });
+  else {
+    // macOS scrolls the row itself for a trackpad, a Magic Mouse and Shift+wheel (the system turns
+    // it into deltaX), with its own inertia and direction. Passive, so that it never waits for us.
+    section.addEventListener('wheel', (e) => { if (sideways(e)) stopRowGlide(scroller); }, { passive: true });
+    prev.addEventListener('wheel', arrowWheel, { passive: false });
+    next.addEventListener('wheel', arrowWheel, { passive: false });
+  }
   scroller.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     moved = false;
@@ -104,6 +120,7 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
     const target = (e.target as Element).closest('.card') ?? scroller;
     target.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, left: scroller.scrollLeft, last: e.clientX, time: e.timeStamp, speed: 0 };
+    if (!isWindows) section.addEventListener('wheel', dragWheel, { passive: false });
   });
   scroller.addEventListener('pointermove', (e) => {
     if (!drag || drag.id !== e.pointerId) return;
@@ -125,6 +142,7 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
       snap(scroller.scrollLeft + Math.max(-limit, Math.min(limit, speed * 140)));
     }
     scroller.classList.remove('dragging');
+    section.removeEventListener('wheel', dragWheel);
     drag = undefined;
   }
   scroller.addEventListener('pointerup', finish);

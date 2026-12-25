@@ -333,6 +333,24 @@ app.whenReady().then(async () => {
     await waitFor('scroller.scrollLeft > scroller.clientWidth / 2 && visible(prev)');
     await run('prev.click()');
     await waitFor('scroller.scrollLeft === 0');
+    // Chromium waits for a blocking listener before it starts a swipe: on a Mac there must be none at rest.
+    const blocking = async () => {
+      const { result } = await page.debugger.sendCommand('Runtime.evaluate', { expression: '[window, document, scroller, row]' });
+      let count = 0;
+      for (let i = 0; i < 4; i++) {
+        const target = await page.debugger.sendCommand('Runtime.callFunctionOn', {
+          objectId: result.objectId, functionDeclaration: `function () { return this[${i}] }` });
+        const { listeners } = await page.debugger.sendCommand('DOMDebugger.getEventListeners', { objectId: target.result.objectId });
+        count += listeners.filter(l => l.type === 'wheel' && !l.passive).length;
+      }
+      return count;
+    };
+    const shift = type => run(`document.body.dispatchEvent(new KeyboardEvent('${type}', {
+      bubbles: true, key: 'Shift', shiftKey: ${type === 'keydown'} })), 0`);
+    page.debugger.attach();
+    assert.equal(await blocking(), os === 'win32' ? 1 : 0, os + ' wheel at rest');
+    await shift('keydown');
+    assert.equal(await blocking(), 1, os + ' wheel with Shift');
     assert.equal(await run('wheel(true)'), true);
     await waitFor('scroller.scrollLeft > 0');
     await run('scroller.scrollLeft = scroller.scrollWidth');
@@ -354,6 +372,8 @@ app.whenReady().then(async () => {
       assert.deepEqual(await wheelAt('card', { deltaY: 30, ctrlKey: true, shiftKey: true }), [false, 100], 'pinch');
       assert.deepEqual(await wheelAt('next', { deltaX: 30 }), [true, 130], 'swipe over an arrow');
       assert.deepEqual(await wheelAt('next', { deltaY: 30 }), [false, 100], 'vertical over an arrow');
+      await shift('keyup');
+      assert.equal(await blocking(), 0, 'Shift released');
       await run('scroller.scrollLeft = 0');
       // Real input: Chromium scrolls the row by itself, exactly once.
       page.sendInputEvent({ type: 'mouseWheel', x: point.x, y: point.y, deltaX: -60, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
@@ -387,6 +407,8 @@ app.whenReady().then(async () => {
     }
     mouse('mouseUp', -40);
     await waitFor('!scroller.classList.contains("dragging")');
+    assert.equal(await blocking(), os === 'win32' ? 1 : 0, os + ' wheel after a drag');
+    page.debugger.detach();
     assert.equal(await run('clicks'), 0, os);
     await run('scroller.scrollLeft = 0');
     mouse('mouseDown');
