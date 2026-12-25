@@ -316,42 +316,82 @@ app.whenReady().then(async () => {
     });
     assert.equal(await run('wheel(false)'), false, 'plain wheel');
     assert.equal(await run('scroller.scrollLeft'), 0);
-    if (os === 'darwin') {
-      assert.equal(await run('!!prev || !!next || wheel(true)'), false);
-    } else {
-      assert.equal(await run('!!visible(next)'), false);
-      mouse('mouseMove');
-      await waitFor('visible(next)');
+    assert.equal(await run('!!visible(next)'), false);
+    mouse('mouseMove');
+    await waitFor('visible(next)');
+    if (os === 'win32') {
       const before = await run('measure()');
       await run("card.classList.add('focused')");
       await waitFor('measure()[0] > card.clientWidth * 1.04');
       const after = await run('measure()');
       assert.deepEqual(after.slice(1), before.slice(1), 'zoom keeps caption, neighbour and row stable');
       await run("card.classList.remove('focused')");
-      assert.ok(await run("getComputedStyle(next).backgroundImage.startsWith('radial-gradient')"));
-      assert.equal(await run('!!visible(prev)'), false);
-      await run('next.click()');
-      await waitFor('scroller.scrollLeft > scroller.clientWidth / 2 && visible(prev)');
-      await run('prev.click()');
-      await waitFor('scroller.scrollLeft === 0');
-      assert.equal(await run('wheel(true)'), true);
-      await waitFor('scroller.scrollLeft > 0');
-      await run('scroller.scrollLeft = scroller.scrollWidth');
-      await waitFor('next.hidden && !prev.hidden');
+    }
+    assert.ok(await run("getComputedStyle(next).backgroundImage.startsWith('radial-gradient')"));
+    assert.equal(await run('!!visible(prev)'), false);
+    await run('next.click()');
+    await waitFor('scroller.scrollLeft > scroller.clientWidth / 2 && visible(prev)');
+    await run('prev.click()');
+    await waitFor('scroller.scrollLeft === 0');
+    assert.equal(await run('wheel(true)'), true);
+    await waitFor('scroller.scrollLeft > 0');
+    await run('scroller.scrollLeft = scroller.scrollWidth');
+    await waitFor('next.hidden && !prev.hidden');
+    await run('scroller.scrollLeft = 0');
+    await waitFor('prev.hidden');
+    if (os === 'darwin') {
+      // [default prevented, scrollLeft after our handler] for a synthetic event, which scrolls nothing natively
+      const wheelAt = (target, init) => run(`(() => {
+        scroller.scrollLeft = 100;
+        const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...${JSON.stringify(init)} });
+        ${target}.dispatchEvent(event);
+        return [event.defaultPrevented, scroller.scrollLeft];
+      })()`);
+      assert.deepEqual(await wheelAt('card', { deltaX: 30, deltaY: 4 }), [false, 100], 'trackpad stays native');
+      assert.deepEqual(await wheelAt('card', { deltaX: 30, shiftKey: true }), [false, 100], 'system Shift+wheel stays native');
+      assert.deepEqual(await wheelAt('card', { deltaY: 30, shiftKey: true }), [true, 130], 'Shift+wheel left vertical');
+      assert.deepEqual(await wheelAt('card', { deltaY: 30, shiftKey: true, cancelable: false }), [false, 100], 'native gesture under way');
+      assert.deepEqual(await wheelAt('card', { deltaY: 30, ctrlKey: true, shiftKey: true }), [false, 100], 'pinch');
+      assert.deepEqual(await wheelAt('next', { deltaX: 30 }), [true, 130], 'swipe over an arrow');
+      assert.deepEqual(await wheelAt('next', { deltaY: 30 }), [false, 100], 'vertical over an arrow');
       await run('scroller.scrollLeft = 0');
+      // Real input: Chromium scrolls the row by itself, exactly once.
+      page.sendInputEvent({ type: 'mouseWheel', x: point.x, y: point.y, deltaX: -60, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
+      await waitFor('scroller.scrollLeft > 0');
+      await new Promise(resolve => setTimeout(resolve, 300));
+      assert.equal(await run('scroller.scrollLeft'), 60, 'native horizontal scrolling is not doubled');
+      // ...and a small step takes over from a running glide.
+      await run('scroller.scrollLeft = 0; next.click()');
+      await waitFor('scroller.scrollLeft > 20');
+      const stopped = await run(`(() => {
+        card.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX: 1 }));
+        return scroller.scrollLeft;
+      })()`);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      assert.equal(await run('scroller.scrollLeft'), stopped);
+      await run('scroller.scrollLeft = 0');
+      // Control+click opens the menu and must not start a drag.
+      assert.equal(await run(`(() => {
+        const event = (type, x) => card.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, pointerType: 'mouse', pointerId: 1, button: 0, ctrlKey: true, clientX: x }));
+        event('pointerdown', 300); event('pointermove', 200); event('pointerup', 200);
+        return scroller.scrollLeft;
+      })()`), 0);
     }
     mouse('mouseDown');
     mouse('mouseMove', -40);
-    if (os === 'win32') await waitFor('scroller.scrollLeft > 0');
+    await waitFor('scroller.scrollLeft > 0');
+    if (os === 'darwin') {
+      assert.equal(await run(`!card.dispatchEvent(new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaX: 5 }))`), true, 'Magic Mouse while dragging');
+    }
     mouse('mouseUp', -40);
-    if (os === 'win32') await waitFor('!scroller.classList.contains("dragging")');
-    else await waitFor('clicks === 1');
-    assert.equal(await run('clicks'), os === 'win32' ? 0 : 1, os);
-    if (os === 'darwin') assert.equal(await run('scroller.scrollLeft'), 0);
+    await waitFor('!scroller.classList.contains("dragging")');
+    assert.equal(await run('clicks'), 0, os);
     await run('scroller.scrollLeft = 0');
     mouse('mouseDown');
     mouse('mouseUp');
-    await waitFor(os === 'win32' ? 'clicks === 1' : 'clicks === 2');
+    await waitFor('clicks === 1');
   }
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

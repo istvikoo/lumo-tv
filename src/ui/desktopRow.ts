@@ -1,9 +1,13 @@
 import { t } from '../i18n';
-import { scrollRowTo } from '../nav';
+import { isWindows } from '../platforms';
+import { scrollRowTo, stopRowGlide } from '../nav';
 import { h } from './dom';
 
-export function installWindowsRow(section: HTMLElement, scroller: HTMLElement, track: HTMLElement) {
+/** Arrows, dragging and Shift+wheel for a row on Windows and macOS. */
+export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, track: HTMLElement) {
   section.classList.add('win-row');
+  let drag: { id: number; x: number; left: number; last: number; time: number; speed: number } | undefined;
+  let moved = false;
   const max = () => Math.max(0, scroller.scrollWidth - scroller.clientWidth);
   const stride = () => {
     const first = track.firstElementChild;
@@ -55,7 +59,7 @@ export function installWindowsRow(section: HTMLElement, scroller: HTMLElement, t
   new MutationObserver(layout).observe(track, { childList: true });
   scroller.addEventListener('scroll', edges, { passive: true });
 
-  section.addEventListener('wheel', (e) => {
+  function windowsWheel(e: WheelEvent) {
     // Chromium can already translate Shift+wheel into a horizontal delta.
     if (!e.shiftKey || e.ctrlKey || !max()) return;
     const delta = e.deltaX || e.deltaY;
@@ -63,14 +67,38 @@ export function installWindowsRow(section: HTMLElement, scroller: HTMLElement, t
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? scroller.clientWidth : 1;
     scrollRowTo(scroller, scroller.scrollLeft + delta * unit, false);
-  }, { passive: false });
+  }
 
-  let drag: { id: number; x: number; left: number; last: number; time: number; speed: number } | undefined;
-  let moved = false;
+  /**
+   * macOS scrolls the row itself for a trackpad, a Magic Mouse and Shift+wheel (the system turns
+   * it into deltaX), with its own inertia and direction. Step in only where it would not.
+   */
+  function macWheel(e: WheelEvent) {
+    if (e.ctrlKey) return; // pinch
+    if (drag && moved) {
+      // a finger sliding over the Magic Mouse while its button is held
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    if (sideways) stopRowGlide(scroller);
+    // Not cancelable: this gesture is already being scrolled natively.
+    if (!e.cancelable || !max()) return;
+    let delta = 0;
+    // The arrows lie over the scroller, not in it: nothing scrolls sideways under the pointer there.
+    if (sideways) delta = (e.target as Element).closest('.win-row-arrow') ? e.deltaX : 0;
+    // Some mouse drivers send Shift+wheel as a plain vertical one.
+    else if (e.shiftKey) delta = e.deltaY;
+    if (!delta) return;
+    e.preventDefault();
+    scrollRowTo(scroller, scroller.scrollLeft + delta, false);
+  }
+  section.addEventListener('wheel', isWindows ? windowsWheel : macWheel, { passive: false });
   scroller.addEventListener('pointerdown', (e) => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     moved = false;
-    if (!max()) return;
+    // Control+click is the right button on a Mac.
+    if (!max() || (!isWindows && e.ctrlKey)) return;
     scrollRowTo(scroller, scroller.scrollLeft, false);
     // Keep ordinary clicks on the card even if its lazy poster gets replaced.
     const target = (e.target as Element).closest('.card') ?? scroller;

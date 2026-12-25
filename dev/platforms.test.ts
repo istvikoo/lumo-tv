@@ -121,7 +121,7 @@ async function session(os: string) {
   const reply = await player.play('stream', 'title', 0, p => events.push(String(p.position)));
   assert.deepEqual(reply, result);
   assert.deepEqual(events, os === 'android' ? ['p-android', '2000', 'removed']
-    : os === 'darwin' ? ['p-desktop', 'p-macos'] : ['p-desktop']);
+    : os === 'darwin' ? ['p-desktop', 'p-macos'] : ['p-desktop', 'p-windows']);
   if (os === 'android') {
     const received: unknown[] = [];
     let timeout!: () => void;

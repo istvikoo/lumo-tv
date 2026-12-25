@@ -18,6 +18,7 @@
 | Особливості Windows та macOS | `src/platforms/desktop/windows.ts`, `macos.ts` |
 | Перегляд у браузері | `src/platforms/web/player.ts` |
 | Рядки вибору плеєра | `src/ui/playerSettings.ts` |
+| Стрілки, перетягування і Shift + колесо в рядах (Windows, macOS) | `src/ui/desktopRow.ts` |
 | Порівняння версій і пошук релізу | `src/core/updates.ts` |
 | Завантаження списку релізів і кеш | `src/update.ts` |
 | Вибір пакета та встановлення | `src/platforms/update.ts`, адаптери Android і Electron |

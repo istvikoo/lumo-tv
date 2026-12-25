@@ -1,6 +1,6 @@
 import { isTouch } from '../platforms/detect';
-import { isWindows } from '../platforms';
-import { installWindowsRow } from './windowsRow';
+import { isDesktop } from '../platforms';
+import { installDesktopRow } from './desktopRow';
 import { setPoster } from '../proxyImages';
 import { h, append, toast } from './dom';
 import { img, type Row } from '../api/tmdb';
@@ -236,7 +236,7 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
       )
     : h('h2', null, title);
   const section = h('section', { class: 'row' }, head, scroller);
-  if (isWindows) installWindowsRow(section, scroller, track);
+  if (isDesktop) installDesktopRow(section, scroller, track);
   return section;
 }
 

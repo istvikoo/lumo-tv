@@ -371,6 +371,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
                 margin-top 170ms var(--ease), padding-top 170ms var(--ease);
   }
 }
+/* Mouse scrolling of a row, Windows and macOS (ui/desktopRow.ts). */
 .win-row { position: relative; }
 .win-row .row-scroll { position: relative; }
 .win-row .poster img { -webkit-user-drag: none; }

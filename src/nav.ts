@@ -407,6 +407,11 @@ export function scrollRowTo(row: HTMLElement, left: number, smooth: boolean) {
   scrollTo(row, 'scrollLeft', left, smooth);
 }
 
+/** Native scrolling takes over: a glide would pull small trackpad steps back. */
+export function stopRowGlide(row: HTMLElement) {
+  glides.scrollLeft.delete(row);
+}
+
 function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boolean) {
   const m = Math.min(pr.width * 0.08, 80);
   const left = r.left - pr.left + p.scrollLeft;
