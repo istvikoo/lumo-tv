@@ -2,8 +2,9 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; media-src blob:">
   <link rel="stylesheet" href="win-controls.css">
+  <script defer src="win-media.js"></script>
   <script defer src="win-controls.js"></script>
 </head>
 <body>
@@ -17,7 +18,10 @@
     <footer>
       <div id="timeline">
         <time id="position"></time>
-        <div id="seek" class="slider"><div class="rail"><i id="buffer"></i><i id="played"></i></div></div>
+        <div id="seek" class="slider">
+          <div class="rail"><i id="buffer"></i><span id="marks"></span><i id="played"></i></div>
+          <div id="seekHint" hidden></div>
+        </div>
         <time id="duration"></time>
       </div>
       <nav>

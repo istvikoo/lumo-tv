@@ -80,7 +80,24 @@ nav > div:last-child { justify-content: flex-end }
 #timeline { gap: 14px; font-size: 14px; font-weight: 500 }
 #duration { color: #fffc }
 .slider { height: 34px; display: flex; align-items: center; cursor: pointer; touch-action: none }
-#seek { flex: 1 }
+#seek { flex: 1; position: relative }
+#marks { position: absolute; inset: 0; z-index: 1; pointer-events: none; overflow: hidden }
+#marks span { position: absolute; width: 2px; margin-left: -1px; height: 100%; background: #000d }
+#played::after { z-index: 2 }
+#seekHint {
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  max-width: min(320px, 100%);
+  padding: 6px 12px;
+  border-radius: 9px;
+  background: #101015ed;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
 #sound { width: clamp(36px, 10vw, 122px); margin-right: 12px }
 .rail { width: 100%; height: 4px; background: #fff3; border-radius: 4px; position: relative }
 .rail i { position: absolute; left: 0; height: 100%; border-radius: inherit; background: var(--accent) }

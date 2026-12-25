@@ -5,19 +5,31 @@ const { execFileSync } = require('node:child_process');
 const http = require('node:http');
 const assert = require('node:assert/strict');
 const { setTimeout: sleep } = require('node:timers/promises');
+const fs = require('node:fs');
+const path = require('node:path');
+const profile = fs.mkdtempSync(path.join(app.getPath('temp'), 'lumo-player-'));
+app.setPath('userData', profile);
 const { PLAYERS } = require('../desktop/players.cjs');
 
 async function test() {
   const player = PLAYERS.lumo;
   assert(player.installed());
-  const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24,drawbox=y=0:h=32:color=black:t=fill',
-    '-t', '12', '-c:v', 'libx264', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 8 << 20 });
+  const metadata = path.join(profile, 'chapters.txt');
+  const film = path.join(profile, 'sample.mkv');
+  fs.writeFileSync(metadata, ';FFMETADATA1\n' + ['Start', 'Middle', 'Final'].map((title, i) =>
+    `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${4000 * i}\nEND=${4000 * (i + 1)}\ntitle=${title}\n`).join(''));
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24,drawbox=y=0:h=32:color=black:t=fill',
+    '-f', 'srt', '-i', 'pipe:0', '-f', 'ffmetadata', '-i', metadata, '-map_chapters', '2', '-c:s', 'srt', '-metadata:s:s:0', 'language=ukr',
+    '-t', '12', '-c:v', 'libx264', '-g', '24', film], { input: '1\n00:00:00,000 --> 00:00:11,000\nTest\n\n' });
+  const video = fs.readFileSync(film);
+  fs.unlinkSync(film);
+  fs.unlinkSync(metadata);
   const server = http.createServer((req, res) => {
     if (req.url === '/slow') return;
     if (req.url !== '/stream') return res.writeHead(404).end();
     const start = Number(req.headers.range?.match(/^bytes=(\d+)/)?.[1] || 0);
-    res.writeHead(start ? 206 : 200, { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes',
-      ...(start ? { 'Content-Range': 'bytes ' + start + '-' + (video.length - 1) + '/' + video.length } : {}),
+    res.writeHead(req.headers.range ? 206 : 200, { 'Content-Type': 'video/x-matroska', 'Accept-Ranges': 'bytes',
+      ...(req.headers.range ? { 'Content-Range': 'bytes ' + start + '-' + (video.length - 1) + '/' + video.length } : {}),
       'Content-Length': video.length - start }).end(video.subarray(start));
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -45,6 +57,16 @@ async function test() {
   assert(loading.at(-1).ready);
   assert(ui.isVisible());
   assert(ui.isFocused());
+  const checkTimeline = async () => {
+    assert.deepEqual(await ui.webContents.executeJavaScript(`
+      Array.from(document.querySelectorAll('#marks span'), mark => {
+        const rail = document.getElementById('seek').getBoundingClientRect();
+        const rect = mark.getBoundingClientRect();
+        return [Math.round((rect.x + rect.width / 2 - rail.x) / rail.width * 12), rect.width, rect.height > 0];
+      })
+    `), [[4, 2, true], [8, 2, true]]);
+  };
+  await checkTimeline();
   if (process.env.LUMO_TEST_EDGE) {
     await ui.webContents.executeJavaScript("window.player.send('fullscreen')");
     await sleep(3800);
@@ -80,6 +102,15 @@ async function test() {
   win.setSize(1100, 700);
   await sleep(400);
   assert.deepEqual(ui.getBounds(), win.getContentBounds());
+  await checkTimeline();
+  assert.equal(await ui.webContents.executeJavaScript(`(() => {
+    const slider = document.getElementById('seek');
+    const box = slider.getBoundingClientRect();
+    slider.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width * .55 }));
+    const text = document.getElementById('seekHint').textContent;
+    slider.dispatchEvent(new PointerEvent('pointerleave'));
+    return text;
+  })()`), '00:06  ·  Middle');
   const send = (...args) => ui.webContents.executeJavaScript('window.player.send(...' + JSON.stringify(args) + ')');
   const key = keyCode => {
     ui.webContents.sendInputEvent({ type: 'keyDown', keyCode });
@@ -116,23 +147,35 @@ async function test() {
   const episodes = { labels: ['S01E01', 'S01E02'], names: ['One', 'Two'], seasons: [1, 1],
     watched: [false, false], index: 0, autoNext: true, previous: false, searching: false };
   points.length = 0;
-  const series = await play('/stream', { episodes, episodeLine: '{0}/{1}', episode: '{0}', nextIn: '{0}' });
+  const series = await play('/stream', { series: 42, episodes, episodeLine: '{0}/{1}', episode: '{0}', nextIn: '{0}' });
   const controls = win.getChildWindows()[0].getChildWindows()[0];
   for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
-  await controls.webContents.executeJavaScript("document.querySelector('#next').click()");
+  await controls.webContents.executeJavaScript(`
+    for (const pair of [['sid', 1], ['speed', 1.5], ['volume', 47], ['sub-scale', 1.25]]) window.player.send('set', pair);
+    document.querySelector('#next').click();
+  `);
   assert.equal((await series.done).episodeName, 'S01E02');
   assert.equal(win.getChildWindows().length, 0);
+  points.length = 0;
+  const next = await play('/stream', { series: 42 });
+  const nextUI = win.getChildWindows()[0].getChildWindows()[0];
+  for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
+  await sleep(450);
+  assert.deepEqual(await nextUI.webContents.executeJavaScript("[p.sid, rate, volume, p['sub-scale']]"), [1, 1.5, 47, 1.25]);
+  await nextUI.webContents.executeJavaScript("window.player.send('set', ['sid', 'no']); window.player.send('close')");
+  await next.done;
   points.length = 0;
   const fresh = await play('/stream', {}, 0);
   const overlay = win.getChildWindows()[0].getChildWindows()[0];
   for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
   assert(points[0].position < 1500);
+  assert.deepEqual(await overlay.webContents.executeJavaScript("[rate, volume, p['sub-scale']]"), [1, 47, 1.25]);
   overlay.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
   assert.equal((await fresh.done).endBy, undefined);
   assert(win.isFocused());
   server.close();
   win.destroy();
 }
-setTimeout(() => { console.error('timeout'); app.exit(1); }, 30000);
+setTimeout(() => { console.error('timeout'); app.exit(1); }, 45000);
 app.whenReady().then(test).then(() => { console.log('Windows player OK'); app.exit(0); },
   err => { console.error(err); app.exit(1); });

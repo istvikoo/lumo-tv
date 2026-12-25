@@ -56,7 +56,7 @@ const chapterIndex = time => chapters.findLastIndex(chapter => chapter.time <= t
 function parseChapters(list) {
   const result = [];
   for (const { time, title } of list) {
-    if (time <= result.at(-1)?.time) continue;
+    if (!Number.isFinite(time) || time < 0 || time <= result.at(-1)?.time) continue;
     const name = title?.trim() || '';
     const intro = /^(?:(?:the )?(?:opening|intro)(?: (?:credits?|titles?|theme|sequence|song))?|(?:main|opening) titles?|title sequence|op ?\d*|заставка|інтро|интро|оп[еэ]н[іи]нг|(?:вступні|початкові|вступительные|начальные) титр[иы]|főcím)$/i.test(name);
     const credits = /^(?:(?:the )?end|(?:(?:end(?:ing)?|closing) )?(?:credits?|titles|theme)|ending|closing|outro|ed ?\d*|(?:(?:фінальні|кінцеві|финальные|конечные) )?титр[иы]|[еэ]ндинг|stáblista)$/i.test(name);
@@ -65,6 +65,32 @@ function parseChapters(list) {
   }
   return result.length > 1 ? result : [];
 }
+
+function drawMarks() {
+  const marks = $('marks');
+  marks.replaceChildren();
+  $('seekHint').hidden = true;
+  if (!(duration > 0)) return;
+  for (const { time } of chapters) {
+    if (time <= 0 || time >= duration) continue;
+    const mark = document.createElement('span');
+    mark.style.left = percent(time / duration);
+    marks.append(mark);
+  }
+}
+
+$('seek').addEventListener('pointermove', event => {
+  if (!duration || pointer) return;
+  const box = $('seek').getBoundingClientRect();
+  const x = clamp(event.clientX - box.left, box.width);
+  const time = duration * x / box.width;
+  const hint = $('seekHint');
+  hint.textContent = [timestamp(time), chapters[chapterIndex(time)]?.title].filter(Boolean).join('  ·  ');
+  hint.hidden = false;
+  const half = hint.offsetWidth / 2;
+  hint.style.left = Math.max(half, Math.min(x, box.width - half)) + 'px';
+});
+$('seek').addEventListener('pointerleave', () => { $('seekHint').hidden = true; });
 
 function wake() {
   deadline = now() + 3000;
@@ -90,11 +116,13 @@ function adjustVolume(value) {
 function episode(index, completed = false) {
   if (ending || !episodes.labels?.[index]) return;
   ending = true;
+  media?.stop();
   send('episode', episodes.labels[index], completed);
 }
 function close() {
   if (ending) return;
   ending = true;
+  media?.stop();
   send(p['eof-reached'] ? 'complete' : 'close');
 }
 function hdr() {
@@ -431,7 +459,14 @@ function tick() {
   $('waiting').hidden = !waitStart || now() - waitStart < 300;
   if (!$('waiting').hidden) {
     const progress = p['cache-buffering-state'];
-    $('waiting').textContent = progress >= 0 && progress < 100 ? fill(t.bufferingPercent, Math.round(progress)) : t.buffering;
+    const parts = [progress >= 0 && progress < 100 ? fill(t.bufferingPercent, Math.round(progress)) : t.buffering];
+    const [download, peers] = state.metrics || [];
+    if (download >= 0 && t.torrentSpeed) {
+      const speed = (download / 1048576).toLocaleString(t.locale || 'uk', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      parts.push(fill(t.torrentSpeed, speed));
+    }
+    if (peers >= 0 && t.torrentPeers) parts.push(fill(t.torrentPeers, peers));
+    $('waiting').textContent = parts.join('  ·  ');
   }
   const current = timestamp(preview ?? position);
   const total = timestamp(duration);
@@ -445,7 +480,7 @@ function tick() {
 }
 
 function update(next) {
-  if (!next.tracks || !next.props) return;
+  if (ending || !next.tracks || !next.props) return;
   const previous = p;
   const oldEpisodes = episodes;
   state = next;
@@ -460,7 +495,9 @@ function update(next) {
   duration = p.duration || 0;
   rate = p.speed || 1;
   volume = p.volume ?? 100;
-  if (JSON.stringify(previous['chapter-list']) !== JSON.stringify(p['chapter-list'])) chapters = parseChapters(p['chapter-list'] || []);
+  const chaptersChanged = JSON.stringify(previous['chapter-list']) !== JSON.stringify(p['chapter-list']);
+  if (chaptersChanged) chapters = parseChapters(p['chapter-list'] || []);
+  if (chaptersChanged || previous.duration !== p.duration) drawMarks();
   const heading = t.heading || state.title || p['media-title'] || '';
   if ($('heading').textContent !== heading) $('heading').textContent = heading;
   if ($('rate').textContent !== rate + '×') $('rate').textContent = rate + '×';
@@ -468,6 +505,12 @@ function update(next) {
   $('minimize').hidden = state.fullscreen;
   $('previous').hidden = !episodes.previous || episodes.index <= 0;
   $('next').hidden = !hasNext();
+  media?.update({
+    title: heading || 'Lumo', artist: t.subtitle || '',
+    playing: !paused && !state.waiting && !p['eof-reached'],
+    duration, position, rate,
+    previous: !$('previous').hidden, next: !$('next').hidden,
+  });
   $('episodes').hidden = !(episodes.labels?.length > 1 || episodes.searching);
   for (const id of ['chapters', 'previousChapter', 'nextChapter']) $(id).hidden = !chapters.length;
   $('previousChapter').disabled = chapterIndex(position) < 0;
@@ -517,6 +560,15 @@ const actions = {
     if (item) seek(item.time);
   },
 };
+const media = createMediaSession({
+  play: () => { if (!ending && !p['eof-reached']) set('pause', false); },
+  pause: () => { if (!ending && !p['eof-reached']) set('pause', true); },
+  stop: close,
+  seekbackward: ({ seekOffset = 10 }) => seek(position - seekOffset),
+  seekforward: ({ seekOffset = 10 }) => seek(position + seekOffset),
+  seekto: ({ seekTime }) => seek(seekTime),
+  previoustrack: actions.previous, nexttrack: actions.next,
+});
 for (const id of Object.keys(panels)) actions[id] = () => showPanel(id);
 for (const [id, action] of Object.entries(actions)) {
   $(id).onclick = action;
@@ -583,6 +635,7 @@ document.addEventListener('pointerdown', event => {
   if (target.closest('button, section')) return;
   const slider = target.closest('.slider');
   if (slider) {
+    $('seekHint').hidden = true;
     clearTimeout(wheelTimer);
     key = preview = undefined;
     pointer = { id: slider.id };
