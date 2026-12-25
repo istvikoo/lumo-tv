@@ -35,6 +35,27 @@ static NSArray<NSDictionary *> *tracksFor(BOOL subs) {
     return tracks;
 }
 
+// mpv gives "hun", "hu" or "pt-BR". A region in the tag wins over the usual country of the language.
+static NSString *trackFlag(NSString *lang) {
+    if (!lang.length) return @"";
+    static NSDictionary *countries;
+    if (!countries) countries = @{
+        @"uk":@"UA", @"en":@"GB", @"ru":@"RU", @"hu":@"HU", @"pl":@"PL", @"de":@"DE", @"fr":@"FR", @"es":@"ES",
+        @"it":@"IT", @"pt":@"PT", @"cs":@"CZ", @"sk":@"SK", @"ro":@"RO", @"bg":@"BG", @"hr":@"HR", @"sr":@"RS",
+        @"sl":@"SI", @"bs":@"BA", @"mk":@"MK", @"sq":@"AL", @"el":@"GR", @"tr":@"TR", @"nl":@"NL", @"da":@"DK",
+        @"sv":@"SE", @"no":@"NO", @"nb":@"NO", @"nn":@"NO", @"fi":@"FI", @"is":@"IS", @"et":@"EE", @"lv":@"LV",
+        @"lt":@"LT", @"be":@"BY", @"ka":@"GE", @"hy":@"AM", @"az":@"AZ", @"kk":@"KZ", @"uz":@"UZ", @"he":@"IL",
+        @"ar":@"SA", @"fa":@"IR", @"hi":@"IN", @"ta":@"IN", @"te":@"IN", @"ml":@"IN", @"kn":@"IN", @"bn":@"BD",
+        @"ja":@"JP", @"ko":@"KR", @"zh":@"CN", @"vi":@"VN", @"th":@"TH", @"id":@"ID", @"ms":@"MY", @"fil":@"PH"};
+    NSDictionary *tag = [NSLocale componentsFromLocaleIdentifier:[NSLocale canonicalLanguageIdentifierFromString:lang]];
+    NSString *country = tag[NSLocaleCountryCode];
+    if (country.length != 2) country = countries[tag[NSLocaleLanguageCode] ?: @""];
+    if (!country) return @"";
+    // Two regional indicator letters make a flag.
+    UTF32Char letters[2] = {0x1F1E6 + [country characterAtIndex:0] - 'A', 0x1F1E6 + [country characterAtIndex:1] - 'A'};
+    return [[NSString alloc] initWithBytes:letters length:sizeof(letters) encoding:NSUTF32LittleEndianStringEncoding];
+}
+
 static NSString *trackKey(NSDictionary *config, BOOL subs) {
     NSInteger series = [config[@"series"] integerValue];
     return series ? [NSString stringWithFormat:subs ? @"Lumo.Subs.%ld" : @"Lumo.Audio.%ld", (long)series] : nil;
@@ -197,6 +218,8 @@ static void restoreSubStyle(void) {
         BOOL selected = track ? [track[@"id"] isEqual:active] : active.integerValue <= 0;
         if (track && !parts.count) [parts addObject:[@"#" stringByAppendingString:track[@"id"]]];
         NSString *text = track ? [parts componentsJoinedByString:@" · "] : (_config[@"off"] ?: @"—");
+        NSString *flag = trackFlag(lang);
+        if (flag.length) text = [NSString stringWithFormat:@"%@  %@", flag, text];
         NSButton *row = [self button:[NSString stringWithFormat:@"  %@   %@", selected ? @"✓" : @"  ", text]
                                frame:NSMakeRect(0, (i+_subs)*44,360,40) action:@selector(selectTrack:) tag:i];
         row.alignment = NSTextAlignmentLeft;
