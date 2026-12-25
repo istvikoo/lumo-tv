@@ -20,7 +20,8 @@ static BOOL finished;           // the chosen episode comes after the end of thi
 static BOOL windowedBefore;     // fullscreen was entered in the player, episodes ago
 static NSProgressIndicator *spinner;
 static NSView *waitView;        // the spinner and what it waits for, above the controls
-static NSTextField *waitLabel;
+static NSTextField *waitLabel, *torrentLabel;
+static double torrentSpeed = -1, torrentPeers = -1; // -1 = TorrServer has not answered
 static BOOL holding;            // paused by us until there is enough to go on
 
 // While the web loading screen is visible, let its Back button receive clicks.
@@ -310,7 +311,7 @@ static void cleanup(void) {
     [spinner stopAnimation:nil];
     spinner = nil;
     waitView = nil;
-    waitLabel = nil;
+    waitLabel = torrentLabel = nil;
     [overlay removeFromSuperview];
     if (previous) [window makeFirstResponder:previous];
     previous = nil;
@@ -477,6 +478,17 @@ static void stopWaiting(void) {
     [controls.stats cachePaused:NO];
 }
 
+// "↓ 2.6 MB/s     Peers · 18", as TorrentStats.summary on Android.
+static NSString *torrentSummary(void) {
+    NSMutableArray *parts = [NSMutableArray array];
+    NSLocale *locale = [NSLocale localeWithLocaleIdentifier:controls.config[@"locale"] ?: @"uk-UA"];
+    if (torrentSpeed >= 0 && controls.config[@"torrentSpeed"])
+        [parts addObject:fill(controls.config[@"torrentSpeed"], @[[[NSString alloc] initWithFormat:@"%.1f" locale:locale, torrentSpeed / 1048576]])];
+    if (torrentPeers >= 0 && controls.config[@"torrentPeers"])
+        [parts addObject:fill(controls.config[@"torrentPeers"], @[@((int)torrentPeers)])];
+    return [parts componentsJoinedByString:@"     "];
+}
+
 static void showWait(void) {
     static double since;
     int kind = waitKind();
@@ -492,9 +504,15 @@ static void showWait(void) {
     if (waitPercent > 0 && !stream.reloading) text = fill(controls.config[@"bufferingPercent"], @[@(waitPercent)]);
     if (kind == 2) text = [NSString stringWithFormat:@"%@   ·   %@", timestamp(controls.keyTarget), text];
     waitLabel.stringValue = text;
-    CGFloat width = ceil(waitLabel.fittingSize.width) + 4;
-    waitLabel.frame = NSMakeRect(46,12,width,20);
-    waitView.frame = NSMakeRect(NSMidX(overlay.bounds) - (width+64)/2, NSMidY(overlay.bounds) - 22, width+64, 44);
+    torrentLabel.stringValue = torrentSummary();
+    CGFloat width = ceil(waitLabel.fittingSize.width) + 4, below = torrentLabel.stringValue.length ? 24 : 0;
+    CGFloat second = below ? ceil(torrentLabel.fittingSize.width) + 4 : 0, full = MAX(width + 64, second + 44);
+    CGFloat left = (full - width - 64) / 2;
+    spinner.frame = NSMakeRect(left+16,12+below,20,20);
+    waitLabel.frame = NSMakeRect(left+46,12+below,width,20);
+    torrentLabel.frame = NSMakeRect((full-second)/2,12,second,18);
+    // The first line keeps its place when TorrServer answers.
+    waitView.frame = NSMakeRect(NSMidX(overlay.bounds) - full/2, NSMidY(overlay.bounds) - 22 - below, full, 44 + below);
 }
 
 // Stop only a real stall. A paused stream or a growing buffer can wait indefinitely.
@@ -740,6 +758,10 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     waitLabel = [NSTextField labelWithString:@""];
     waitLabel.font = [NSFont monospacedDigitSystemFontOfSize:15 weight:NSFontWeightMedium];
     [waitView addSubview:waitLabel];
+    torrentLabel = [NSTextField labelWithString:@""];
+    torrentLabel.font = [NSFont monospacedDigitSystemFontOfSize:13 weight:NSFontWeightRegular];
+    torrentLabel.textColor = [NSColor colorWithWhite:1 alpha:0.7];
+    [waitView addSubview:torrentLabel];
     [waitView addSubview:spinner];
     [overlay addSubview:waitView];
     [controls showSound];
@@ -804,6 +826,11 @@ static napi_value poll(napi_env env, napi_callback_info info) {
     double alive = 0;
     if (count > 6) napi_get_value_double(env, args[6], &alive);
     stream.alive = alive > 0;
+    torrentSpeed = torrentPeers = -1;
+    if (count > 1) {
+        napi_get_value_double(env, args[0], &torrentSpeed);
+        napi_get_value_double(env, args[1], &torrentPeers);
+    }
     if (!controls.stats.hidden) {
         double fields[6] = {-1,-1,-1,-1,-1,-1};
         for (size_t i = 0; i < count && i < 6; i++)
