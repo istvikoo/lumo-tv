@@ -62,7 +62,7 @@ export function focusEl(el: HTMLElement, smooth = false) {
 
 /** Focus that comes by itself (a new screen, Back): under a finger the page must not move. */
 export function restEl(el: HTMLElement) {
-  if (!finger()) return focusEl(el);
+  if (!finger()) ensureVisible(el, false, true);
   el.focus({ preventScroll: true });
   mark(el);
 }
@@ -414,7 +414,7 @@ function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boole
 }
 
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
-export function ensureVisible(el: HTMLElement, smooth = false) {
+export function ensureVisible(el: HTMLElement, smooth = false, restoring = false) {
   const r = el.getBoundingClientRect();
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     const overflowX = p.scrollWidth > p.clientWidth;
@@ -427,6 +427,9 @@ export function ensureVisible(el: HTMLElement, smooth = false) {
       revealHorizontal(p, r, pr, smooth);
     }
     if (overflowY && /(auto|scroll|hidden)/.test(st.overflowY)) {
+      // On Back keep the grid where the viewer left it, even if the poster
+      // now falls inside the extra margin used for directional navigation.
+      if (restoring && el.matches('.p-desktop .grid > .card') && r.top >= pr.top && r.bottom <= pr.bottom) continue;
       const m = Math.min(pr.height * 0.15, 140);
       const top = r.top - pr.top + p.scrollTop;
       const from = goal(p, 'scrollTop');

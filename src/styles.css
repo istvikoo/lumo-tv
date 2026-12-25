@@ -328,15 +328,16 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 
 .back-btn { display: none; }
 
-/* ---------- macOS (Electron): mouse + trackpad ---------- */
+/* ---------- Desktop (Electron): mouse + trackpad ---------- */
 .p-desktop { font-size: clamp(10px, calc(100vw / 112), 17px); }
 .p-desktop body { user-select: none; }
-/* hidden title bar: draggable strip under the traffic lights */
-.p-desktop body::before {
-  content: ''; position: fixed; top: 0; left: 0; right: 0; height: 28px;
+/* Windows already has a native title bar outside the content area. */
+.p-macos { --titlebar-height: 28px; }
+.p-macos body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--titlebar-height);
   -webkit-app-region: drag; z-index: 150;
 }
-.p-desktop #app { top: 28px; }
+.p-macos #app { top: var(--titlebar-height); }
 .p-desktop .menu { padding-top: 1rem; }
 .p-desktop .rows,
 .p-desktop .page,
@@ -347,7 +348,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .p-desktop ::-webkit-scrollbar-thumb { background: var(--bg3); border-radius: 4px; }
 .p-desktop .f:hover { cursor: pointer; }
 .p-desktop .back-btn {
-  position: fixed; top: 38px; left: 1.4rem; z-index: 120;
+  position: fixed; top: calc(10px + var(--titlebar-height, 0px)); left: 1.4rem; z-index: 120;
   width: 3.6rem; height: 3.6rem; border-radius: 50%; border: 0;
   background: rgba(34,38,50,0.85); color: var(--text); font-size: 1.8rem; cursor: pointer;
 }

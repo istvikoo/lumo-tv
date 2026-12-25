@@ -10,6 +10,29 @@ app.whenReady().then(async () => {
   const page = win.webContents;
   await page.loadURL('about:blank');
   await page.insertCSS(fs.readFileSync('src/styles.css', 'utf8'));
+  const platform = buildSync({
+    entryPoints: ['src/platform.ts'], bundle: true, write: false, define: { 'import.meta.env': '{}' },
+  }).outputFiles[0].text;
+  for (const [os, top] of [['win32', 0], ['darwin', 28]]) {
+    const layout = await page.executeJavaScript(`(() => {
+      document.documentElement.className = '';
+      window.lumo = { os: '${os}' };
+      ${platform}
+      delete window.lumo;
+      document.body.innerHTML = '<div class="tint"><div></div></div><div id="app"><div class="screen with-menu"><div class="menu"></div></div></div><button class="back-btn show"></button>';
+      const bounds = selector => {
+        const rect = document.querySelector(selector).getBoundingClientRect();
+        return [rect.top, innerHeight - rect.bottom];
+      };
+      const closed = bounds('.menu');
+      document.querySelector('.menu').classList.add('open');
+      const opened = bounds('.menu');
+      document.querySelector('#app').innerHTML = '<div class="screen details"><div class="details-scroll"></div></div>';
+      return [closed, opened, bounds('.details-scroll'), bounds('.back-btn')[0],
+        getComputedStyle(document.body, '::before').content !== 'none'];
+    })()`);
+    assert.deepEqual(layout, [[top, 0], [top, 0], [top, 0], top + 10, top > 0], os);
+  }
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-desktop';
     document.body.innerHTML = '<div class="screen"><div class="overlay buffer-screen"><button class="buffer-back">←</button></div></div><button class="back-btn show">←</button>';

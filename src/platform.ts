@@ -1,6 +1,6 @@
 import { inputLayout } from './platforms/detect';
 import { settings } from './store';
-import { platform, isDesktop } from './platforms';
+import { platform, isDesktop, isWindows } from './platforms';
 
 export * from './platforms';
 export type { Place } from './core/playback/types';
@@ -8,6 +8,7 @@ export type { Place } from './core/playback/types';
 export { LOCAL_TS_ENABLED, canLocalTs, localTs } from './platforms/desktop/torrserver';
 
 document.documentElement.classList.add('p-' + platform);
+if (isDesktop && !isWindows) document.documentElement.classList.add('p-macos');
 
 /**
  * Remote (D-pad, TV) vs touch (phone / tablet) layout. "auto" picks touch when
