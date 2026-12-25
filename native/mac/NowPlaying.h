@@ -3,7 +3,8 @@ static NSArray<NSArray *> *remoteTargets;      // {command, target}, to remove o
 static NSDictionary *shownInfo;                // the last published info, without the position
 static double shownPosition, shownAt, shownRate;
 
-enum { REMOTE_PLAY, REMOTE_PAUSE, REMOTE_TOGGLE, REMOTE_NEXT, REMOTE_PREVIOUS, REMOTE_SKIP, REMOTE_SEEK };
+enum { REMOTE_PLAY, REMOTE_PAUSE, REMOTE_TOGGLE, REMOTE_NEXT, REMOTE_PREVIOUS, REMOTE_SKIP, REMOTE_SEEK,
+       REMOTE_AUDIO }; // the last one is only for tests
 
 static void remote(int command, double value) {
     if (!player || !revealed || stopped) return;
@@ -19,6 +20,7 @@ static void remote(int command, double value) {
         case REMOTE_PREVIOUS: chapters.count ? [controls chapterBack:nil] : [controls previous:nil]; break;
         case REMOTE_SKIP: [controls skip:value]; break;
         case REMOTE_SEEK: [controls seekTo:value]; break;
+        case REMOTE_AUDIO: mpv_set_property_string(player, "aid", @((int)value).stringValue.UTF8String); break;
     }
 }
 

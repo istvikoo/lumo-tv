@@ -2,6 +2,7 @@ const { powerSaveBlocker } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const newJournal = require('./journal.cjs');
+const replay = require('./replay.cjs');
 
 const root = __dirname.includes('app.asar/') ? process.resourcesPath : path.resolve(__dirname, '../vendor');
 const bin = path.join(root, 'lumo-player', 'LumoPlayer.node');
@@ -40,7 +41,13 @@ module.exports = {
   },
   async open(url, title, from, progress, win, loading = () => {}, tracks, requestStats = () => {}) {
     const native = require(bin);
-    native.open(win.getNativeWindowHandle(), url, (from || 0) / 1000, JSON.stringify({ ...tracks, title: title || 'Lumo' }));
+    const local = /^https?:/i.test(url) && !tracks?.baseline ? await replay(url).catch(() => null) : null;
+    try {
+      native.open(win.getNativeWindowHandle(), local?.url || url, (from || 0) / 1000, JSON.stringify({ ...tracks, title: title || 'Lumo' }));
+    } catch (e) {
+      local?.close();
+      throw e;
+    }
     let stop;
     const missing = [-1, -1, -1, -1, -1, -1];
     let metrics = missing, asked = -Infinity, expires = 0;
@@ -83,6 +90,7 @@ module.exports = {
         keepAwake(!status && (!!playing || !!wait));
         const last = duration ? { position: Math.round(position), duration: Math.round(duration) } : null;
         if (!status) {
+          local?.fit(duration);
           if (!ready) {
             ready = !!shown;
             loading({ ready, percent });
@@ -95,6 +103,7 @@ module.exports = {
           return;
         }
         clearInterval(timer);
+        local?.close();
         win.removeListener('close', stop);
         const endBy = status === 2 ? 'playback_completion' : status === 3 ? 'error' : undefined;
         resolve({ code: last ? -1 : 4, ...last, ...(episodeName ? { episodeName } : {}), endBy, journal: journal.text(now) });

@@ -662,7 +662,7 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     player = mpv_create();
     if (!player) return NO;
     mpv_set_option_string(player, "msg-level", "all=no");
-    // Some room to demux the same MKV clusters again after a track switch. Keep it small:
+    // Demuxing the same place again after a track switch is up to desktop/replay.cjs. Keep this small:
     // libmpv downloads everything on the way of a forward seek shorter than this buffer.
     NSString *extension = [NSURL URLWithString:@(url)].pathExtension.lowercaseString;
     if ([extension isEqual:@"mkv"] && ![config[@"baseline"] boolValue])

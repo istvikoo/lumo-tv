@@ -1,4 +1,4 @@
-// A slow or broken stream in the macOS player. Cases (stall, drop, cold, slow) may be given as arguments. Run bash scripts/mac-player.sh first. Requires ffmpeg.
+// A slow or broken stream in the macOS player. Cases (stall, drop, cold, slow, audio) may be given as arguments. Run bash scripts/mac-player.sh first. Requires ffmpeg.
 const { app, BrowserWindow } = require('electron');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -18,6 +18,8 @@ function testJournal() {
     + 'seek 1:01:01 5.0s [read 8.0, swarm 16.0 Mbit/s, ready 5 MB]; stall 0:01 1.0s unfinished');
 }
 
+const wantedCase = name => !process.argv.some(a => /^(stall|drop|cold|slow|audio)$/.test(a)) || process.argv.includes(name);
+
 async function test() {
   testJournal();
   const win = new BrowserWindow({ width: 640, height: 400, show: false });
@@ -25,15 +27,23 @@ async function test() {
   await win.loadURL('about:blank');
   const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
     '-t', '12', '-c:v', 'libx264', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 20000000 });
-  const film = !process.argv.includes('slow') && process.argv.some(a => /^(stall|drop|cold)$/.test(a)) ? null
+  const film = !process.argv.includes('slow') && process.argv.some(a => /^(stall|drop|cold|audio)$/.test(a)) ? null
     : execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=24,noise=alls=20:allf=t',
       '-t', '60', '-c:v', 'libx264', '-preset', 'veryfast', '-b:v', '3M', '-maxrate', '3M', '-bufsize', '3M', '-g', '24', '-f', 'matroska', '-'], { maxBuffer: 60000000 });
+  const voices = !wantedCase('audio') ? null : execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
+    '-f', 'lavfi', '-i', 'sine=300', '-f', 'lavfi', '-i', 'sine=600', '-map', '0', '-map', '1', '-map', '2', '-t', '60', '-c:v', 'libx264',
+    '-g', '48', '-c:a', 'aac', '-f', 'matroska', '-'], { maxBuffer: 60000000 });
   const quarter = Math.floor(video.length / 4);
-  const cases = process.argv.slice(2).filter(name => /^(stall|drop|cold|slow)$/.test(name));
+  const cases = process.argv.slice(2).filter(name => /^(stall|drop|cold|slow|audio)$/.test(name));
   const wanted = name => !cases.length || cases.includes(name);
   let opened = Infinity; // when the rest of the file becomes available
   const server = http.createServer((req, res) => {
     const start = Number(req.headers.range?.match(/^bytes=(\d+)-/)?.[1] || 0);
+    if (req.url === '/audio') {
+      // Every new request waits, as TorrServer does.
+      return setTimeout(() => res.writeHead(206, { 'Content-Range': `bytes ${start}-${voices.length - 1}/${voices.length}`, 'Accept-Ranges': 'bytes' })
+        .end(voices.subarray(start)), 2500);
+    }
     if (req.url === '/slow') {
       // Always a little slower than the film plays.
       let at = start;
@@ -110,7 +120,17 @@ async function test() {
       const plain = await count(true), ours = await count(false);
       assert(ours <= 2 && ours < plain, `${plain} -> ${ours}`);
     }
-    console.log('OK: journal,', cases.join(', ') || 'stall, drop, cold, slow');
+    if (wanted('audio')) {
+      // Another voice comes from the bytes already here, without a stop.
+      const { remote } = require('../vendor/lumo-player/LumoPlayer.node');
+      const session = await player.open(`http://127.0.0.1:${server.address().port}/audio`, 'T', 0, () => {}, win, () => {}, {});
+      setTimeout(() => remote(7, 2), 12000);
+      setTimeout(session.stop, 17000);
+      const { journal, position } = await session.done;
+      assert.match(journal, /stalls 0,/);
+      assert(position > 5000, journal);
+    }
+    console.log('OK: journal,', cases.join(', ') || 'stall, drop, cold, slow, audio');
   } finally {
     server.closeAllConnections();
     server.close();
