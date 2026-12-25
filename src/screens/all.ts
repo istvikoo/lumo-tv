@@ -1,5 +1,7 @@
 import { h, loader, errorBox } from '../ui/dom';
 import { cardEl } from '../ui/card';
+import { isDesktop } from '../platforms';
+import { isAni } from '../api/anilist';
 import { push, contentReady, current, type Screen } from '../router';
 import type { Row } from '../api/tmdb';
 import type { Card } from '../store';
@@ -14,6 +16,8 @@ export function openAll(row: Row, first: Card[] = []) {
   const grid = h('div', { class: 'grid' });
   const more = h('div', { class: 'all-more' });
   const content = h('div', { class: 'page all-page' }, h('h1', null, row.title), grid, more);
+  // screens left below: a fast trackpad flick outruns the network (not anime: few requests allowed)
+  const edge = isDesktop && !first.some(isAni) ? 3 : 1;
   let closed = false;
   const s: Screen = { el: content, destroy: () => { closed = true; } };
   const seen = new Set<string>();
@@ -73,7 +77,7 @@ export function openAll(row: Row, first: Card[] = []) {
   content.addEventListener(
     'scroll',
     () => {
-      if (content.scrollTop + content.clientHeight > content.scrollHeight - content.clientHeight) loadMore();
+      if (content.scrollTop + content.clientHeight > content.scrollHeight - content.clientHeight * edge) loadMore();
     },
     { passive: true },
   );

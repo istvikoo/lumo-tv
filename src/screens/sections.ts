@@ -1,3 +1,4 @@
+import { isDesktop } from '../platforms';
 import { isTouch } from '../platforms/detect';
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
@@ -214,6 +215,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
 
   // AniList answers up to 6 rows in one request and allows few requests: take whole batches there
   const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV
+  // screens left below: a fast trackpad flick outruns the network (not anime: few requests allowed)
+  const EDGE = isDesktop && active !== 'anime' ? 2.5 : 0.75;
   const catalog = active === 'home' ? homeRows.map((r) => r.title) : [];
   let started = 0;
   let pending = 0;
@@ -316,7 +319,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     if (started >= rows.length || pending > BUSY) return; // BUSY: a slow row or two don't hold it up
     const left = content.scrollHeight - content.scrollTop - content.clientHeight;
     const at = slots.findIndex((el) => el.contains(document.activeElement));
-    if (left < content.clientHeight * 0.75 || (at >= 0 && at + AHEAD >= started)) more(STEP);
+    if (left < content.clientHeight * EDGE || (at >= 0 && at + AHEAD >= started)) more(STEP);
   }
 
   /** The fresh list came after last time's one is on the screen. Never under the user's hands. */
