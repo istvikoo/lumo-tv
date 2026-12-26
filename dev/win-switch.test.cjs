@@ -51,6 +51,20 @@ async function test() {
     const url = `http://127.0.0.1:${server.address().port}/sample.mkv`;
     session = await player.open(url, 'Switch test', 0, () => {}, win);
     const ui = win.getChildWindows()[0].getChildWindows()[0].webContents;
+    const send = ui.send.bind(ui);
+    let packets = 0, snapshots = 0, bytes = 0, fullBytes = 0;
+    const props = {};
+    let tracks;
+    ui.send = (channel, data, ...rest) => {
+      if (channel === 'player:state') {
+        packets++;
+        if (data.tracks) { tracks = data.tracks; snapshots++; }
+        Object.assign(props, data.props);
+        bytes += Buffer.byteLength(JSON.stringify(data));
+        fullBytes += Buffer.byteLength(JSON.stringify({ ...data, tracks, props }));
+      }
+      return send(channel, data, ...rest);
+    };
     const run = script => ui.executeJavaScript(script);
     async function until(check) {
       for (let i = 0; i < 80; i++) {
@@ -63,6 +77,8 @@ async function test() {
     }
     let current = await until(s => (large ? !s.cached : s.cached) && s.time >= 1 && s.aid === 1);
     assert(requests.includes('bytes=0-'));
+    assert.equal(snapshots, 1);
+    session.episodes({ labels: ['S01E01'], seasons: [1], index: 0, autoNext: false });
     const initial = requests.length;
     console.log('Initial fill', video.length, 'bytes', requests);
     for (const [key, id] of [['aid', 2], ['sid', 1], ['sid', 2], ['sid', 'no'], ['aid', 1]]) {
@@ -74,6 +90,10 @@ async function test() {
       assert.deepEqual(requests.slice(initial), []);
       current = next;
     }
+    assert.equal(await run('episodes.labels[0]'), 'S01E01');
+    assert.equal(snapshots, 2);
+    assert(bytes < fullBytes);
+    console.log('State packets, JSON bytes vs full snapshots:', packets, bytes, fullBytes);
     if (delayed) {
       resume();
       const resumed = await until(s => s.ahead > 24 && s.time > current.time);

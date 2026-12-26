@@ -115,6 +115,7 @@ function adjustVolume(value) {
 }
 function episode(index, completed = false) {
   if (ending || !episodes.labels?.[index]) return;
+  if (index === episodes.index) return showPanel('');
   ending = true;
   media?.stop();
   send('episode', episodes.labels[index], completed);
@@ -183,8 +184,12 @@ function cancel() {
   if (p['eof-reached']) close();
 }
 function skip() {
+  const index = chapterIndex(position);
+  const target = chapters[index + 1]?.time;
+  const active = now() < skipUntil && chapters[index]?.intro && target - chapters[index].time <= 180;
   skipUntil = 0;
-  seek(chapters[chapterIndex(position) + 1].time);
+  $('skip').hidden = true;
+  if (active) seek(target);
 }
 
 function button(label, action, className = '') {
@@ -500,13 +505,15 @@ function tick() {
 }
 
 function update(next) {
-  if (ending || !next.tracks || !next.props) return;
+  if (ending || !next.props || (!next.tracks && !state.tracks)) return;
   const previous = p;
   const oldEpisodes = episodes;
-  state = next;
-  t = next.tracks;
-  p = next.props;
-  episodes = t.episodes || {};
+  if (next.tracks) {
+    t = next.tracks;
+    episodes = t.episodes || {};
+  }
+  p = { ...previous, ...next.props };
+  state = { ...next, tracks: t, props: p };
   if (!state.waiting) waitStart = 0;
   else if (!waitStart) waitStart = now();
   if (paused !== !!p.pause || !deadline) wake();
@@ -515,7 +522,7 @@ function update(next) {
   duration = p.duration || 0;
   rate = p.speed || 1;
   volume = p.volume ?? 100;
-  const chaptersChanged = JSON.stringify(previous['chapter-list']) !== JSON.stringify(p['chapter-list']);
+  const chaptersChanged = previous['chapter-list'] !== p['chapter-list'];
   if (chaptersChanged) chapters = parseChapters(p['chapter-list'] || []);
   if (chaptersChanged || previous.duration !== p.duration) drawMarks();
   const heading = t.heading || state.title || p['media-title'] || '';
@@ -540,10 +547,10 @@ function update(next) {
   icon('pause', paused ? 'play' : 'pause');
   badges();
   if (panel && $(panel).hidden) showPanel('');
-  else if (panel === 'episodes' && JSON.stringify(oldEpisodes) !== JSON.stringify(episodes)) renderPanel(true);
+  else if (panel === 'episodes' && oldEpisodes !== episodes) renderPanel(true);
   else if (panel === 'audio' || panel === 'subs') {
     const changed = ['audio-delay', 'sub-delay', 'sub-scale', 'sub-color', 'sub-back-color'].some(k => previous[k] !== p[k]);
-    if (changed || JSON.stringify(previous['track-list']) !== JSON.stringify(p['track-list'])) renderPanel(true);
+    if (changed || previous['track-list'] !== p['track-list']) renderPanel(true);
   }
   tick();
 }
@@ -599,8 +606,13 @@ document.addEventListener('keydown', event => {
   const code = event.code;
   if (code === 'Tab') return wake();
   event.preventDefault();
+  const focused = document.activeElement;
+  const activate = code === 'Enter' || code === 'NumpadEnter' || code === 'Space';
+  const activateFocused = activate && focused.matches('button:enabled:focus-visible') && focused.getClientRects().length &&
+    !focused.closest('.idle #controls');
   wake();
   if (event.repeat && !code.startsWith('Arrow')) return;
+  if (activateFocused) return focused.click();
   if (code === 'ArrowLeft' || code === 'ArrowRight') {
     if (!duration || pointer) return;
     clearTimeout(wheelTimer);
@@ -614,7 +626,6 @@ document.addEventListener('keydown', event => {
   else if (code === 'Enter' || code === 'NumpadEnter') {
     if (card) actions.watch();
     else if (!$('skip').hidden) skip();
-    else if (document.activeElement.matches('button:focus-visible')) document.activeElement.click();
   } else if (code === 'Space') toggle();
   else if (code === 'KeyF' || code === 'F11') actions.fullscreen();
   else if (code === 'KeyM') mute();

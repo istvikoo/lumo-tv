@@ -15,6 +15,8 @@
     "release": "node scripts/release.mjs",
     "icons": "electron scripts/make-icons.cjs",
     "test": "node scripts/test.mjs",
+    "test:win-player": "npm run win:player && electron dev/win-player.test.cjs && electron dev/win-switch.test.cjs",
+    "test:win-update": "node dev/win-update.test.cjs",
     "test:navigation": "electron dev/navigation.test.cjs",
     "test:platforms": "esbuild dev/platforms.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/platforms.test.cjs && node node_modules/.cache/platforms.test.cjs",
     "test:episodes": "esbuild dev/episodes.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/episodes.test.cjs && node node_modules/.cache/episodes.test.cjs",

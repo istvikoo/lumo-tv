@@ -3,7 +3,7 @@ import { toast } from '../../ui/dom';
 import { t, tNative, locale } from '../../i18n';
 import type { PlayResult } from '../../releases';
 import type { Place, PlayerLoading, PlayExternal, RecoverPlayer, PlayerAdapter } from '../../core/playback/types';
-import { isDesktop } from '..';
+import { isDesktop, isWindows } from '..';
 
 /** Desktop players by the id the main process gave them. */
 const open = new Map<number, { loading?: PlayerLoading; prepared?: boolean; progress?: (p: Place) => void; done: (r: PlayResult | null) => void }>();
@@ -73,7 +73,11 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
   }
   const id = r.watch;
   if (!id) return null;
-  if (early.has(id)) return early.get(id)!;
+  if (early.has(id)) {
+    const result = early.get(id)!;
+    if (isWindows) early.delete(id);
+    return result;
+  }
   if (loading && r.embedded) {
     const cancel = () => window.lumo!.cancelPlayer?.(id);
     if (loading.signal.aborted) cancel();

@@ -163,9 +163,35 @@ async function test() {
   const episodes = { labels: ['S01E01', 'S01E02'], names: ['One', 'Two'], seasons: [1, 1],
     watched: [false, false], index: 0, autoNext: true, previous: false, searching: false };
   points.length = 0;
-  const series = await play('/stream', { series: 42, episodes, episodeLine: '{0}/{1}', episode: '{0}', nextIn: '{0}' });
+  const series = await play('/stream', { series: 42, episodes, season: 'Season {0}', episodeLine: '{0}/{1}', episode: '{0}', nextIn: '{0}' });
   const controls = win.getChildWindows()[0].getChildWindows()[0];
   for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
+  assert.deepEqual(await controls.webContents.executeJavaScript(`(() => {
+    const activate = (button, code) => {
+      button.focus({ focusVisible: true });
+      button.dispatchEvent(new KeyboardEvent('keydown', { code, bubbles: true, cancelable: true }));
+    };
+    showPanel('episodes');
+    $('panel').querySelector('.row.active').click();
+    const dismissedPanel = $('panel').hidden && !ending;
+
+    card = { deadline: 0, total: duration };
+    $('card').hidden = false;
+    activate($('cancel'), 'Enter');
+    const canceledCard = $('card').hidden && !ending;
+
+    skipUntil = now() + 10000;
+    $('skip').hidden = false;
+    activate($('episodes'), 'Space');
+    const openedPanel = panel === 'episodes' && !$('skip').hidden;
+    showPanel('');
+
+    const original = chapters;
+    chapters = [];
+    $('skip').click();
+    chapters = original;
+    return [dismissedPanel, canceledCard, openedPanel, $('skip').hidden];
+  })()`), [true, true, true, true]);
   await controls.webContents.executeJavaScript(`
     for (const pair of [['sid', 1], ['speed', 1.5], ['volume', 47], ['sub-scale', 1.25]]) window.player.send('set', pair);
     document.querySelector('#next').click();
@@ -178,8 +204,12 @@ async function test() {
   for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
   await sleep(450);
   assert.deepEqual(await nextUI.webContents.executeJavaScript("[p.sid, rate, volume, p['sub-scale']]"), [1, 1.5, 47, 1.25]);
-  await nextUI.webContents.executeJavaScript("window.player.send('set', ['sid', 'no']); window.player.send('close')");
-  await next.done;
+  await nextUI.webContents.executeJavaScript(`
+    window.player.send('set', ['sid', 'no']);
+    seek(9);
+    close();
+  `);
+  assert.equal((await next.done).position, 9000);
   points.length = 0;
   const fresh = await play('/stream', {}, 0);
   const overlay = win.getChildWindows()[0].getChildWindows()[0];

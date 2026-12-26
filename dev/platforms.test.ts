@@ -145,6 +145,14 @@ async function session(os: string) {
       globalThis.setTimeout = original;
     }
   } else {
+    if (os === 'win32') {
+      // Reusing the mock watch ID must not return the previous early result.
+      bridge.openPlayer = async () => {
+        setTimeout(() => onPlay({ id: 1, result: null }));
+        return { ok: true, embedded: true, watch: 1 };
+      };
+      assert.equal(await player.play('stream', 'title', 0), null);
+    }
     // The menu and the head start of the next episode go through the desktop bridge.
     const menu = { labels: ['S01E01'], seasons: [1], names: [''], watched: [false], index: 0, autoNext: false, previous: false, searching: false };
     const calls: unknown[] = [];

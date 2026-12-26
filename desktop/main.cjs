@@ -429,6 +429,8 @@ const run = (cmd, args) =>
 
 const download = require('./download.cjs');
 const swap = require('./swap.cjs');
+const winUpdate = require('./win-update.cjs');
+let winCleanup;
 let updating = false;
 let staging = null; // the promise of a running stage()
 let staged = null; // { url, app, fresh, open }: ready to replace Lumo.app
@@ -489,18 +491,14 @@ ipcMain.handle('lumo:update', async (e, url, quiet) => {
     }
   }
   updating = true;
-  let tmp;
   try {
-    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lumo-update-'));
-    const file = path.join(tmp, 'Lumo-Setup.exe');
-    await download(url, file, onProgress);
+    await winCleanup;
     // NSIS closes Lumo and restarts it after installation.
-    spawn(file, ['/S', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
+    await winUpdate.install(app.getPath('userData'), file => download(url, file, onProgress));
     setTimeout(() => app.quit(), 500);
     return { ok: true };
   } catch (err) {
     updating = false;
-    if (tmp) await fs.promises.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
     return { error: 'Не вдалося оновити: ' + (err && err.message) };
   }
 });
@@ -515,6 +513,7 @@ ipcMain.on('lumo:updateIdle', () => {
 /* ---------------- lifecycle ---------------- */
 
 app.whenReady().then(() => {
+  if (WIN && app.isPackaged) winCleanup = winUpdate.cleanup(app.getPath('userData')).catch(() => {});
   buildMenu();
   if (!win) createWindow();
   app.on('activate', showWindow);

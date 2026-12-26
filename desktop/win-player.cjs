@@ -38,6 +38,8 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   let resolve;
   const done = new Promise(r => { resolve = r; });
   const props = {};
+  // The controls receive a snapshot on load, then only changed mpv properties.
+  let changes = {}, sendTracks = true;
   let ended = false, shown = false, loaded = false, ready = false, webReady = false, awake, last, drag;
   let menuOpened = false, prepareNext = false, visible = false, hdr = 'auto';
   let metrics = missing, expires = 0, asked = 0, useful = -1, received = 0;
@@ -96,6 +98,8 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     if (!ui.isDestroyed()) ui.destroy();
     if (!host.isDestroyed()) host.destroy();
     if (shown && !win.isDestroyed() && !win.isMinimized()) win.focus();
+    // Closing immediately after a seek can precede mpv's next position event.
+    if (!endBy && target != null && last) last = { ...last, position: Math.round(target * 1000) };
     resolve({ code: last ? -1 : 4, ...last, endBy, episodeName, journal: journal.text(Date.now()) });
   }
   function stop() { finish(); }
@@ -142,7 +146,10 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     }
   }
   function event(msg) {
-    if (msg.event === 'property-change') props[msg.name] = msg.data;
+    if (msg.event === 'property-change') {
+      props[msg.name] = msg.data;
+      changes[msg.name] = msg.data;
+    }
     if (switchUntil) unblockSwitch(Date.now());
     if (msg.event === 'file-loaded') loaded = true;
     if (msg.event === 'playback-restart' && loaded) {
@@ -241,7 +248,7 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     const waiting = !ready || !!seekAt || !!props.seeking || !!props['paused-for-cache'];
     const playing = shown && !waiting && !props.pause && !props['eof-reached'];
     // mpv can report playback-restart before the final seeking=false snapshot.
-    if (ready && !seekAt && !props.seeking) target = undefined;
+    const settled = ready && !seekAt && !props.seeking;
     const kind = !shown ? 'start' : seekAt || props.seeking ? 'seek' : waiting ? 'stall' : '';
     if (kind === 'stall') {
       if (!stallAt) { stallAt = now; stalls++; }
@@ -263,8 +270,9 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     }
     if (now - since > (alive() ? 300000 : 60000)) return fail();
     if (!shown) return;
-    if (ready && !seekAt && props.duration > 0 && Number.isFinite(props['time-pos'])) {
+    if (settled && props.duration > 0 && Number.isFinite(props['time-pos'])) {
       last = { position: Math.round(props['time-pos'] * 1000), duration: Math.round(props.duration * 1000) };
+      target = undefined;
     }
     if (last) progress(last, { menuOpened, playing, prepareNext });
     if (ended) return;
@@ -275,9 +283,16 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     } else eofAt = 0;
     adapt(now);
     const output = ['pq', 'hlg'].includes(props['video-target-params']?.gamma) ? 'HDR' : 'SDR';
-    ui.webContents.send('player:state', { title, tracks, props: { ...props, 'eof-reached': !!eofAt }, metrics: current, firstMs, stalls,
+    if (!webReady) return;
+    changes['eof-reached'] = !!eofAt;
+    // Keep mpv's packet ranges and per-stream counters out of the overlay.
+    const cache = changes['demuxer-cache-state'];
+    if (cache) changes['demuxer-cache-state'] = { eof: cache.eof, 'fw-bytes': cache['fw-bytes'] };
+    ui.webContents.send('player:state', { title, ...(sendTracks && { tracks }), props: changes, metrics: current, firstMs, stalls,
       stallMs: stallMs + (stallAt ? now - stallAt : 0), seeks, lastSeekMs, expanded, fullscreen: win.isFullScreen(),
       hdr, output, waiting });
+    changes = {};
+    sendTracks = false;
   }
   async function start() {
     if (/^https?:/i.test(url) && !tracks.baseline) local = await replay(url).catch(() => null);
@@ -294,8 +309,13 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   host.on('closed', stop);
   ui.webContents.on('render-process-gone', fail);
   ipcMain.on('player:action', action);
-  ui.loadFile(path.join(__dirname, 'win-controls.html')).then(() => { webReady = true; }, fail);
-  return { done, stop, stats, episodes(menu) { tracks.episodes = menu; } };
+  ui.webContents.on('did-start-loading', () => { webReady = false; });
+  ui.webContents.on('did-finish-load', () => {
+    changes = { ...props };
+    sendTracks = webReady = true;
+  });
+  ui.loadFile(path.join(__dirname, 'win-controls.html')).catch(fail);
+  return { done, stop, stats, episodes(menu) { tracks.episodes = menu; sendTracks = true; } };
 }
 
 module.exports = {

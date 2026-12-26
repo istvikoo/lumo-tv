@@ -9,7 +9,7 @@ let names = Object.keys(scripts).filter((k) => k.startsWith('test:'));
 if (win) {
   names = names.filter((k) => k !== 'test:fb');
   console.warn('! test:fb пропущено: цей набір працює лише на Mac');
-}
+} else names = names.filter(k => !k.startsWith('test:win-'));
 
 const failed = [];
 const run = (name) =>
