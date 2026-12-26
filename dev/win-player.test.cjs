@@ -130,6 +130,14 @@ async function test() {
     showPanel('');
     return [flags, fonts.length, ['hun', 'en', 'en-US', 'pt-BR', 'zh-Hant-TW', 'und', 'zzz', 'bad tag', ''].map(trackFlag)];
   })()`), [['', '🇺🇦'], 1, ['🇭🇺', '🇬🇧', '🇺🇸', '🇧🇷', '🇹🇼', '', '', '', '']]);
+  assert.deepEqual(await ui.webContents.executeJavaScript(`(() => {
+    const menu = document.getElementById('panel');
+    const rightClick = () => document.body.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 }));
+    const prevented = !rightClick();
+    const opened = !menu.hidden && menu.classList.contains('stats');
+    rightClick();
+    return [prevented, opened, menu.hidden];
+  })()`), [true, true, true]);
   key('I');
   await sleep(300);
   assert(await ui.webContents.executeJavaScript("document.querySelector('#panel').textContent.includes('Stats')"));

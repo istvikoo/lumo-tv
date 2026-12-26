@@ -708,8 +708,7 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('contextmenu', event => {
   event.preventDefault();
-  if (panel) showPanel('');
-  else showPanel('audio');
+  showPanel('stats');
 });
 window.player.onState(next => {
   const init = !state.tracks;
