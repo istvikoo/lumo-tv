@@ -111,17 +111,43 @@ final class PlayerMenus {
 
     private Item trackItem(Track track, int number, boolean supported) {
         List<String> parts = new ArrayList<>();
-        if (!track.language().isEmpty()) {
+        String flag = flag(track.language());
+        // The flag already names the language, so leave the width to the track's own name.
+        if (!track.language().isEmpty() && (flag.isEmpty() || track.label().isEmpty())) {
             String language = Locale.forLanguageTag(track.language()).getDisplayName(locale);
             if (!language.isEmpty()) parts.add(language.substring(0, 1).toUpperCase(locale) + language.substring(1));
         }
         if (!track.label().isEmpty()) parts.add(track.label());
         if (parts.isEmpty()) parts.add("#" + number);
         String detail = "", mime = track.format.sampleMimeType;
-        if (!supported) detail = activity.getString(R.string.player_menu_unsupported);
-        else if (mime != null && mime.startsWith("audio/"))
+        // The codec says why the device cannot play the track.
+        if (mime != null && mime.startsWith("audio/"))
             detail = (codecName(track.format) + " " + channelName(track.format.channelCount)).trim();
-        return new Item("", TextUtils.join(" · ", parts), detail, 0);
+        else if (!supported) detail = activity.getString(R.string.player_menu_unsupported);
+        return new Item("", (flag.isEmpty() ? "" : flag + "  ") + TextUtils.join(" · ", parts), detail, 0);
+    }
+
+    // Match native/mac/Tracks.h. Media3 and older Android use other codes for some languages:
+    // "hbs-hrv", "no-nob" and "ms-ind" arrive as hrv, nob and ind, Hebrew as iw, Indonesian as in.
+    private static final String[] COUNTRIES = (
+        "uk UA en GB ru RU hu HU pl PL de DE fr FR es ES it IT pt PT cs CZ sk SK ro RO bg BG hr HR hrv HR "
+        + "sr RS srp RS sl SI bs BA bos BA mk MK sq AL el GR tr TR nl NL da DK sv SE no NO nb NO nob NO "
+        + "nn NO nno NO fi FI is IS et EE lv LV lt LT be BY ka GE hy AM az AZ kk KZ uz UZ he IL iw IL "
+        + "ar SA arb SA fa IR hi IN ta IN te IN ml IN kn IN bn BD ja JP ko KR zh CN cmn CN vi VN th TH "
+        + "id ID in ID ind ID ms MY fil PH").split(" ");
+
+    /** A region in the tag wins over the usual country of the language. */
+    static String flag(String tag) {
+        Locale track = Locale.forLanguageTag(tag);
+        String country = track.getCountry();
+        if (country.length() != 2) {
+            country = "";
+            for (int i = 0; i < COUNTRIES.length; i += 2)
+                if (COUNTRIES[i].equals(track.getLanguage())) country = COUNTRIES[i + 1];
+        }
+        if (country.isEmpty()) return "";
+        // Two regional indicator letters make a flag.
+        return new String(new int[] {0x1F1E6 + country.charAt(0) - 'A', 0x1F1E6 + country.charAt(1) - 'A'}, 0, 2);
     }
 
     private static String codecName(Format format) {
