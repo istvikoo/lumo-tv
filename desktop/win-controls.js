@@ -210,6 +210,25 @@ function setting(label, value, change) {
   if (change.length) line.append(button('+', () => change(1)));
   $('panel').append(line);
 }
+// Match native/mac/Tracks.h when mpv gives a language without a country.
+const trackCountries = {
+  uk: 'UA', en: 'GB', ru: 'RU', hu: 'HU', pl: 'PL', de: 'DE', fr: 'FR', es: 'ES',
+  it: 'IT', pt: 'PT', cs: 'CZ', sk: 'SK', ro: 'RO', bg: 'BG', hr: 'HR', sr: 'RS',
+  sl: 'SI', bs: 'BA', mk: 'MK', sq: 'AL', el: 'GR', tr: 'TR', nl: 'NL', da: 'DK',
+  sv: 'SE', no: 'NO', nb: 'NO', nn: 'NO', fi: 'FI', is: 'IS', et: 'EE', lv: 'LV',
+  lt: 'LT', be: 'BY', ka: 'GE', hy: 'AM', az: 'AZ', kk: 'KZ', uz: 'UZ', he: 'IL',
+  ar: 'SA', fa: 'IR', hi: 'IN', ta: 'IN', te: 'IN', ml: 'IN', kn: 'IN', bn: 'BD',
+  ja: 'JP', ko: 'KR', zh: 'CN', vi: 'VN', th: 'TH', id: 'ID', ms: 'MY', fil: 'PH',
+};
+function trackFlag(lang) {
+  if (!lang || lang === 'und') return '';
+  try {
+    const { language, region } = new Intl.Locale(lang.replaceAll('_', '-'));
+    const country = region?.length === 2 ? region : trackCountries[language];
+    if (!country) return '';
+    return String.fromCodePoint(...[...country].map(letter => 0x1F1E6 + letter.charCodeAt(0) - 65));
+  } catch { return ''; }
+}
 function tracks(list) {
   const subs = panel === 'subs';
   const key = subs ? 'sid' : 'aid';
@@ -222,7 +241,8 @@ function tracks(list) {
       try { lang = names.of(lang); } catch { /* Keep nonstandard language tags. */ }
     } else lang = '';
     const title = [lang, track.title, track.codec?.toUpperCase(), track['demux-channels']].filter(Boolean).join(' · ');
-    row(list, title || String(track.id), track.selected, () => set(key, track.id));
+    const flag = trackFlag(track.lang);
+    row(list, (flag ? flag + '  ' : '') + (title || track.id), track.selected, () => set(key, track.id));
   }
   if (!tracks.length) row(list, t.empty, false, () => {});
   if (subs) {

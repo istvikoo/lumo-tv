@@ -122,6 +122,14 @@ async function test() {
   const paused = points.at(-1).position;
   await sleep(450);
   assert.equal(points.at(-1).position, paused);
+  assert.deepEqual(await ui.webContents.executeJavaScript(`(async () => {
+    showPanel('subs');
+    const rows = [...document.querySelectorAll('#panel .row')];
+    const flags = rows.map(row => row.textContent.match(/^\\p{Regional_Indicator}{2}/u)?.[0] || '');
+    const fonts = await document.fonts.load('15px ' + getComputedStyle(rows[1]).fontFamily, '🇺🇦');
+    showPanel('');
+    return [flags, fonts.length, ['hun', 'en', 'en-US', 'pt-BR', 'zh-Hant-TW', 'und', 'zzz', 'bad tag', ''].map(trackFlag)];
+  })()`), [['', '🇺🇦'], 1, ['🇭🇺', '🇬🇧', '🇺🇸', '🇧🇷', '🇹🇼', '', '', '', '']]);
   key('I');
   await sleep(300);
   assert(await ui.webContents.executeJavaScript("document.querySelector('#panel').textContent.includes('Stats')"));
