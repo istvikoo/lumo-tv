@@ -2,20 +2,31 @@ package app.lumo.tv;
 
 import android.content.Context;
 import android.os.Build;
+import android.os.Handler;
+import android.os.SystemClock;
 
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.BaseAudioProcessor;
+import androidx.media3.common.util.Clock;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlaybackException;
+import androidx.media3.exoplayer.Renderer;
+import androidx.media3.exoplayer.StandaloneMediaClock;
+import androidx.media3.exoplayer.audio.AudioRendererEventListener;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.audio.ForwardingAudioSink;
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer;
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter;
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 
 @UnstableApi
 final class PlayerRenderers extends DefaultRenderersFactory {
@@ -95,6 +106,90 @@ final class PlayerRenderers extends DefaultRenderersFactory {
             if (decoder.isFormatFunctionallySupported(format)) return format;
         }
         return base;
+    }
+
+    @Override protected void buildAudioRenderers(Context context, int extensions, MediaCodecSelector selector,
+            boolean fallback, AudioSink sink, Handler handler, AudioRendererEventListener listener,
+            ArrayList<Renderer> renderers) {
+        renderers.add(new SwitchingAudioRenderer(context, getCodecAdapterFactory(), selector, fallback, handler, listener, sink));
+    }
+
+    /** The picture follows the audio clock, and a new audio output stands still for its first 0.2 s or so.
+     * After a track change during playback, run the clock on system time and start the new track
+     * where the picture will be when its sound comes out. */
+    private static final class SwitchingAudioRenderer extends MediaCodecAudioRenderer {
+        private final StandaloneMediaClock bridge = new StandaloneMediaClock(Clock.DEFAULT);
+        private boolean enabled, bridging, measuring, fed;
+        private long positionUs, startedAt, firstUs;
+        // How long this device's audio output took to start, corrected after every switch.
+        private long leadUs = 250_000;
+
+        SwitchingAudioRenderer(Context context, MediaCodecAdapter.Factory codecs, MediaCodecSelector selector,
+                boolean fallback, Handler handler, AudioRendererEventListener listener, AudioSink sink) {
+            super(context, codecs, selector, fallback, handler, listener, sink);
+        }
+
+        @Override protected void onEnabled(boolean joining, boolean mayRenderStartOfStream) throws ExoPlaybackException {
+            super.onEnabled(joining, mayRenderStartOfStream);
+            enabled = true;
+        }
+
+        @Override protected void onPositionReset(long positionUs, boolean joining) throws ExoPlaybackException {
+            super.onPositionReset(positionUs, joining);
+            this.positionUs = positionUs;
+            bridging = false;
+        }
+
+        @Override protected void onStarted() {
+            super.onStarted();
+            // A start or a seek waits for audio before it plays. Only a track change starts without any.
+            if (enabled) {
+                enabled = false;
+                bridging = measuring = true;
+                fed = false;
+                startedAt = SystemClock.elapsedRealtime();
+                bridge.setPlaybackParameters(getPlaybackParameters());
+                firstUs = positionUs + (long) (leadUs * getPlaybackParameters().speed);
+                bridge.resetPosition(positionUs);
+            }
+            if (bridging) bridge.start();
+        }
+
+        @Override protected void onStopped() {
+            bridge.stop();
+            measuring = false;
+            super.onStopped();
+        }
+
+        @Override protected void onDisabled() {
+            bridge.stop();
+            bridging = false;
+            super.onDisabled();
+        }
+
+        @Override protected boolean processOutputBuffer(long positionUs, long elapsedRealtimeUs, MediaCodecAdapter codec,
+                ByteBuffer buffer, int index, int flags, int samples, long timeUs, boolean decodeOnly, boolean last,
+                Format format) throws ExoPlaybackException {
+            enabled = false;
+            boolean early = bridging && timeUs < firstUs;
+            if (bridging && !decodeOnly && !early && !fed) {
+                fed = true;
+                firstUs = timeUs;
+            }
+            return super.processOutputBuffer(positionUs, elapsedRealtimeUs, codec, buffer, index, flags, samples, timeUs,
+                decodeOnly || early, last, format);
+        }
+
+        @Override public long getPositionUs() {
+            long audioUs = super.getPositionUs();
+            if (!bridging) return audioUs;
+            // Until the sound clearly moves, never run past the point where it starts.
+            if (!fed || audioUs <= firstUs + 30_000) return Math.min(bridge.getPositionUs(), Math.max(firstUs, audioUs));
+            bridging = false;
+            bridge.stop();
+            if (measuring) leadUs = Math.min(1_000_000, (leadUs + (SystemClock.elapsedRealtime() - startedAt) * 1000) / 2);
+            return audioUs;
+        }
     }
 
     @Override protected AudioSink buildAudioSink(Context context, boolean floatOutput, boolean playbackParams) {

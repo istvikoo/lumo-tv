@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ResultReceiver;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 
 import androidx.test.core.app.ActivityScenario;
@@ -88,7 +89,18 @@ public class LumoPlayerTest {
                             .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(
                                 group.getMediaTrackGroup(), 0)).build());
                     });
-                    Thread.sleep(1500);
+                    // The picture follows this clock, so it must not wait for the new audio output.
+                    long[] position = {0}, still = {0};
+                    long moved = SystemClock.elapsedRealtime(), end = moved + 1500;
+                    for (long now = moved; now < end; now = SystemClock.elapsedRealtime()) {
+                        long before = position[0];
+                        scenario.onActivity(activity -> position[0] =
+                            ((androidx.media3.ui.PlayerView) activity.findViewById(R.id.video)).getPlayer().getCurrentPosition());
+                        if (position[0] != before) moved = now;
+                        still[0] = Math.max(still[0], now - moved);
+                        Thread.sleep(16);
+                    }
+                    assertTrue(mime + " stopped the picture for " + still[0] + " ms", still[0] < 150);
                     scenario.onActivity(activity -> {
                         androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
                         var player = (androidx.media3.exoplayer.ExoPlayer) video.getPlayer();
@@ -97,7 +109,8 @@ public class LumoPlayerTest {
                         assertTrue(player.getAudioDecoderCounters().renderedOutputBufferCount > 0);
                         player.seekTo(player.getCurrentPosition() + 1000);
                     });
-                    Thread.sleep(700);
+                    // The next switch must start from steady playback, not from the end of this seek.
+                    Thread.sleep(1500);
                 }
             }
             scenario.onActivity(activity -> {
@@ -124,15 +137,18 @@ public class LumoPlayerTest {
             scenario.onActivity(activity -> activity.onBackPressed());
             // The first OK only opens the hidden panel.
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
-            scenario.onActivity(activity -> assertTrue(
-                action(activity, R.string.playback_pause).hasFocus()));
+            long[] beforeRight = {0};
+            scenario.onActivity(activity -> {
+                assertTrue(action(activity, R.string.playback_pause).hasFocus());
+                beforeRight[0] = ((androidx.media3.ui.PlayerView) activity.findViewById(R.id.video)).getPlayer().getCurrentPosition();
+            });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
             Thread.sleep(650);
             scenario.onActivity(activity -> {
                 assertTrue("Right moves to audio", action(activity, R.string.playback_audio).hasFocus());
                 androidx.media3.ui.PlayerView video = activity.findViewById(R.id.video);
-                assertTrue(video.getPlayer().getCurrentPosition() < first.getLong("position") + 5000);
+                assertTrue(video.getPlayer().getCurrentPosition() < beforeRight[0] + 5000);
             });
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
             scenario.onActivity(activity -> {
