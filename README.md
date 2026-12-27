@@ -6,6 +6,8 @@ or an external one (VLC, MX Player, Vimu, Just Player, IINA, PotPlayer…).
 
 The interface is available in **English, Ukrainian and Russian**.
 
+Join the [Lumo discussion on XDA Forums](https://xdaforums.com/t/app-5-1-foss-lumo-open-source-media-center-for-android-tv-mobile-hdr-dolby-vision-torrserver.4815264/) to ask questions, share feedback or report device compatibility issues.
+
 ![Lumo on macOS: home screen with rows of film posters](docs/screenshots/home.webp)
 
 | Side menu | Settings |
