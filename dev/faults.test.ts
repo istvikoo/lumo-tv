@@ -96,6 +96,18 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('an offline check leaves nothing to send', read('sync-pending', []), []);
 
   reset();
+  order.length = 0;
+  route = (url) => (url.includes(':runQuery') ? { status: 503 } : online(url));
+  await checkFollows();
+  eq('only Firebase is down: no search, nothing to send', [order, read('sync-pending', [])], [[], []]);
+
+  reset();
+  mem.set('sync-pending', JSON.stringify([{ c: 'query', id: 'tv:7', v: 'q', t: Date.now() }]));
+  route = (url) => (url.includes(':commit') ? { status: 503 } : online(url));
+  await checkFollows();
+  eq('sending fails, but the changes were taken: the check goes on', [order, follows()[0].binding?.authors], [['pull', 'search'], ['new']]);
+
+  reset();
   stopFollowing({ id: 7 });
   // a device with an older Lumo brings the show back
   mem.set('sync-pending', '[]');

@@ -10,7 +10,7 @@ import { isAni, releaseNames, showOf } from './api/anilist';
 import { dedupe, searchBound, type TorrentResult } from './api/parser';
 import { showInfo } from './seasons';
 import { log } from './log';
-import { syncNow } from './sync';
+import { lastPull, syncNow } from './sync';
 import { toast } from './ui/dom';
 import {
   animeState, bindingLabel, bindingOf, comingSoon, epLabel, fits, hasAired, nextAfter, parseEp, pick, positionOf,
@@ -321,7 +321,7 @@ export async function searchShow(b: Binding, show: ShowState, what: string): Pro
   return dedupe(list.concat(more));
 }
 
-async function searchFor(f: Follow, synced: boolean) {
+async function searchFor(f: Follow) {
   const b = f.binding!;
   const x = parseEp(f.target)!;
   const asked = JSON.stringify(b);
@@ -339,7 +339,6 @@ async function searchFor(f: Follow, synced: boolean) {
     });
   } catch (e) {
     log('warn', 'follow search failed:', f.card.title, f.target, e);
-    if (!synced) return; // offline: this note would win over what was changed on another device
     patch(id, (cur) => (same(cur) ? { ...cur, searchAt: Date.now(), failed: true } : cur));
   }
 }
@@ -368,8 +367,10 @@ export function checkFollows(force = false): Promise<void> {
 }
 
 async function check(force: boolean) {
-  // what is written below is newer than any change made elsewhere, so take those changes first
-  const synced = await syncNow().then(() => true, () => false);
+  // what is written below is newer than any change made elsewhere, so take those changes first;
+  // without them the check would win over what was changed on another device: try again later
+  const began = Date.now();
+  if (!(await syncNow().then(() => true, () => lastPull() >= began))) return;
   const noTmdb = !tmdbReady();
   const had = new Set(readyFollows().map((f) => f.card.id + f.target));
   let searched = 0;
@@ -393,7 +394,7 @@ async function check(force: boolean) {
     const rest = searched + PAUSE - Date.now();
     if (rest > 0) await new Promise((r) => setTimeout(r, rest));
     const b = due(); // the user may have watched it meanwhile
-    if (b) await searchFor(b, synced);
+    if (b) await searchFor(b);
     searched = Date.now();
   }
   write('follows-at', Date.now());

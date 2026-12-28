@@ -334,6 +334,7 @@ export const EN: Record<string, string> = {
   'Паролі не збігаються': 'Passwords don’t match',
   'Парсер торрентів': 'Torrent parser',
   'Перевірено': 'Checked',
+  'Не вдалося перевірити: синхронізація не відповідає': 'Could not check: sync is not responding',
   'Перевірити': 'Check',
   'Перевірити TMDB': 'Check TMDB',
   'Перевірити TorrServer': 'Check TorrServer',

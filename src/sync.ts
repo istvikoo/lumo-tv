@@ -67,6 +67,9 @@ function record(key: string, before: unknown, after: unknown) {
 
 let running: Promise<string[]> | null = null;
 let session = 0;
+let pulledAt = 0;
+/** When other devices' changes were last taken: a sync may fail after that, while sending. */
+export const lastPull = () => pulledAt;
 type Backup = { at: number; data: Record<string, string> };
 
 function resetSession() {
@@ -198,6 +201,7 @@ async function run(started: number, backup?: Backup): Promise<string[]> {
     }
   }
   const { changed, pending } = receive(server, since);
+  pulledAt = Date.now();
   if (pending.length) {
     checkSession(started);
     const conflicts = await fbPush(pending);

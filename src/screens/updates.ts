@@ -101,8 +101,9 @@ export function updatesScreen(): Screen {
             'data-k': 'check',
             onclick: async () => {
               if (isChecking()) return;
+              const before = lastCheckAt();
               await checkFollows(true);
-              if (current() === s) toast(t('Перевірено'));
+              if (current() === s) toast(lastCheckAt() !== before ? t('Перевірено') : t('Не вдалося перевірити: синхронізація не відповідає'));
             },
           },
           isChecking() ? t('⟳ Перевіряю…') : t('⟳ Перевірити зараз'),
