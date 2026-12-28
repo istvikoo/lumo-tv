@@ -5,7 +5,8 @@
 //   npx wrangler secret put TMDB_KEY       (the public build's own TMDB key: v3 key or v4 read token)
 //
 // Limits: GET only, paths below; any key / session sent by the caller is dropped; about 120 requests a minute per
-// address (per Cloudflare location, best effort); answers cached 10 min (lists) / 1 day (details, configuration).
+// address (per Cloudflare location, best effort); answers cached 10 min (lists) / 1 hour (series:
+// following asks hourly on the day of an episode, src/follows.ts) / 1 day (films, configuration).
 
 const ALLOWED = /^\/3\/(discover\/(movie|tv)|trending\/(all|movie|tv)\/(day|week)|search\/(movie|tv|multi)|movie\/(\d+(\/(recommendations|similar|videos|images|credits|external_ids|release_dates))?|now_playing|popular|top_rated|upcoming)|tv\/(\d+(\/(recommendations|similar|videos|images|credits|external_ids|season\/\d+))?|top_rated|popular|on_the_air|airing_today)|genre\/(movie|tv)\/list|configuration|find\/[\w-]+)$/;
 const DROP = new Set(['api_key', 'session_id', 'guest_session_id']);
@@ -62,12 +63,12 @@ export default {
     else up.searchParams.set('api_key', key);
 
     const r = await fetch(up, { headers });
-    const long = /^\/3\/(movie|tv)\/\d+|^\/3\/(genre|configuration)/.test(url.pathname);
+    const age = /^\/3\/(movie\/\d+|genre|configuration)/.test(url.pathname) ? 86400 : /^\/3\/tv\/\d+/.test(url.pathname) ? 3600 : 600;
     const res = new Response(r.body, {
       status: r.status,
       headers: {
         'content-type': r.headers.get('content-type') || 'application/json',
-        'cache-control': r.ok ? `public, max-age=${long ? 86400 : 600}` : 'no-store',
+        'cache-control': r.ok ? `public, max-age=${age}` : 'no-store',
         ...cors,
       },
     });
