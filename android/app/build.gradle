@@ -15,7 +15,12 @@ android {
             debug { storeFile file(lumoKeystore) }
         }
     }
+    buildFeatures { buildConfig true }
     defaultConfig {
+        def releaseKey = rootProject.file('../desktop/release-key.hex').text.trim()
+        if (!(releaseKey ==~ /[0-9a-f]{64}/)) throw new GradleException('Invalid release key')
+        buildConfigField 'String', 'RELEASE_KEY', '"' + releaseKey + '"'
+
         applicationId "app.lumo.tv"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
@@ -43,6 +48,7 @@ repositories {
 }
 
 dependencies {
+    implementation 'com.google.crypto.tink:tink-android:1.24.0'
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-datasource-okhttp:1.4.1'
     implementation 'androidx.media3:media3-ui:1.4.1'

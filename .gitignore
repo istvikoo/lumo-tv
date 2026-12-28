@@ -41,3 +41,6 @@ proxy/.wrangler/
 
 # forum posts drafts
 4pda-post.txt
+
+# Local release signing key must stay outside the repository.
+release-ed25519.pem

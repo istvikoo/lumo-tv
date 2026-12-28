@@ -11,6 +11,8 @@
 // gist (its address is stored on the device: the gist sets "configUrl" itself). Before uploading,
 // the built files are searched for every value of .env.local; one hit = nothing is published.
 // Afterwards the usual `npm run apk` / `npm run mac` builds (with keys) are not touched.
+import { loadKey, signFiles } from './sign-release.mjs';
+import { generateKeyPairSync } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,13 +41,17 @@ const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
 const gradle = fs.readFileSync('android/app/build.gradle', 'utf8');
 if (!gradle.includes(`versionName "${version}"`)) die(`build.gradle versionName ≠ ${version}`);
 const tag = 'v' + version;
+const head = out('git', ['rev-parse', 'HEAD']);
 if (!notes && !dry) die('Додай нотатки: npm run release -- "що нового"');
 
 // the tag must point at a commit that is on GitHub
 if (!dry) {
   if (out('git', ['status', '--porcelain', '--untracked-files=no'])) die('Є незакомічені зміни');
   out('git', ['fetch', '-q', 'origin']);
-  const head = out('git', ['rev-parse', 'HEAD']);
+  if (out('gh', ['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner']).toLowerCase() !== 'istvikoo/lumo-tv')
+    die('Перевір репозиторій GitHub');
+  if (out('gh', ['api', 'repos/istvikoo/lumo-tv/immutable-releases', '--jq', '.enabled']) !== 'true')
+    die('GitHub Immutable Releases вимкнено');
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', head, 'origin/main'], { shell: win });
   } catch {
@@ -97,6 +103,7 @@ for (const k of PUBLIC) {
   for (let i = secrets.length - 1; i >= 0; i--) if (secrets[i] === v) secrets.splice(i, 1);
 }
 
+if (!dry) loadKey(); // fail before building if this machine cannot sign
 sh(win ? 'npm.cmd' : 'npm', ['run', 'security']);
 sh(win ? 'npm.cmd' : 'npm', ['test']);
 
@@ -193,11 +200,15 @@ if (!androidOnly && !noWindows) {
   files.push(exe);
 }
 
+// Dry runs must never produce trusted signatures.
+files.push(...await signFiles(files, tag, dry ? generateKeyPairSync('ed25519').privateKey : loadKey()));
 if (dry) {
   console.log(`\n✓ Перевірка пройдена, нічого не опубліковано (${files.join(', ')})`);
   process.exit(0);
 }
 // no shell: on Windows it would split the title and the notes at every space
-sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', 'main', ...(macOnly ? ['--latest=false'] : [])], { shell: false });
+sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', head, ...(macOnly ? ['--latest=false'] : [])], { shell: false });
+if (out('gh', ['release', 'view', tag, '--json', 'isImmutable', '--jq', '.isImmutable']) !== 'true')
+  die('Реліз уже створено. GitHub не підтвердив незмінність. Перевір його вручну.');
 console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом 6 год (або «Перевірити» в Налаштуваннях).`);
 console.log('  Не забудь: звичайні збірки з ключами — npm run apk / npm run mac.');

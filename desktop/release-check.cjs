@@ -1,10 +1,11 @@
 const { createHash } = require('node:crypto');
 const { createReadStream } = require('node:fs');
 
+const { checkSignature } = require('./release-signature.cjs');
 const repo = 'istvikoo/lumo-tv';
 
 // Resolve the trusted digest in the main process, independently of renderer data.
-async function releaseDigest(url, asset, current, fetchRelease) {
+async function releaseDigest(url, asset, current, fetchRelease, key) {
   const prefix = 'https://github.com/' + repo + '/releases/download/';
   if (typeof url !== 'string' || !url.startsWith(prefix)) throw new Error('Невідоме посилання на оновлення');
   const tag = url.slice(prefix.length).split('/')[0];
@@ -20,6 +21,10 @@ async function releaseDigest(url, asset, current, fetchRelease) {
   const entry = release.assets?.find(a => a.name === asset && a.browser_download_url === url && a.state === 'uploaded');
   if (release.tag_name !== tag || release.draft || release.prerelease || !/^sha256:[a-f0-9]{64}$/.test(entry?.digest))
     throw new Error('Не вдалося підтвердити джерело оновлення');
+  const sig = await fetchRelease(url + '.sig', { signal: AbortSignal.timeout(15000) });
+  if (!sig.ok || Number(sig.headers.get('content-length')) !== 64)
+    throw new Error('Підпис оновлення не збігається');
+  checkSignature(tag, asset, entry.digest, Buffer.from(await sig.arrayBuffer()), key);
   return entry.digest;
 }
 

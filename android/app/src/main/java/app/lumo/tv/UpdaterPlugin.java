@@ -1,6 +1,11 @@
 package app.lumo.tv;
 
 import android.content.ActivityNotFoundException;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import java.security.MessageDigest;
+import java.util.concurrent.TimeUnit;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
@@ -96,7 +101,22 @@ public class UpdaterPlugin extends Plugin {
             throw new Exception("Підпис оновлення не збігається");
     }
 
+    private static byte[] readSignature(String url) throws Exception {
+        OkHttpClient client = new OkHttpClient.Builder().followSslRedirects(false)
+                .callTimeout(30, TimeUnit.SECONDS).build();
+        try (Response response = client.newCall(new Request.Builder().url(url + ".sig").build()).execute()) {
+            if (response.isSuccessful() && response.body() != null) {
+                byte[] bytes = response.peekBody(65).bytes();
+                if (bytes.length == 64) return bytes;
+            }
+            throw new Exception("Підпис оновлення не збігається");
+        }
+    }
+
     private void download(String address, File out) throws Exception {
+        String tag = address.substring(address.lastIndexOf("/download/") + "/download/".length(), address.lastIndexOf('/'));
+        byte[] signature = readSignature(address);
+        MessageDigest hash = MessageDigest.getInstance("SHA-256");
         // GitHub answers with a redirect to another host: follow it by hand (https → https only)
         for (int hop = 0; hop < 6; hop++) {
             HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
@@ -121,6 +141,7 @@ public class UpdaterPlugin extends Plugin {
                     long done = 0;
                     int lastPct = -1, n;
                     while ((n = in.read(buf)) > 0) {
+                        hash.update(buf, 0, n);
                         os.write(buf, 0, n);
                         done += n;
                         int pct = total > 0 ? (int) (done * 100 / total) : 0;
@@ -135,6 +156,11 @@ public class UpdaterPlugin extends Plugin {
                     c.disconnect();
                 }
                 if (total > 0 && tmp.length() != total) throw new Exception("файл обірвався");
+                try {
+                    ReleaseSignature.verify(tag, hash.digest(), signature, BuildConfig.RELEASE_KEY);
+                } catch (java.security.GeneralSecurityException e) {
+                    throw new Exception("Підпис оновлення не збігається", e);
+                }
                 verifyApk(tmp);
                 if (!tmp.renameTo(out)) throw new Exception("не вдалося зберегти файл");
             } finally {
