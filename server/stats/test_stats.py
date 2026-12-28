@@ -1,11 +1,14 @@
 from contextlib import closing, ExitStack
 import json
 import re
+import socket
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from http.client import HTTPConnection
+from unittest.mock import patch
 
 import stats
 
@@ -49,6 +52,25 @@ class StatsTest(unittest.TestCase):
                 stats.save(db, dict(data, seq=data["seq"]+1, launches=1), int(stats.time.time()) + stats.DAY)
                 self.assertEqual(db.execute('SELECT count(*) FROM daily').fetchone(), (2,))
                 self.assertEqual(db.execute('SELECT launches FROM installs').fetchall(), [(1,)])
+
+    def test_slow_client(self):
+        with patch.object(stats.Server, 'limit', 1), patch.object(stats.Server, 'handle_error'), \
+                stats.Server(('127.0.0.1', 0), stats.Handler) as server, ExitStack() as stack:
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            stack.callback(thread.join)
+            stack.callback(server.shutdown)
+            with socket.create_connection(server.server_address, timeout=3) as slow:
+                slow.sendall(b'POST /stats/report HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n')
+                time.sleep(0.2)
+                with closing(HTTPConnection(*server.server_address, timeout=0.5)) as conn:
+                    conn.request('OPTIONS', '/stats/report')
+                    self.assertEqual(conn.getresponse().status, 204)  # others don't wait for it
+                self.assertEqual(slow.recv(1), b'')  # and it is cut off in the end
+            server.tokens, server.last = 0, time.monotonic() + 60
+            with closing(HTTPConnection(*server.server_address, timeout=3)) as conn:
+                conn.request('OPTIONS', '/stats/report')
+                self.assertEqual(conn.getresponse().status, 429)
 
     def test_dashboard(self):
         with closing(sqlite3.connect(':memory:')) as db:

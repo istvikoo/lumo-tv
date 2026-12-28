@@ -3,11 +3,13 @@ import hmac
 import json
 import os
 import re
+import socket
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from html import escape
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 DB = os.getenv("STATS_DB", "/data/stats.db")
@@ -317,21 +319,31 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(204)
 
 
-class Server(HTTPServer):
+class Server(ThreadingHTTPServer):
     # Global write budget behind the reverse proxy. No IP addresses required.
+    # With the time limit it also bounds the number of threads.
     tokens = 100
     last = time.monotonic()
+    limit = 10  # seconds for a whole request, however slowly it arrives
 
-    def finish_request(self, request, client_address):
+    def process_request(self, request, client_address):
         request.settimeout(5)
         now = time.monotonic()
         self.tokens = min(100, self.tokens + (now - self.last) * 10)
         self.last = now
         if self.tokens < 1:
             request.sendall(b"HTTP/1.0 429 Too Many Requests\r\n\r\n")
-            return
+            return self.shutdown_request(request)
         self.tokens -= 1
-        super().finish_request(request, client_address)
+        super().process_request(request, client_address)
+
+    def finish_request(self, request, client_address):
+        timer = threading.Timer(self.limit, request.shutdown, [socket.SHUT_RDWR])
+        timer.start()
+        try:
+            super().finish_request(request, client_address)
+        finally:
+            timer.cancel()
 
 
 if __name__ == "__main__":
