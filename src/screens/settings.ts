@@ -852,6 +852,7 @@ export function settingsScreen(): Screen {
     if (changed) {
       cats.querySelectorAll('.set-cat').forEach((e) => e.classList.toggle('active', e.getAttribute('data-cat') === id));
       drawPane();
+            'data-autofocus': c.id === cat ? '' : null, // the first focus must not open another section
       pane.scrollTop = 0;
     }
     if (isTouch() && byUser) {
