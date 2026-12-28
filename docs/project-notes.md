@@ -83,11 +83,12 @@ The repository is **public** since 2026-12-03, so are its releases.
   every user; on the Mi TV (Android 11) the settings switch then lists only user 10's copy (icon with a briefcase), so the permission
   never reaches user 0 and the button reopens the settings each time. Check: `cmd appops get --user 0 app.lumo.tv
   REQUEST_INSTALL_PACKAGES`. A reinstall drops the permission.
-- **After 0.44.2 the published APK is a release build** (`assembleRelease`), up to then it was `app-debug.apk`: debuggable, so
+- **Since 0.44.3 (Android only) the published APK is a release build** (`assembleRelease`), up to then it was `app-debug.apk`: debuggable, so
   anyone with adb could read the stored tokens and passwords. The key stays the same (`~/.android/debug.keystore`), `release.mjs`
   checks its certificate (`APK_CERT`). `npm run apk` is still a debug build, the only one `lumo.mjs` can attach to.
-  2026-12-28, emulator with Android 14: the release build installed over the published 0.44.2 and kept the data. The in-app
-  button, a real TV and older Android were not tested.
+  2026-12-28, emulator with Android 14: the release build installed over the published 0.44.2 and kept the data. The
+  published 0.44.3 itself was installed over 0.44.2 on the Mi TV (Android 11) with adb, data kept; the user tested it before the
+  release. Not tested: the in-app button and older Android. Any difference in speed is unmeasured. Mac and Windows stay at 0.44.1.
 - Mac installs updates by itself: `prepareUpdate` (start, focus, every 30 min, not during a film) calls `lumo:update` with `quiet`
   (packaged app only, github.com URLs only): zip → `ditto -x -k` → `.Lumo-update.app` next to `Lumo.app` → `xattr -cr` →
   `codesign --verify`. On `will-quit` `desktop/swap.cjs` waits for Lumo to exit and swaps the apps with two renames (the old one is
@@ -142,7 +143,7 @@ Series and anime (from AniList), each device on its own (stage 3 — server, syn
 - Only playing from the **torrents screen** moves the binding (`rebind`), with a toast and undo. «Продовжити» and buttons of found releases never do.
 - **Searched from 3 days before TMDB's date** (`comingSoon`, 0.21.6): TMDB gives the TV channel's day, streaming is often earlier (Dexter: Resurrection 4.12 vs 6.12). Then every 6 h; a sure find shows as ready / alt before the date.
 - Limits: TMDB 6 h / 24 h; torrents only while an aired episode is missing — every 3 h, daily after 2 weeks, 30 min after an error; one show at a time with a 6 s pause (**jac.red answers 429 to back-to-back searches**). Prowlarr gets `Name S04E05` + `indexerIds`, jac.red gets just the name.
-- A check starts with a sync and is **skipped if the pull failed** (`lastPull`, after 0.44.2), until the next one in 30 min: what it writes is newer than changes not seen yet, so with Firebase down it could bring back an author changed on another device. A failed push doesn't stop it. «Перевірити зараз» says when nothing was checked.
+- A check starts with a sync and is **skipped if the pull failed** (`lastPull`, 0.44.3), until the next one in 30 min: what it writes is newer than changes not seen yet, so with Firebase down it could bring back an author changed on another device. A failed push doesn't stop it. «Перевірити зараз» says when nothing was checked.
 - Tick: ≥ 85 % played; no answer from the player (legacy Mac behavior) → ticked as before, except Vimu. Holding OK on the title's page sets/removes it (`ticks.ts`). If the app was killed and no answer came back: ticked when ≥ 20 min passed.
 - Opened for one episode that is not there → toast, the release goes to `skip` for that episode.
 - Debug: `lumo <dev> eval "lumoDebug.follows()"` / `lumoDebug.checkFollows()`. Mock: shows with id ending in 1 are airing, `/mock/scenario?set=ready|720|alt|maybe|none|fail|next`.
@@ -247,6 +248,14 @@ Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 108
   current sources (localStorage `trackers`, per source URL; jac.red has no list, so while fewer than 6 are known — one sample search).
   Mock for it: parser type Prowlarr, address `/mock/prowlarr`.
 - Mock: shows whose id does not end in 1 have season packs (S01 H.265 on nCore, S02 only H.264 there).
+
+## Server addresses (0.44.3)
+
+`normalizeUrl` adds `http://` to an address without a protocol. That suits a home network, but a server that redirects to https gets
+the POST as a GET without the password. So Settings (`urlRows`: TorrServer, parser, extra source) ask for http / https when it was
+not typed, save the whole address and have a row «Протокол» to change it. The user chose this over guessing or probing.
+Addresses from the remote config, `configUrl` and the TMDB ones are not asked about: write them in full.
+`settingsAt()` works through `data-autofocus` on the open section: the first focus used to land on «Загальне» and open it.
 
 ## Settings priority
 
