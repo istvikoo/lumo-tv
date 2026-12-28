@@ -106,6 +106,8 @@ public class LumoProxyPlugin extends Plugin {
             try {
                 ProxyTransport proxy = parserGet ? null : client(c.getObject("proxy"));
                 Request.Builder builder = new Request.Builder().url(c.getString("url"));
+                // jac.red answers 403 to the default okhttp agent.
+                builder.header("User-Agent", "Lumo/" + BuildConfig.VERSION_NAME);
                 JSObject headers = c.getObject("headers");
                 for (Iterator<String> it = headers.keys(); it.hasNext();) {
                     String k = it.next();
