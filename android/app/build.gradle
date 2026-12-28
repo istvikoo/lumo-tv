@@ -1,6 +1,6 @@
 apply plugin: 'com.android.application'
 
-// Optional: lumo.debugKeystore=<path> in android/local.properties (gitignored) signs debug builds
+// Optional: lumo.debugKeystore=<path> in android/local.properties (gitignored) signs all builds
 // with the same key on every computer, so updates install over each other. Not set = this PC's own key.
 def localProps = new Properties()
 def localPropsFile = rootProject.file('local.properties')
@@ -35,6 +35,8 @@ android {
     }
     buildTypes {
         release {
+            // The key of every published version. Another one = nobody can update (docs/release-signing.md).
+            signingConfig signingConfigs.debug
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

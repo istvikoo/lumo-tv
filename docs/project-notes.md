@@ -83,6 +83,11 @@ The repository is **public** since 2026-12-03, so are its releases.
   every user; on the Mi TV (Android 11) the settings switch then lists only user 10's copy (icon with a briefcase), so the permission
   never reaches user 0 and the button reopens the settings each time. Check: `cmd appops get --user 0 app.lumo.tv
   REQUEST_INSTALL_PACKAGES`. A reinstall drops the permission.
+- **After 0.44.2 the published APK is a release build** (`assembleRelease`), up to then it was `app-debug.apk`: debuggable, so
+  anyone with adb could read the stored tokens and passwords. The key stays the same (`~/.android/debug.keystore`), `release.mjs`
+  checks its certificate (`APK_CERT`). `npm run apk` is still a debug build, the only one `lumo.mjs` can attach to.
+  2026-12-28, emulator with Android 14: the release build installed over the published 0.44.2 and kept the data. The in-app
+  button, a real TV and older Android were not tested.
 - Mac installs updates by itself: `prepareUpdate` (start, focus, every 30 min, not during a film) calls `lumo:update` with `quiet`
   (packaged app only, github.com URLs only): zip → `ditto -x -k` → `.Lumo-update.app` next to `Lumo.app` → `xattr -cr` →
   `codesign --verify`. On `will-quit` `desktop/swap.cjs` waits for Lumo to exit and swaps the apps with two renames (the old one is

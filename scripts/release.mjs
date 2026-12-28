@@ -149,13 +149,17 @@ const assets = path.join('release', 'github');
 fs.rmSync(assets, { recursive: true, force: true });
 fs.mkdirSync(assets, { recursive: true });
 
+// The certificate of every published APK: Android installs an update only if it is the same.
+const APK_CERT = 'ec08a86aff678ed4cf601bcf51ac1a23b2e7f540bd87fbe9c228601edd86d0bf';
 const files = [];
 if (!macOnly) {
   sh('npx', ['cap', 'sync', 'android'], { env });
   // ".\": Windows may not look for programs in the current folder (NoDefaultCurrentDirectoryInExePath)
-  sh(win ? '.\\gradlew.bat' : './gradlew', ['testDebugUnitTest', 'assembleDebug'], { cwd: 'android', env });
+  sh(win ? '.\\gradlew.bat' : './gradlew', ['testDebugUnitTest', 'assembleRelease'], { cwd: 'android', env });
   const apk = path.join(assets, 'Lumo.apk');
-  fs.copyFileSync('android/app/build/outputs/apk/debug/app-debug.apk', apk);
+  fs.copyFileSync('android/app/build/outputs/apk/release/app-release.apk', apk);
+  const cert = /SHA256:\s*([\dA-F:]+)/.exec(out('keytool', ['-printcert', '-jarfile', apk]))?.[1].replaceAll(':', '').toLowerCase();
+  if (cert !== APK_CERT) die('APK підписано іншим ключем: наявні користувачі не зможуть оновитися. Див. docs/release-signing.md');
   check(apk);
   console.log('✓ Lumo.apk без приватних значень');
   files.push(apk);
