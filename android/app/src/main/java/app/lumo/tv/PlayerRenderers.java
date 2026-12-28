@@ -84,13 +84,12 @@ final class PlayerRenderers extends DefaultRenderersFactory {
                 }
             }
 
-            // Its hardware decoder stops for good after a second or two of such a stream, without an error.
             @Override protected java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> getDecoderInfos(
                     MediaCodecSelector selector, Format format, boolean secure) throws MediaCodecUtil.DecoderQueryException {
                 var all = super.getDecoderInfos(selector, format, secure);
-                if (!mi || secure || referenceFrames(format) < 15) return all;
+                if (secure) return all;
                 var others = new ArrayList<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>();
-                for (var decoder : all) if (!decoder.name.startsWith("OMX.amlogic.")) others.add(decoder);
+                for (var decoder : all) if (!stalls(decoder.name, format, mi)) others.add(decoder);
                 return others.isEmpty() ? all : others;
             }
 
@@ -99,6 +98,13 @@ final class PlayerRenderers extends DefaultRenderersFactory {
                 return (mi && name.startsWith("OMX.amlogic.")) || super.codecNeedsSetOutputSurfaceWorkaround(name);
             }
         });
+    }
+
+    /** This hardware decoder stops for good after a second or two of such a stream, without an error.
+     * Seen on MiTV-AFKR0. Elsewhere only a small picture goes to the software decoder: it is cheap there. */
+    static boolean stalls(String decoder, Format format, boolean mi) {
+        return decoder.startsWith("OMX.amlogic.avc.decoder.awesome2") && referenceFrames(format) >= 15
+            && (mi || (format.width > 0 && format.width * format.height <= 1024 * 576));
     }
 
     /** Reference frames an H.264 stream asks for, 0 when unknown. */
