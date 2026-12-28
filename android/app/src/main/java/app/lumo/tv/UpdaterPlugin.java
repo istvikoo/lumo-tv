@@ -2,6 +2,9 @@ package app.lumo.tv;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -33,7 +36,7 @@ public class UpdaterPlugin extends Plugin {
     @PluginMethod
     public void install(PluginCall call) {
         String url = call.getString("url");
-        if (url == null || !url.startsWith("https://")) {
+        if (url == null || !isReleaseUrl(url)) {
             call.reject("Немає посилання на оновлення");
             return;
         }
@@ -67,6 +70,32 @@ public class UpdaterPlugin extends Plugin {
         }).start();
     }
 
+    static boolean isReleaseUrl(String url) {
+        return url.matches("https://github[.]com/istvikoo/lumo-tv/releases/download/v?[0-9]+[.][0-9]+[.][0-9]+/Lumo[.]apk");
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Signature[] signers(PackageInfo info) {
+        if (Build.VERSION.SDK_INT < 28) return info.signatures;
+        return info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void verifyApk(File file) throws Exception {
+        PackageManager pm = getContext().getPackageManager();
+        int flags = Build.VERSION.SDK_INT >= 28 ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
+        PackageInfo installed = pm.getPackageInfo(getContext().getPackageName(), flags);
+        PackageInfo next = pm.getPackageArchiveInfo(file.getAbsolutePath(), flags);
+        if (next == null || !installed.packageName.equals(next.packageName))
+            throw new Exception("Невідомий пакет оновлення");
+        boolean newer = Build.VERSION.SDK_INT >= 28 ? next.getLongVersionCode() > installed.getLongVersionCode()
+                : next.versionCode > installed.versionCode;
+        if (!newer) throw new Exception("Застаріла версія");
+        Signature[] trusted = signers(installed);
+        if (trusted == null || trusted.length == 0 || !java.util.Arrays.equals(trusted, signers(next)))
+            throw new Exception("Підпис оновлення не збігається");
+    }
+
     private void download(String address, File out) throws Exception {
         // GitHub answers with a redirect to another host: follow it by hand (https → https only)
         for (int hop = 0; hop < 6; hop++) {
@@ -85,28 +114,32 @@ public class UpdaterPlugin extends Plugin {
             if (code != 200) throw new Exception("HTTP " + code);
             long total = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
                     ? c.getContentLengthLong() : c.getContentLength();
-            File tmp = new File(out.getPath() + ".part");
-            try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(tmp)) {
-                byte[] buf = new byte[64 * 1024];
-                long done = 0;
-                int lastPct = -1, n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
-                    done += n;
-                    int pct = total > 0 ? (int) (done * 100 / total) : 0;
-                    if (pct != lastPct) {
-                        lastPct = pct;
-                        JSObject p = new JSObject();
-                        p.put("pct", pct);
-                        notifyListeners("progress", p);
+            File tmp = File.createTempFile("update-", ".apk", out.getParentFile());
+            try {
+                try (InputStream in = c.getInputStream(); OutputStream os = new FileOutputStream(tmp)) {
+                    byte[] buf = new byte[64 * 1024];
+                    long done = 0;
+                    int lastPct = -1, n;
+                    while ((n = in.read(buf)) > 0) {
+                        os.write(buf, 0, n);
+                        done += n;
+                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                        if (pct != lastPct) {
+                            lastPct = pct;
+                            JSObject p = new JSObject();
+                            p.put("pct", pct);
+                            notifyListeners("progress", p);
+                        }
                     }
+                } finally {
+                    c.disconnect();
                 }
+                if (total > 0 && tmp.length() != total) throw new Exception("файл обірвався");
+                verifyApk(tmp);
+                if (!tmp.renameTo(out)) throw new Exception("не вдалося зберегти файл");
             } finally {
-                c.disconnect();
+                tmp.delete();
             }
-            if (total > 0 && tmp.length() != total) throw new Exception("файл обірвався");
-            if (out.exists()) out.delete();
-            if (!tmp.renameTo(out)) throw new Exception("не вдалося зберегти файл");
             return;
         }
         throw new Exception("забагато переадресацій");

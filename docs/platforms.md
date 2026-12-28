@@ -21,6 +21,7 @@
 | Стрілки, перетягування і Shift + колесо в рядах (Windows, macOS) | `src/ui/desktopRow.ts` |
 | Порівняння версій і пошук релізу | `src/core/updates.ts` |
 | Завантаження списку релізів і кеш | `src/update.ts` |
+| Перевірка оновлень | `desktop/release-check.cjs` звіряє SHA-256 з GitHub до розпакування або запуску. `android/app/src/main/java/app/lumo/tv/UpdaterPlugin.java` перевіряє пакет, версію та підписанта APK. |
 | Вибір пакета та встановлення | `src/platforms/update.ts`, адаптери Android і Electron |
 | Системні події, мережа та інформація про пристрій | `src/platforms/lifecycle.ts`, `network.ts`, `device.ts` |
 

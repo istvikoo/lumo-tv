@@ -97,6 +97,7 @@ for (const k of PUBLIC) {
   for (let i = secrets.length - 1; i >= 0; i--) if (secrets[i] === v) secrets.splice(i, 1);
 }
 
+sh(win ? 'npm.cmd' : 'npm', ['run', 'security']);
 sh(win ? 'npm.cmd' : 'npm', ['test']);
 
 console.log(`\n▶ Збираю ${tag} без приватних значень…`);

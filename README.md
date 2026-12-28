@@ -112,8 +112,13 @@ npm run apk       # Android APK → android/app/build/outputs/apk/debug/
 npm run mac:dev   # run the desktop app without packaging
 npm run mac       # macOS build → release/
 npm run win       # Windows installer → release/ (works on a Mac too)
+npm run security  # npm advisories and Gitleaks scan of local Git history
 npx tsc --noEmit  # type check
 ```
+Use Node.js 22 or newer. Before tests and packaging, `npm run release` runs
+`npm run security`. It stops on moderate or higher npm advisories, secret matches,
+or a failed check. Install Gitleaks 8 or Go (the fallback runs Gitleaks 8.30.1).
+
 
 Private values (keys, server addresses, passwords) never go into the code: copy `.env.example` to `.env.local`
 and fill it in. `.env.local` is git-ignored.

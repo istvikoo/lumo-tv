@@ -427,7 +427,16 @@ const run = (cmd, args) =>
     require('node:child_process').execFile(cmd, args, (err, _o, stderr) => (err ? reject(new Error(stderr || err.message)) : resolve())),
   );
 
-const download = require('./download.cjs');
+const downloadFile = require('./download.cjs');
+const { releaseDigest, verifyFile } = require('./release-check.cjs');
+
+async function download(url, file, progress) {
+  const digest = await releaseDigest(url, WIN ? 'Lumo-Setup.exe' : 'Lumo-mac.zip',
+    app.getVersion(), (address, options) => net.fetch(address, options));
+  await downloadFile(url, file, progress);
+  await verifyFile(file, digest);
+}
+
 const swap = require('./swap.cjs');
 const winUpdate = require('./win-update.cjs');
 let winCleanup;
@@ -481,6 +490,7 @@ ipcMain.handle('lumo:update', async (e, url, quiet) => {
     }
     try {
       if (staged?.url !== url) await (staging ??= stage(url, appPath, onProgress).finally(() => { staging = null; }));
+      if (staged?.url !== url) throw new Error('Оновлення вже завантажується');
       if (!quiet) {
         staged.open = 'front';
         setTimeout(() => app.quit(), 300);
