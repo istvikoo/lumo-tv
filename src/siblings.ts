@@ -8,6 +8,7 @@ import {
   bindingOf, contentsOf, epLabel, hasAired, isShow, parseEp, pick, trimRelease,
   type Binding, type Offer, type Release, type ShowState,
 } from './releases';
+import { pad } from './core/pad';
 
 const TTL = 3 * 3600000;
 const KEEP = 8; // shows in the cache
@@ -43,7 +44,7 @@ export function cachedSiblings(p: Progress, b: Binding): Map<string, Sibling> | 
 export async function findSiblings(p: Progress, b: Binding, d: any): Promise<Map<string, Sibling>> {
   const season = seasonOf(p);
   const show = await loadShow(p.card, d);
-  const found = await searchShow(b, show, 'S' + (season < 10 ? '0' : '') + season);
+  const found = await searchShow(b, show, 'S' + pad(season));
   const list = found
     .filter((r) => {
       const c = contentsOf(r.title, show);

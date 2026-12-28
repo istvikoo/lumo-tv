@@ -6,6 +6,7 @@
 import { parseContents, type Contents } from './seasons';
 import { animeQueries, mainContents, plain, sourceQuery, withAnime, type Anime } from './anime';
 import { t } from './i18n';
+import { pad } from './core/pad';
 
 export interface Ep {
   s: number;
@@ -60,7 +61,6 @@ export interface ShowState {
   anime?: Anime;
 }
 
-const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 export const epLabel = (x: Ep) => `S${pad(x.s)}E${pad(x.e)}`;
 export function parseEp(label: string): Ep | null {
   const m = /^S(\d+)E(\d+)$/i.exec(label || '');
@@ -92,13 +92,6 @@ export function comingSoon(x: Ep, show: ShowState, today: string): boolean {
   if (!n || !n.date || epCompare(x, n) !== 0 || hasAired(x, show)) return false;
   const days = (Date.parse(n.date) - Date.parse(today)) / 86400000;
   return days > 0 && days <= EARLY_DAYS;
-}
-
-/** How many aired episodes come after `pos`. */
-export function airedAfter(pos: Ep, show: ShowState): number {
-  let n = 0;
-  for (let x = nextAfter(pos, show); hasAired(x, show) && n < 500; x = nextAfter(x, show)) n++;
-  return n;
 }
 
 /** TMDB details → aired state. An episode whose date has come counts as aired even if TMDB lags. */

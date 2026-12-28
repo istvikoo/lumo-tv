@@ -1,7 +1,7 @@
 // Run: npm run test:follows — titles are real (nCore, HunTorrent, RuTracker, RuTor, Toloka…)
 import {
   authorsOf, sameShow, stemOf, covers, pick, bindingOf, fits, samePage, bindingLabel,
-  showState, rollAired, positionOf, queryName, nextAfter, hasAired, airedAfter, epLabel, notStarted, playedEnough, comingSoon, type Release, type ShowState,
+  showState, rollAired, positionOf, queryName, nextAfter, hasAired, epLabel, notStarted, playedEnough, comingSoon, type Release, type ShowState,
 } from '../src/releases';
 
 let bad = 0;
@@ -105,7 +105,6 @@ eq('front page identifies nothing', samePage('http://megapeer.vip/', 'http://meg
 eq('next', epLabel(nextAfter({ s: 4, e: 6 }, show)), 'S04E07');
 eq('next season', epLabel(nextAfter({ s: 3, e: 10 }, show)), 'S04E01');
 eq('aired', [hasAired({ s: 4, e: 7 }, show), hasAired({ s: 4, e: 8 }, show)], [true, false]);
-eq('waiting', [airedAfter({ s: 4, e: 5 }, show), airedAfter({ s: 3, e: 9 }, show), airedAfter({ s: 4, e: 7 }, show)], [2, 8, 0]);
 eq('from the start', epLabel(nextAfter({ s: 1, e: 0 }, show)), 'S01E01');
 eq('TMDB count is behind', epLabel(nextAfter({ s: 4, e: 6 }, { ...show, counts: { 4: 6 } })), 'S04E07');
 

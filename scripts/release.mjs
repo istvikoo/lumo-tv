@@ -214,5 +214,5 @@ if (dry) {
 sh('gh', ['release', 'create', tag, ...files, '--title', `Lumo ${version}`, '--notes', notes, '--target', head, ...(macOnly ? ['--latest=false'] : [])], { shell: false });
 if (out('gh', ['release', 'view', tag, '--json', 'isImmutable', '--jq', '.isImmutable']) !== 'true')
   die('Реліз уже створено. GitHub не підтвердив незмінність. Перевір його вручну.');
-console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом 6 год (або «Перевірити» в Налаштуваннях).`);
+console.log(`\n✓ Опубліковано ${tag}. Пристрої побачать його протягом пів години (або «Перевірити» в Налаштуваннях).`);
 console.log('  Не забудь: звичайні збірки з ключами — npm run apk / npm run mac.');

@@ -3,6 +3,8 @@
 // better than a wrong one. showInfo is null for anime: anime.ts does it by AniList's seasons.
 // Tests with real titles: npm run test:seasons
 
+import { pad } from './core/pad';
+
 export interface Contents {
   /** first / last season; 0–0 with `all` = "COMPLETE" without any numbers */
   from: number;
@@ -30,7 +32,6 @@ export interface SeasonLabel {
   kind: Kind;
 }
 
-const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 
 /** TMDB details → what we need. null = no labels: not a series, anime, or no data. */
 export function showInfo(d: any): ShowInfo | null {

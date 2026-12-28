@@ -7,6 +7,7 @@
 //                                    then the torrent title, otherwise 1.
 
 import { t } from './i18n';
+import { pad } from './core/pad';
 export interface Episode {
   s: number;
   e: number;
@@ -19,7 +20,6 @@ export interface EpisodeContext {
   torrentTitle?: string;
 }
 
-const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 
 export function episodeLabel(ep: Episode) {
   return `S${pad(ep.s)}E${pad(ep.e)}`;

@@ -13,6 +13,7 @@ import {
 } from '../anime';
 import { log } from '../log';
 import { t } from '../i18n';
+import { pad } from '../core/pad';
 
 const API = 'https://graphql.anilist.co';
 const TIMEOUT = 8000;
@@ -61,11 +62,10 @@ const FIELDS = `${FLAT} ${LINKS}`;
 const DEEP = `${FLAT} relations{edges{relationType(version:2) node{type ${FIELDS}}}}`;
 const CARD = 'id format status averageScore startDate{year month day} title{romaji english} coverImage{extraLarge}';
 
-const two = (n: number) => (n < 10 ? '0' + n : String(n));
-const date = (d: any): string => (d?.year ? `${d.year}-${two(d.month || 1)}-${two(d.day || 1)}` : '');
+const date = (d: any): string => (d?.year ? `${d.year}-${pad(d.month || 1)}-${pad(d.day || 1)}` : '');
 function localDay(seconds: number): string {
   const d = new Date(seconds * 1000);
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 function toMedia(m: any): Media {

@@ -1,6 +1,7 @@
 import type { Position } from './resume';
 import { DEFAULTS } from './defaults';
 import type { Release } from './releases';
+import { pad } from './core/pad';
 
 export type ParserType = 'jackett' | 'prowlarr';
 
@@ -477,7 +478,6 @@ export function moveTitle(from: Card, to: Card, fix: (label: string) => string) 
 export function nextEpisodeLabel(label: string): string | null {
   const m = /^S(\d+)E(\d+)$/i.exec(label || '');
   if (!m) return null;
-  const pad = (n: number) => (n < 10 ? '0' + n : String(n));
   return `S${pad(+m[1])}E${pad(+m[2] + 1)}`;
 }
 

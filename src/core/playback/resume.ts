@@ -3,6 +3,7 @@
 // release goes on from the same minute. Tests: npm run test:resume
 
 import type { PlayResult } from '../../releases';
+import { pad } from '../pad';
 
 export interface Position {
   p: number; // seconds
@@ -41,8 +42,7 @@ export function startAt(x: Position | null, fresh: boolean): number | undefined 
 
 /** 2050 → "34:10", 5025 → "1:23:45" */
 export function clock(sec: number): string {
-  const two = (n: number) => (n < 10 ? '0' + n : String(n));
   const h = Math.floor(sec / 3600);
   const m = Math.floor(sec / 60) % 60;
-  return (h ? h + ':' + two(m) : String(m)) + ':' + two(Math.floor(sec) % 60);
+  return (h ? h + ':' + pad(m) : String(m)) + ':' + pad(Math.floor(sec) % 60);
 }

@@ -18,6 +18,7 @@ import {
   type Binding, type Ep, type Offer, type Release, type ShowState,
 } from './releases';
 import { t } from './i18n';
+import { pad } from './core/pad';
 
 export interface Follow {
   card: Card;
@@ -83,8 +84,7 @@ const unfollowed = () => read<number[]>('unfollowed', []);
 
 function today(): string {
   const d = new Date();
-  const p = (n: number) => (n < 10 ? '0' + n : String(n));
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 const current = (f: Follow) => rollAired(f.show, today());

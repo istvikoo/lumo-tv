@@ -13,6 +13,7 @@ import { animeOf, isAni, releaseNames } from './api/anilist';
 import { log } from './log';
 import { noteResults } from './badges';
 import { t } from './i18n';
+import { pad } from './core/pad';
 
 const TTL = 3 * 3600000;
 const RETRY = 10 * 60000; // after an error: no new request on every redraw
@@ -126,7 +127,7 @@ export async function findSeason(
 
 export async function findShowSeason(show: ShowState, season: number, again: boolean, playing?: Release)
   : Promise<{ found: Map<string, Picked>; failed: string[] }> {
-  const what = 'S' + (season < 10 ? '0' : '') + season;
+  const what = 'S' + pad(season);
   const { results, failed } = await search(
     (src) => [searchText(show, '', src.type, what), searchText(show, '', src.type, what, 1)],
     (list) => foundEnough(list, show),

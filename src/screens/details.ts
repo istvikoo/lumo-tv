@@ -25,6 +25,7 @@ import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '.
 import { clock } from '../resume';
 import { canResume } from '../platform';
 import { t } from '../i18n';
+import { pad } from '../core/pad';
 
 export function openDetails(c: Card, resume = false) {
   const el = h('div', { class: 'details' });
@@ -297,7 +298,7 @@ async function toAniList(c: Card, d: any, closed: () => boolean): Promise<Card |
     const shift = Math.max(0, (x.entry || 1) - 1);
     moveTitle(c, card, (label) => {
       const ep = parseEp(label);
-      return ep && ep.s && shift ? fixLabel(a, `S${pad2(ep.s + shift)}E${pad2(ep.e)}`) : fixLabel(a, label);
+      return ep && ep.s && shift ? fixLabel(a, `S${pad(ep.s + shift)}E${pad(ep.e)}`) : fixLabel(a, label);
     });
     return card;
   } catch {
@@ -461,7 +462,7 @@ function episodesBlock(
   if (!at)
     for (const x of watched.map(parseEp)) if (x && (!at || x.s > at.s || (x.s === at.s && x.e > at.e))) at = x;
   const finished =
-    !!at && at.e >= (show?.seasons.get(at.s) || Infinity) && watched.includes(`S${pad2(at.s)}E${pad2(at.e)}`);
+    !!at && at.e >= (show?.seasons.get(at.s) || Infinity) && watched.includes(`S${pad(at.s)}E${pad(at.e)}`);
   const start = !at ? (all.includes(d.entry) ? d.entry : all[0]) : finished && seasons.includes(at.s + 1) ? at.s + 1 : at.s;
 
   const found = new Map<string, Picked | Sibling>();
@@ -536,7 +537,6 @@ function favLabel(c: Card) {
   return isFavorite(c) ? t('★ У закладках') : t('☆ В закладки');
 }
 
-const pad2 = (n: number) => (n < 10 ? '0' + n : String(n));
 /** Series block: last / next episode and one chip per season → torrent search "Show S03". */
 function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string): HTMLElement | null {
   const seasons = (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);
@@ -544,8 +544,8 @@ function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string)
   const last = d.last_episode_to_air;
   const nx = d.next_episode_to_air;
   const facts: string[] = [];
-  if (last) facts.push(t('Остання серія: S{0}E{1} · {2}', pad2(last.season_number), pad2(last.episode_number), ukDate(last.air_date)));
-  if (nx) facts.push(t('Нова: S{0}E{1} · {2}', pad2(nx.season_number), pad2(nx.episode_number), ukDate(nx.air_date)));
+  if (last) facts.push(t('Остання серія: S{0}E{1} · {2}', pad(last.season_number), pad(last.episode_number), ukDate(last.air_date)));
+  if (nx) facts.push(t('Нова: S{0}E{1} · {2}', pad(nx.season_number), pad(nx.episode_number), ukDate(nx.air_date)));
   else if (d.status === 'Ended' || d.status === 'Canceled') facts.push(t('Серіал завершено'));
   const current = watchingLabel ? +(/^S(\d+)/.exec(watchingLabel)?.[1] || 0) : 0;
   return h(
@@ -563,7 +563,7 @@ function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string)
             f: true,
             class: 'chip ghost' + (x.season_number === current ? ' current' : ''),
             title: x.air_date ? ukDate(x.air_date) : '',
-            onclick: () => openTorrents(card, anime ? undefined : `${card.original || card.title} S${pad2(x.season_number)}`, { season: x.season_number }),
+            onclick: () => openTorrents(card, anime ? undefined : `${card.original || card.title} S${pad(x.season_number)}`, { season: x.season_number }),
           },
           t('Сезон {0} · {1} сер.', x.season_number, x.episode_count),
         ),

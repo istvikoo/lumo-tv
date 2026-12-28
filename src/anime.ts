@@ -7,6 +7,7 @@
 import { EXTRA_BASE, episodeOf, type Episode, type Extra } from './episodes';
 import { parseContents, seasonLabel, type Contents, type SeasonLabel, type ShowInfo } from './seasons';
 import { t } from './i18n';
+import { pad } from './core/pad';
 
 /** Genre "animation" + made in Asia, by TMDB details. */
 export function isAnime(d: any): boolean {
@@ -368,7 +369,6 @@ export function sourceQuery(query: string, type: string): string {
 
 /* ---------- names of releases and files ---------- */
 
-const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 const HAN = '一二三四五六七八九十';
 const sTag = (n: string | number) => ` S${pad(+n)} `;
 

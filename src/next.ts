@@ -3,8 +3,8 @@
 
 import { epCompare, epLabel, parseEp } from './releases';
 import { t, locale } from './i18n';
+import { pad } from './core/pad';
 
-const pad = (n: number) => (n < 10 ? '0' + n : String(n));
 export const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString(locale()) : '');
 
 export interface Next {

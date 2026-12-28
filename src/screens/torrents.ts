@@ -17,6 +17,7 @@ import { focusFirst, focusEl } from '../nav';
 import { openRelease } from './open';
 import { noteResults } from '../badges';
 import { t, locale } from '../i18n';
+import { pad } from '../core/pad';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
 /** Hungarian trackers: their releases get a flag. */
@@ -139,7 +140,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     let quick: string[];
     if (anime) {
       const names = animeQueries(anime, '', year);
-      const n = wantSeason > 1 ? ` S${wantSeason < 10 ? '0' : ''}${wantSeason}` : '';
+      const n = wantSeason > 1 ? ` S${pad(wantSeason)}` : '';
       quick = [...names, ...anime.names.map(queryOf), n && names[0] + n, queryOf(card.title)];
     } else {
       const next = wantsNextEpisode(getProgress(card));
@@ -247,7 +248,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     };
     add('full', 'FULL');
     // `last` from TMDB: other shows in the results don't add seasons of their own
-    for (let n = 1; n <= show.last; n++) add(String(n), `S${n < 10 ? '0' : ''}${n}`);
+    for (let n = 1; n <= show.last; n++) add(String(n), `S${pad(n)}`);
     if (anime) {
       add('OVA', 'OVA');
       add('ONA', 'ONA');

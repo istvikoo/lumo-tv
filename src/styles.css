@@ -193,7 +193,6 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .field-value.placeholder { color: var(--muted); font-style: italic; }
 /* drop-down list that opens inside the page */
 .field.focused { border-color: var(--focus); background: var(--bg3); }
-.setting-row { display: flex; align-items: center; margin-bottom: 0.8rem; padding-left: 1.4rem; }
 .chips { display: flex; flex-wrap: wrap; align-items: center; }
 .chip {
   font-size: 1.2rem;
@@ -207,8 +206,6 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .chip.ghost { color: var(--muted); }
 .chip.focused { border-color: var(--focus); color: var(--text); }
 .chip.active.focused { color: var(--accent-text); }
-.toolbar { display: flex; flex-wrap: wrap; align-items: center; margin-bottom: 0.6rem; }
-.toolbar .field { flex: 1; margin-bottom: 0.6rem; }
 .sep { width: 2rem; }
 .settings h2 { color: var(--accent); }
 
@@ -304,7 +301,6 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .src { margin-left: auto; padding-left: 1.5rem; font-size: 1rem; white-space: nowrap; }
 .src.user { color: var(--accent); }
 .src.remote { color: var(--good); }
-.setting-row .src { margin-left: 1rem; }
 
 /* ---------- text dialog (macOS / browser) ---------- */
 .modal-overlay {
@@ -489,8 +485,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 
   .m-touch .field { flex-wrap: wrap; }
   .m-touch .field-label { width: 100%; margin-bottom: 0.4rem; }
-  .m-touch .setting-row { flex-wrap: wrap; padding-left: 0; }
-  .m-touch .setting-row .field-label { margin-bottom: 0.6rem; }
   .m-touch .sep { width: 100%; height: 0; }
   .m-touch .ttitle { font-size: 1.4rem; }
   .m-touch .tmeta > span { margin-right: 1rem; }
@@ -520,9 +514,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-e { font-size: 2.4rem; }
 .file.watched .ep-badge { background: var(--bg3); color: var(--muted); }
 .file.focused .ep-badge { box-shadow: 0 0 0 0.25rem var(--focus); }
-
-.ts-status { font-size: 1.3rem; margin: 0.4rem 0 1rem; }
-.ts-status.ok { color: var(--good); }
 
 .search-torrents { margin: 1.2rem 0 0.4rem; }
 
@@ -839,12 +830,6 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .m-touch .row-failed .btn { margin-left: 1.6rem; }
 .m-touch .all-page, .p-desktop .all-page { overflow-y: auto; }
 
-/* ---------- «Синхронізація» (settings) ---------- */
-.sync-code { font-size: 4rem; font-weight: 800; letter-spacing: 0.3rem; color: var(--accent); margin: 0.6rem 0 0.4rem; font-variant-numeric: tabular-nums; }
-.sync-devices { margin: 0.4rem 0 1rem; }
-.sync-device { display: flex; align-items: center; gap: 1.4rem; padding: 0.5rem 0; }
-.sync-device > span:first-child { min-width: 14rem; }
-
 /* ---------- Settings: two panes (screens/settings.ts, 0.25.0) ---------- */
 .settings h1 { margin-bottom: 1.6rem; }
 .set-split { display: grid; grid-template-columns: 24rem minmax(0, 1fr); gap: 3rem; align-items: start; }
@@ -949,13 +934,9 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .m-touch .no-ts { margin: 0.6rem 1.6rem 1.4rem; flex-wrap: wrap; }
 
 /* ---------- Settings → Про Lumo: support (0.31.0) ---------- */
-.support { display: flex; gap: 1.8rem; align-items: center; background: var(--bg2); border-radius: 0.8rem; padding: 1.4rem; margin: 0.2rem 0 0.8rem; }
 .support-qr { width: 18rem; height: 18rem; margin: 0; flex: none; }
-.support-text { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; font-size: 1.25rem; }
 .support-addr { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; word-break: break-all; color: var(--text); background: var(--bg3); padding: 0.6rem 0.8rem; border-radius: 0.6rem; user-select: all; }
-.m-touch .support { flex-direction: column; align-items: stretch; }
 .m-touch .support-qr { width: 60%; height: auto; aspect-ratio: 1; margin: 0 auto; }
-.support-warn { font-size: 1.05rem; }
 .set-sub.line { border-top: 0.1rem solid var(--bg3); padding-top: 1.8rem; margin-top: 2rem; }
 .support-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; margin: 0.2rem 0 0.6rem; }
 .support-card { background: var(--bg2); border-radius: 0.8rem; padding: 1.4rem; display: flex; flex-direction: column; align-items: center; gap: 0.9rem; text-align: center; font-size: 1.25rem; min-width: 0; }
