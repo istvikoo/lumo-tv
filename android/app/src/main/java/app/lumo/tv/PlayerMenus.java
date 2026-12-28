@@ -357,6 +357,7 @@ final class PlayerMenus {
         int[] numbers = new int[0];
         int current = -1;
         int selectedSeason = Integer.MIN_VALUE;
+        boolean pressed;
 
         SeasonMenu(Choice choice) {
             this.choice = choice;
@@ -391,7 +392,10 @@ final class PlayerMenus {
             // The arrows are for touch. A remote changes the season from any row.
             dialog.setOnKeyListener((ignored, key, event) -> {
                 if (key != KeyEvent.KEYCODE_DPAD_LEFT && key != KeyEvent.KEYCODE_DPAD_RIGHT) return false;
-                if (event.getAction() == KeyEvent.ACTION_DOWN) turn(key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                // After a touch, Android spends the first press on leaving touch mode: only its release arrives.
+                boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+                if (down || !pressed && !event.isCanceled()) turn(key == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
+                pressed = down;
                 return true;
             });
             dialog.setOnDismissListener(ignored -> {

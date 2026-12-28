@@ -33,7 +33,12 @@ public class PlayerSeasonsTest {
         fail(expression);
     }
 
-    @Test public void updateOpenMenuAndSelectNextSeason() throws Exception {
+    @Test public void updateOpenMenuAndSelectNextSeason() throws Exception { selectNextSeason(false); }
+
+    /** The system keeps the first key press after a touch, so the menu gets only its release. */
+    @Test public void selectNextSeasonAfterTouch() throws Exception { selectNextSeason(true); }
+
+    private void selectNextSeason(boolean touch) throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("playerUrl");
         org.junit.Assume.assumeNotNull(url);
         var monitor = test.addMonitor(LumoPlayerActivity.class.getName(), null, false);
@@ -54,6 +59,7 @@ public class PlayerSeasonsTest {
             var player = (LumoPlayerActivity) test.waitForMonitorWithTimeout(monitor, 10000);
             assertNotNull(player);
             await(home, "!!seasonTest.ready");
+            test.setInTouchMode(touch);
             test.runOnMainSync(() -> {
                 LinearLayout actions = player.findViewById(R.id.actions);
                 actions.findViewWithTag(R.string.playback_episodes).performClick();
@@ -68,6 +74,7 @@ public class PlayerSeasonsTest {
             assertEquals("\"S03E01\"", evaluate(home, "seasonTest.result.episodeName"));
             assertEquals("2", evaluate(home, "seasonTest.result.episodeIndex"));
         } finally {
+            test.setInTouchMode(false);
             test.removeMonitor(monitor);
             test.runOnMainSync(home::finish);
         }
