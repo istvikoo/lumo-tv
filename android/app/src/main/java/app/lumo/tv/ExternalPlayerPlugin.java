@@ -36,6 +36,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
  *  - Vimu: the same extras; code 1 = played to the end, 0 = stopped, 4 = error
  *  - VLC: "extra_position", "extra_duration"
  */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 @CapacitorPlugin(name = "ExternalPlayer")
 public class ExternalPlayerPlugin extends Plugin {
 

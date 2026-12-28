@@ -349,7 +349,7 @@ final class PlayerStats implements AnalyticsListener {
                 int end = NalUnitUtil.findNalUnit(data, start + 3, data.length, prefixFlags);
                 if (NalUnitUtil.getH265NalUnitType(data, start) == 33) {
                     try {
-                        NalUnitUtil.H265SpsData sps = NalUnitUtil.parseH265SpsNalUnit(data, start + 3, end);
+                        NalUnitUtil.H265SpsData sps = NalUnitUtil.parseH265SpsNalUnit(data, start + 3, end, null);
                         ColorInfo.Builder result = color == null ? new ColorInfo.Builder() : color.buildUpon();
                         if (color == null || color.colorTransfer == Format.NO_VALUE)
                             result.setColorTransfer(sps.colorTransfer);

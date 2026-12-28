@@ -37,7 +37,7 @@
                     android:textColor="#b6bdcc" android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
-        <ImageButton android:id="@+id/loading_back" android:src="@drawable/playback_back" android:tint="@color/playback_ink" android:contentDescription="@string/playback_back" android:layout_margin="16dp"
+        <ImageButton android:id="@+id/loading_back" android:src="@drawable/playback_back" android:contentDescription="@string/playback_back" android:layout_margin="16dp"
             android:layout_width="48dp" android:layout_height="48dp" android:focusable="false"
             android:background="@drawable/playback_focus"/>
     </FrameLayout>
@@ -96,7 +96,7 @@
                     android:singleLine="true" android:ellipsize="end"
                     android:textSize="16sp" android:textColor="#b6bdcc" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/badges" android:layout_width="wrap_content"
+            <LinearLayout android:id="@+id/badges" android:orientation="horizontal" android:layout_width="wrap_content"
                 android:layout_height="wrap_content" android:layout_marginBottom="2dp" />
         </LinearLayout>
         <app.lumo.tv.PlayerTimeBar android:id="@+id/timeline"
@@ -113,7 +113,7 @@
                 android:layout_height="wrap_content" android:textColor="#b6bdcc"
                 android:fontFeatureSettings="tnum" android:textSize="15sp" />
         </LinearLayout>
-        <LinearLayout android:id="@+id/actions" android:gravity="center_vertical"
+        <LinearLayout android:id="@+id/actions" android:orientation="horizontal" android:gravity="center_vertical"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginHorizontal="-12dp" android:layout_marginTop="6dp" />
         <TextView android:id="@+id/action_label" android:layout_width="wrap_content"

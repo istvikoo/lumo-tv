@@ -6,6 +6,7 @@ import java.util.Locale;
 
 /** Every wait of one viewing for the Lumo log: start, seeks and stalls. Slow ones say what the
  * phone read, what the swarm delivered and what TorrServer already had. No addresses or titles. */
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 final class StreamJournal {
     private static final int LIMIT = 30, SLOW_MS = 4000;
     private final List<String> lines = new ArrayList<>();

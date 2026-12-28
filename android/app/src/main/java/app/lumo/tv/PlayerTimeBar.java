@@ -32,7 +32,7 @@ public final class PlayerTimeBar extends DefaultTimeBar {
     public PlayerTimeBar(Context context, AttributeSet attrs) {
         super(context, attrs);
         paint.setTextSize(15 * getResources().getDisplayMetrics().scaledDensity);
-        paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", 0));
+        paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         paint.setTextAlign(Paint.Align.CENTER);
         grow.addUpdateListener(a -> {
             focus = (float) a.getAnimatedValue();

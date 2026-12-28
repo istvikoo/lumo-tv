@@ -186,7 +186,9 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         loading = findViewById(R.id.loading_screen);
         panel.setVisibility(View.GONE);
         ((TextView)findViewById(R.id.loading_label)).setText(localized.getString(R.string.playback_wait));
-        findViewById(R.id.loading_back).setOnClickListener(v -> finish());
+        android.widget.ImageButton back = findViewById(R.id.loading_back);
+        back.setImageTintList(androidx.core.content.ContextCompat.getColorStateList(this, R.color.playback_ink));
+        back.setOnClickListener(v -> finish());
         backdrop = new PlayerBackdrop(findViewById(R.id.loading_art), getIntent().getStringExtra("artSession"));
         ((TextView)findViewById(R.id.loading_peers)).setText(getIntent().getStringExtra("loadingStats"));
         elapsed = findViewById(R.id.elapsed);
