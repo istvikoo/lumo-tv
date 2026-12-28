@@ -12,6 +12,7 @@ import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.BaseAudioProcessor;
 import androidx.media3.common.util.Clock;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.container.NalUnitUtil;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.Renderer;
@@ -83,11 +84,33 @@ final class PlayerRenderers extends DefaultRenderersFactory {
                 }
             }
 
+            // Its hardware decoder stops for good after a second or two of such a stream, without an error.
+            @Override protected java.util.List<androidx.media3.exoplayer.mediacodec.MediaCodecInfo> getDecoderInfos(
+                    MediaCodecSelector selector, Format format, boolean secure) throws MediaCodecUtil.DecoderQueryException {
+                var all = super.getDecoderInfos(selector, format, secure);
+                if (!mi || secure || referenceFrames(format) < 15) return all;
+                var others = new ArrayList<androidx.media3.exoplayer.mediacodec.MediaCodecInfo>();
+                for (var decoder : all) if (!decoder.name.startsWith("OMX.amlogic.")) others.add(decoder);
+                return others.isEmpty() ? all : others;
+            }
+
             // Amlogic must allocate texture-compatible buffers when switching to GPU output.
             @Override protected boolean codecNeedsSetOutputSurfaceWorkaround(String name) {
                 return (mi && name.startsWith("OMX.amlogic.")) || super.codecNeedsSetOutputSurfaceWorkaround(name);
             }
         });
+    }
+
+    /** Reference frames an H.264 stream asks for, 0 when unknown. */
+    static int referenceFrames(Format format) {
+        if (!MimeTypes.VIDEO_H264.equals(format.sampleMimeType) || format.initializationData.isEmpty()) return 0;
+        byte[] sps = format.initializationData.get(0);
+        try {
+            // The first four bytes are the start code.
+            return NalUnitUtil.parseSpsNalUnit(sps, 4, sps.length).maxNumRefFrames;
+        } catch (RuntimeException ignored) {
+            return 0;
+        }
     }
 
     // Media3 has no HEVC fallback for Profile 7, though its base layer is ordinary HDR10.
