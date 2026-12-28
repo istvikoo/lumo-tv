@@ -126,6 +126,32 @@ export function settingsScreen(): Screen {
     }, { key, muted: !v });
   };
 
+  /** A server's address and its protocol. Typed without one → asked at once: many servers answer only one of the two. */
+  const urlRows = (key: 'tsUrl' | 'parserUrl' | 'src2Url', placeholder: string) => {
+    const protocols = [
+      { id: 'https', label: t('https:// · сервер в інтернеті') },
+      { id: 'http', label: t('http:// · домашня мережа') },
+    ];
+    const scheme = /^https?:\/\//i;
+    const url = settings()[key].trim();
+    const address = row(t('Адреса'), url || placeholder, async () => {
+      const typed = (await promptText(t('Адреса'), url))?.trim();
+      if (typed === undefined) return;
+      const protocol = !typed || scheme.test(typed) ? '' : await askChoice(t('Протокол'), protocols);
+      if (protocol === null) return;
+      saveSettings({ [key]: (protocol && protocol + '://') + typed });
+      redraw();
+    }, { key, muted: !url });
+    if (!url) return [address];
+    const cur = /^https:/i.test(url) ? 'https' : 'http';
+    return [address, row(t('Протокол'), cur + '://', async () => {
+      const v = await askChoice(t('Протокол'), protocols, cur);
+      if (v === null || v === cur) return;
+      saveSettings({ [key]: v + '://' + url.replace(scheme, '') });
+      redraw();
+    })];
+  };
+
   /** Does something; shows what is going on in the value place. */
   const actionRow = (label: string, run: (setValue: (s: string) => void) => Promise<void> | void, value = '') => {
     let busy = false;
@@ -596,7 +622,7 @@ export function settingsScreen(): Screen {
         }),
       );
     } else {
-      out.push(textRow(t('Адреса'), 'tsUrl', { placeholder: t('напр. 192.168.1.10:8090') }));
+      out.push(...urlRows('tsUrl', t('напр. 192.168.1.10:8090')));
       out.push(textRow(t('Логін (якщо є)'), 'tsUser', { placeholder: t('без авторизації') }));
       out.push(textRow(t('Пароль'), 'tsPass', { secret: true, placeholder: '—' }));
       out.push(testRow(t('Перевірити TorrServer'), echo));
@@ -609,13 +635,13 @@ export function settingsScreen(): Screen {
         { id: 'jackett', label: 'Jackett' },
       ]),
     );
-    out.push(textRow(t('Адреса'), 'parserUrl', { placeholder: t('напр. 192.168.1.10:9696') }));
+    out.push(...urlRows('parserUrl', t('напр. 192.168.1.10:9696')));
     out.push(textRow(t('API ключ'), 'parserKey', { secret: true, placeholder: t('не вказано') }));
     out.push(testRow(t('Перевірити парсер'), signal => testSource('main', signal)));
 
     out.push(sub(t('Додаткове джерело (Jackett API)')));
     out.push(toggleRow(t('Увімкнено'), 'src2On'));
-    out.push(textRow(t('Адреса'), 'src2Url', { placeholder: t('напр. https://jac.red') }));
+    out.push(...urlRows('src2Url', t('напр. https://jac.red')));
     out.push(textRow(t('API ключ (якщо треба)'), 'src2Key', { secret: true, placeholder: t('без ключа') }));
     out.push(testRow(t('Перевірити джерело'), signal => testSource('extra', signal)));
 
@@ -826,6 +852,7 @@ export function settingsScreen(): Screen {
             f: true,
             class: 'set-cat' + (c.id === cat ? ' active' : ''),
             'data-cat': c.id,
+            'data-autofocus': c.id === cat ? '' : null, // the first focus must not open another section
             onclick: () => open(c.id, true),
           },
           h('span', { class: 'set-cat-icon' }, c.icon),
@@ -852,7 +879,6 @@ export function settingsScreen(): Screen {
     if (changed) {
       cats.querySelectorAll('.set-cat').forEach((e) => e.classList.toggle('active', e.getAttribute('data-cat') === id));
       drawPane();
-            'data-autofocus': c.id === cat ? '' : null, // the first focus must not open another section
       pane.scrollTop = 0;
     }
     if (isTouch() && byUser) {

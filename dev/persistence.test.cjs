@@ -91,7 +91,39 @@ app.whenReady().then(async () => {
         await tick();
         openSection('favorites');
         window.setTimeout = timeout;
-        return { position, uploaded, afterProgress, afterClose, closed,
+
+        // An address typed without a protocol: it is asked, and can be changed later.
+        settingsAt('servers');
+        openSection('settings');
+        const addresses = [];
+        await tick();
+        const section = document.querySelector('.set-cat.active').dataset.cat;
+        const row = name => [...document.querySelectorAll('.set-pane .set-row')].find(r => r.querySelector('.set-label').textContent === name);
+        const pick = async id => {
+          await until(() => document.querySelector('.modal-choice'));
+          if (id) [...document.querySelectorAll('.modal-choice .btn')].find(b => b.textContent.includes(id + '://')).click();
+          else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+          await tick();
+          addresses.push(read('user-settings', {}).tsUrl);
+        };
+        const type = async value => {
+          row('Адреса').click();
+          document.querySelector('.modal-input').value = value;
+          document.querySelector('.modal .btn.primary').click();
+          await tick();
+        };
+        await type('ts.example.com');
+        await pick('https');
+        row('Протокол').click();
+        await pick('http');
+        await type('other.example.com');
+        await pick(null);
+        await type('https://full.example.com:8443');
+        addresses.push(read('user-settings', {}).tsUrl);
+        const labels = document.querySelectorAll('.set-pane .set-row .set-label').length;
+        await type('');
+        addresses.push(read('user-settings', {}).tsUrl, document.querySelectorAll('.set-pane .set-row .set-label').length - labels);
+        return { section, addresses, position, uploaded, afterProgress, afterClose, closed,
           positions: [2, 3, 5].map(id => getPosition('movie:' + id)?.p), query, cancelledPolls, polls };
       };
     ` },
@@ -135,8 +167,11 @@ app.whenReady().then(async () => {
       return await window.runTest();
     })()
   `);
-  assert.deepEqual(result, { position: 600, uploaded: ['hist', 'pos', 'prog'], afterProgress: 3, afterClose: 3,
+  assert.deepEqual(result, {
+    addresses: ['https://ts.example.com', 'http://ts.example.com', 'http://ts.example.com', 'https://full.example.com:8443', '', -1], // no protocol row without an address
+    section: 'servers',
+    position: 600, uploaded: ['hist', 'pos', 'prog'], afterProgress: 3, afterClose: 3,
     closed: null, positions: [240, 240, 240], query: 'XYZ', cancelledPolls: 0, polls: 1 });
-  console.log('✓ desktop recovery, player sessions, search persistence and QR cancellation');
+  console.log('✓ desktop recovery, player sessions, search persistence, QR cancellation and server addresses');
   app.exit(0);
 }).catch(e => { console.error(e); app.exit(1); });
