@@ -137,6 +137,35 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   await syncNow();
   eq('an answer without a time keeps what is known', read('sync-clock', 0) > HOUR, true);
 
+  /* the sign-in is dead (the password was changed elsewhere) */
+  const { syncExpired, signOut } = await import('../src/sync');
+  let told = '';
+  g.dispatchEvent = (e: Event) => (told = e.type);
+  mem.set('sync-joined', 'true');
+  mem.set('sync-clock', '0');
+  mem.set('fb-auth', JSON.stringify({ uid: 'u', email: 'e', refresh: 'r', id: 'i', exp: 0 }));
+  reset();
+  route = (url) => (url.includes('securetoken') ? { status: 400 } : online(url));
+  eq('the sync fails', await syncNow().then(() => 'ok', () => 'failed'), 'failed');
+  eq('the user is told, now and in Settings', [told, syncExpired()], ['lumo:signed-out', true]);
+  const waiting = () => read<{ c: string }[]>('sync-pending', []).map((o) => o.c).sort();
+  await checkFollows();
+  eq('a check of the followed shows is not sent later', [follows()[0].searchAt > 0, waiting()], [true, []]);
+  mem.delete('favorites');
+  toggleFavorite({ id: 6, type: 'movie', title: 'm', original: 'm', year: '2020', poster: null, vote: 0 });
+  stopFollowing({ id: 7 });
+  eq('what the user does is', waiting(), ['fav', 'unfollow']);
+  mem.set('sync-pending', '[]');
+  mem.set('fb-auth', JSON.stringify({ uid: 'v', email: 'e', refresh: 'r', id: 'i', exp: Date.now() + HOUR }));
+  toggleFavorite({ id: 9, type: 'movie', title: 'm', original: 'm', year: '2020', poster: null, vote: 0 });
+  eq('another account signed in, not chosen yet: still for the old one', waiting(), ['fav']);
+  signOut();
+  eq('signed out by hand: nothing has expired', syncExpired(), false);
+  mem.delete('sync-uid');
+  mem.set('sync-pending', '[]');
+  toggleFavorite({ id: 8, type: 'movie', title: 'm', original: 'm', year: '2020', poster: null, vote: 0 });
+  eq('no account yet: nothing waits', waiting(), []);
+
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 })();

@@ -108,6 +108,9 @@ builds too — the user wants strangers to have sync with their own accounts; `r
   (`localHasData`). «Прибрати» keeps a copy (`sync-backup`) and Settings show «Повернути прибрані при вході дані». On 2026-12-10 the
   user created two accounts in a row and a `confirm()` («OK» = wipe) emptied the Mac; it was restored from the old server's `db.json`.
   Signing out keeps the data and pending edits for the same UID. A different account starts with a fresh queue.
+  Changes made while signed out are queued for that UID too, removals included. Followed shows are not (`waits` in sync.ts): their
+  checks go on without the other devices' changes, so there the account wins. When Firebase ends the sign-in (password changed), a toast
+  and Settings say so; before 2026-12-29 the sync stopped silently and signing in again brought the older values back.
   Only fields in `SYNC_SETTINGS` participate in clearing and restoring settings. Restore does a full pull, imports missing
   entries below the current list, respects deletions and discards the backup only after a successful sync.
 - **Data**: `users/{uid}/items/{base64url(c NUL id)}` = { c, id, v (JSON text), del, t, s = server time }. A sync = pull `s >= sync-since`,

@@ -238,6 +238,17 @@ signOut();
 await signedIn(await fbSignIn('restore@example.com', 'secret7'), false);
 eq('unsent deletion survives sign-out and return to same account', ids().includes(16), false);
 eq('unsent deletion reached server', (await fbPull('')).find((p) => p.id === 'movie:16')?.del, true);
+
+// What is changed while signed out goes to the same account later; the older values there don't come back.
+setPosition('ep:movie:12', { p: 300, d: 3000, t: 1 });
+await syncNow();
+signOut();
+setPosition('ep:movie:12', { p: 2400, d: 3000, t: 2 });
+toggleFavorite(m(14) as any);
+await signedIn(await fbSignIn('restore@example.com', 'secret7'), false);
+eq('changes made while signed out stay', [getPosition('ep:movie:12')?.p, ids().includes(14)], [2400, false]);
+const account = await fbPull('');
+eq('and reach the account', [(account.find((p) => p.id === 'ep:movie:12')?.v as any)?.p, account.find((p) => p.id === 'movie:14')?.del], [2400, true]);
 await fbPush([{ c: 'fav', id: 'movie:17', v: { x: m(17), o: 17 }, t: Date.now() }]);
 const normalFetch = globalThis.fetch;
 let release!: () => void;
@@ -256,13 +267,16 @@ const oldSync = rejected(syncNow);
 await paused;
 globalThis.fetch = normalFetch;
 signOut();
+toggleFavorite(m(30) as any);
 const nextUser = await fbSignIn('other@example.com', 'secret8');
 await syncNow();
 eq('no sync while deciding whether to merge accounts', lastSync(), 0);
+toggleFavorite(m(31) as any);
 await signedIn(nextUser, true);
 release();
 eq('stale response cancelled', await oldSync, true);
 eq('only the new account is visible', ids(), [11, 13]);
+eq('changes made for the old account do not get into it', (await fbPull('')).some((p) => ['movie:30', 'movie:31'].includes(p.id)), false);
 
 signOut();
 const incoming = await fbSignIn('restore@example.com', 'secret7');

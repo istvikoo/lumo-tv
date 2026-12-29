@@ -26,6 +26,8 @@ function activeAccount() {
   return !!uid && read(UID, uid) === uid;
 }
 export const syncOn = () => fbConfigured() && activeAccount();
+/** Signed out by Firebase (the password was changed, the account removed), not by the user. */
+export const syncExpired = () => !fbUser() && read<boolean>(JOINED, false);
 export const lastSync = () => read<number>(AT, 0);
 export const account = () => fbUser()?.email || '';
 
@@ -50,9 +52,15 @@ function scheduleSync() {
   timer = window.setTimeout(() => syncNow().catch(() => {}), AFTER_CHANGE);
 }
 
+/**
+ * Changes made while signed out wait for the account this device's data belongs to. Not the followed shows: their
+ * checks go on without other devices' changes and, sent later, would win over an author chosen there.
+ */
+const waits = (key: string) => !!read(UID, '') && key !== 'follows';
+
 /** Called by store.write() for every synced key: changes become pending items. */
 function record(key: string, before: unknown, after: unknown) {
-  if (applying || !SYNCED[key] || !activeAccount()) return;
+  if (applying || !SYNCED[key] || !(activeAccount() || waits(key))) return;
   const orders = read<Orders>(ORDERS, {});
   const pending = queued();
   // Two edits to the same item can happen in one millisecond, even during a push.
@@ -160,8 +168,8 @@ function receive(server: Map<string, Op>, since?: string) {
 
 async function run(started: number, backup?: Backup): Promise<string[]> {
   if (!read<boolean>(JOINED, false)) {
-    // On rejoining the same account preserve unsent edits, including deletions,
-    // unless the local value changed again while signed out.
+    // On rejoining the same account preserve unsent edits, including deletions and those made while signed out,
+    // unless the local value is another one by now.
     const orders = read<Orders>(ORDERS, {});
     const ops: Op[] = [];
     for (const key of Object.keys(SYNCED)) ops.push(...diff(key, null, read(key, null), 0, orders, true));
@@ -311,7 +319,7 @@ export async function signedIn(a: FbAuth, wipe: boolean): Promise<void> {
   }
 }
 
-/** Keep unsent edits with this device's UID until sign-in decides which account to use. */
+/** Keep unsent edits, and those made from now on, with this device's UID until sign-in decides which account to use. */
 export function signOut() {
   resetSession();
   fbSignOut();

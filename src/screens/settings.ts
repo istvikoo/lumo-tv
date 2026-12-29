@@ -17,7 +17,7 @@ import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
 import { deviceLang, LANGS } from '../defaults';
-import { syncConfigured, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut, backupAt, restoreBackup } from '../sync';
+import { syncConfigured, syncExpired, syncOn, syncNow, lastSync, account, otherAccount, signedIn, signOut, backupAt, restoreBackup } from '../sync';
 import { fbSignIn, fbSignUp, fbResetPassword, fbMessage, fbSignOut, tvPairing, type FbAuth } from '../fb';
 import { qrSvg } from '../ui/qr';
 import { links, refreshLinks, walletUri, copyText } from '../links';
@@ -421,7 +421,7 @@ export function settingsScreen(): Screen {
       return out;
     }
     if (!syncOn()) {
-      out.push(infoRow(t('Акаунт'), t('не виконано вхід')));
+      out.push(infoRow(t('Акаунт'), syncExpired() ? t('Вхід застарів — увійди знову') : t('не виконано вхід')));
       out.push(
         actionRow(t('Увійти через телефон (QR)'), async () => {
           const p = tvPairing();

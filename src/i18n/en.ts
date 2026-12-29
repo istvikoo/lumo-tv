@@ -131,6 +131,7 @@ export const EN: Record<string, string> = {
   'Входжу…': 'Signing in…',
   'Вхід за поштою вимкнено в Firebase': 'E-mail sign-in is off in Firebase',
   'Вхід застарів — увійди знову': 'Signed out — sign in again',
+  'Синхронізацію зупинено: вхід застарів. Увійди знову в налаштуваннях.': 'Sync has stopped: you were signed out. Sign in again in Settings.',
   'Вхід скасовано': 'Sign-in cancelled',
   'Віддалений': 'Remote',
   'Віддалений конфіг': 'Remote config',

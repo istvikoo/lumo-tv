@@ -26,6 +26,7 @@ import { installTint } from './tint';
 import { t } from './i18n';
 
 window.addEventListener('lumo:storage-error', () => toast(t('Не вдалося зберегти зміни. Перевір вільне місце на пристрої.'), 5000));
+window.addEventListener('lumo:signed-out', () => toast(t('Синхронізацію зупинено: вхід застарів. Увійди знову в налаштуваннях.'), 8000));
 
 const DIRS: Record<string, Dir> = {
   ArrowLeft: 'left',

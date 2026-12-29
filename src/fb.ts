@@ -133,6 +133,7 @@ async function idToken(): Promise<string> {
   } catch (e) {
     if (fbUser()?.id === a.id && e instanceof HttpError && (e.status === 400 || e.status === 401 || e.status === 403)) {
       fbSignOut();
+      window.dispatchEvent(new Event('lumo:signed-out')); // most syncs run unseen
       throw new Error(t('Вхід застарів — увійди знову'));
     }
     throw e;
