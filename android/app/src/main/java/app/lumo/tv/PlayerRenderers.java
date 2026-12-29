@@ -185,6 +185,11 @@ final class PlayerRenderers extends DefaultRenderersFactory {
             if (bridging) bridge.start();
         }
 
+        // Media3 would wait for the new sound and stop the picture that the bridge keeps moving.
+        @Override public boolean isReady() {
+            return super.isReady() || (bridging && isReadyForDecoding());
+        }
+
         @Override protected void onStopped() {
             bridge.stop();
             measuring = false;
