@@ -32,7 +32,7 @@ Get the latest version from **[Releases](https://github.com/istvikoo/lumo-tv/rel
 
 | Platform | File | Notes |
 |---|---|---|
-| Android TV / phone | `Lumo.apk` | Android 5.1+. Allow installing apps from unknown sources |
+| Android TV / phone | `Lumo.apk` | Android 5.1+ with Android System WebView 66 or newer (update it in Google Play). Allow installing apps from unknown sources |
 | macOS 13+ (Intel and Apple Silicon) | `Lumo-mac.zip` | Unzip and move Lumo to Applications. Ad-hoc signed: if macOS says it is damaged, run `xattr -cr /Applications/Lumo.app` |
 | Windows 10 / 11 | `Lumo-Setup.exe` | One-click installer, no admin rights. Unsigned: SmartScreen → *More info* → *Run anyway* |
 

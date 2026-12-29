@@ -8,6 +8,22 @@
   <body>
     <div id="app"></div>
     <div id="toast"></div>
+    <script>
+      // Lumo needs a WebView from Chrome 66 on; in an older one its own script fails and the screen stays blank.
+      // Old syntax on purpose.
+      if (!window.AbortController) {
+        var texts = {
+          uk: 'Android System WebView на цьому пристрої застарий для Lumo. Онови його (або Chrome) у Google Play і відкрий Lumo знову.',
+          ru: 'Android System WebView на этом устройстве слишком старый для Lumo. Обнови его (или Chrome) в Google Play и открой Lumo снова.',
+          en: 'Android System WebView on this device is too old for Lumo. Update it (or Chrome) in Google Play and open Lumo again.'
+        };
+        var old = document.createElement('div');
+        old.id = 'old-webview';
+        old.style.cssText = 'position:fixed;top:0;right:0;bottom:0;left:0;z-index:999;padding:12% 10%;background:#0f1115;color:#fff;font:28px/1.5 sans-serif';
+        old.textContent = texts[(navigator.language || '').slice(0, 2)] || texts.en;
+        document.body.appendChild(old);
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,3 +1,4 @@
+import './polyfills'; // first: other modules use them while they load
 import { installStats } from './telemetry';
 import './styles.css';
 import { installLogCapture } from './log';

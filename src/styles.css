@@ -425,7 +425,9 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .trackers .chip, .seasons-filter .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
 
 /* ---------- touch mode (phones / tablets) ---------- */
-.m-touch { font-size: clamp(8px, calc(min(100vw, 100vh) / 40), 14px); }
+/* the first size and the cap for tablets are for a WebView older than Chrome 79, which has no clamp() */
+.m-touch { font-size: calc(100vmin / 40); font-size: clamp(8px, calc(100vmin / 40), 14px); }
+@media (min-width: 560px) and (min-height: 560px) { .m-touch { font-size: 14px; } }
 .m-touch .rows,
 .m-touch .page,
 .m-touch .details-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; }
