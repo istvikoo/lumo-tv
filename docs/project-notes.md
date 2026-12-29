@@ -279,7 +279,7 @@ Remote settings override defaults. Check the effective value when testing a chan
 
 ## Gotchas learned
 
-- **The oldest WebView is Chrome 66**, on any Android from 5.1: `src/polyfills.ts` adds the functions Lumo uses that came later,
+- **The oldest WebView is Chrome 66**, on any Android from 6.0: `src/polyfills.ts` adds the functions Lumo uses that came later,
   `index.html` asks to update an older one. Before 2026-12-29 `replaceChildren` (Chrome 86) left a blank screen, Settings included.
   `npm run test:webview` opens the main screens without the newer functions. It runs in a new Chromium, so the layout of a real old
   WebView is not checked; there the rules with `:has()` (Chrome 105) don't apply. Capacitor's own check (`minWebViewVersion`,

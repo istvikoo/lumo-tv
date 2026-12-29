@@ -10,14 +10,15 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
 
 import android.net.Uri;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** An MKV index also lists subtitle lines. Media3 1.4.1 takes every entry for a keyframe, so a
- * seek could land between keyframes: sound plays while the picture waits for the next one.
- * It also skips chapters. */
+/** An MKV index also lists subtitle lines, and only video entries are keyframes. Media3 seeks by the
+ * video entries alone, so a film indexed only by another track could not be sought at all.
+ * Its own chapter reader fails on nested chapters, so it never sees them. */
 @UnstableApi
 final class VideoCueExtractor extends MatroskaExtractor {
     private static final int TRACK_ENTRY = 0xAE, TRACK_NUMBER = 0xD7, TRACK_TYPE = 0x83, CODEC_ID = 0x86;
@@ -26,6 +27,8 @@ final class VideoCueExtractor extends MatroskaExtractor {
     private static final int VIDEO = 1;
     private static final int CHAPTERS = 0x1043A770, EDITION = 0x45B9, CHAPTER = 0xB6, CHAPTER_START = 0x91;
     private static final int CHAPTER_DISPLAY = 0x80, CHAPTER_NAME = 0x85, CHAPTER_LANGUAGE = 0x437C, CHAPTER_HIDDEN = 0x98;
+    private static final int CHAPTER_UID = 0x73C4, CHAPTER_END = 0x92, CHAPTER_TRACK = 0x8F, CHAPTER_TRACK_UID = 0x89;
+    private static final int SKIP = 0; // EbmlProcessor.ELEMENT_TYPE_UNKNOWN
     private final Set<Long> video = new HashSet<>();
     private final List<long[]> cues = new ArrayList<>();
     private final Chapters chapters;
@@ -62,6 +65,7 @@ final class VideoCueExtractor extends MatroskaExtractor {
             case CHAPTERS: case EDITION: case CHAPTER: case CHAPTER_DISPLAY: return super.getElementType(CUES);
             case CUE_TRACK: case CHAPTER_START: case CHAPTER_HIDDEN: return super.getElementType(CUE_TIME);
             case CHAPTER_NAME: case CHAPTER_LANGUAGE: return super.getElementType(CODEC_ID);
+            case CHAPTER_UID: case CHAPTER_END: case CHAPTER_TRACK: case CHAPTER_TRACK_UID: return SKIP;
             default: return super.getElementType(id);
         }
     }
@@ -79,7 +83,7 @@ final class VideoCueExtractor extends MatroskaExtractor {
             name = "";
             language = "eng"; // the default of the format
         }
-        super.startMasterElement(id, contentPosition, contentSize);
+        if (!ofChapters(id)) super.startMasterElement(id, contentPosition, contentSize);
     }
 
     @Override protected void integerElement(int id, long value) throws ParserException {
@@ -119,11 +123,21 @@ final class VideoCueExtractor extends MatroskaExtractor {
             for (long[] cue : keyframes(cues, video)) {
                 super.startMasterElement(CUE_POINT, 0, 0);
                 super.integerElement(CUE_TIME, cue[0]);
-                super.integerElement(CUE_CLUSTER_POSITION, cue[2]);
+                // Media3 looks only at the entries of its main video track.
+                for (long target : video.isEmpty() ? Collections.singleton(cue[1]) : video) {
+                    super.startMasterElement(CUE_TRACK_POSITIONS, 0, 0);
+                    super.integerElement(CUE_TRACK, target);
+                    super.integerElement(CUE_CLUSTER_POSITION, cue[2]);
+                    super.endMasterElement(CUE_TRACK_POSITIONS);
+                }
             }
             cues.clear();
         }
-        super.endMasterElement(id);
+        if (!ofChapters(id)) super.endMasterElement(id);
+    }
+
+    private static boolean ofChapters(int id) {
+        return id == EDITION || id == CHAPTER || id == CHAPTER_DISPLAY;
     }
 
     /** Entries {time, track, position} of the video. All of them if the video has none. */

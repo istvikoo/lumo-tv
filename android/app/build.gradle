@@ -51,9 +51,9 @@ repositories {
 
 dependencies {
     implementation 'com.google.crypto.tink:tink-android:1.24.0'
-    implementation 'androidx.media3:media3-exoplayer:1.8.1'
-    implementation 'androidx.media3:media3-datasource-okhttp:1.8.1'
-    implementation 'androidx.media3:media3-ui:1.8.1'
+    implementation 'androidx.media3:media3-exoplayer:1.11.2'
+    implementation 'androidx.media3:media3-datasource-okhttp:1.11.2'
+    implementation 'androidx.media3:media3-ui:1.11.2'
     implementation 'com.squareup.okhttp3:okhttp:5.4.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

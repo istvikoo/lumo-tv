@@ -38,4 +38,20 @@ public class VideoCueExtractorTest {
         assertEquals(2, chapters.list.size());
         assertEquals(90_000, chapters.list.get(1).start);
     }
+
+    // Media3's own chapter reader fails at the end of the outer chapter.
+    @Test public void nestedChaptersAreSkipped() throws Exception {
+        Chapters chapters = new Chapters("eng");
+        VideoCueExtractor mkv = new VideoCueExtractor(chapters);
+        mkv.init(ExtractorOutput.PLACEHOLDER);
+        mkv.startMasterElement(EDITION, 0, 0);
+        mkv.startMasterElement(CHAPTER, 0, 0);
+        mkv.integerElement(START, 0);
+        chapter(mkv, 30);
+        mkv.endMasterElement(CHAPTER);
+        chapter(mkv, 90);
+        mkv.endMasterElement(EDITION);
+        assertEquals(2, chapters.list.size());
+        assertEquals(90_000, chapters.list.get(1).start);
+    }
 }

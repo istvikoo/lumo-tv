@@ -2,11 +2,17 @@
 
 ## Сумісність бібліотек після 0.44.0
 
-У робочій збірці після `4bea6d9` використовуються Media3 1.8.1 і OkHttp 5.4.0. Для збірки потрібні JDK 17 і Android SDK Platform 36. Gradle 8.13 і Android Gradle Plugin 8.13.2 підтримують метадані Kotlin залежностей. Мінімальний API 22 і цільовий API 34 збережені.
+У гілці `Media3-1.11.2` використовуються Media3 1.11.2 і OkHttp 5.4.0. Для збірки потрібні JDK 17 і Android SDK Platform 36. Gradle 8.13 і Android Gradle Plugin 8.13.2 підтримують метадані Kotlin залежностей. Мінімальний API — 23 (Android 6.0), цільовий — 34.
 
-Media3 1.9.0 потребує API 23. Під час оновлення перевіряй мінімальну версію в маніфесті AAR і результуючому APK. У `PlayerStats` для базового HEVC SPS без окремого VPS передаємо `null` у новий параметр Media3. Перевірка кольору й бітності — `PlayerStatsTest.readsMissingColorFromHevcSps`.
+Media3 1.9–1.11 потребує API 23, 1.12 — API 24 і compileSdk 37. Під час оновлення перевіряй мінімальну версію в маніфесті AAR і результуючому APK. У `PlayerStats` для базового HEVC SPS без окремого VPS передаємо `null` у новий параметр Media3. Перевірка кольору й бітності — `PlayerStatsTest.readsMissingColorFromHevcSps`.
 
-28.12.2026 на емуляторі Android 14 arm64 пройшли 19 тестів `PlayerStatsTest`, `LumoPlayerTest` і `PlayerSeasonsTest`. Використано локальний HTTP із Range, MKV на 125 с, окремий MKV із розділами Intro, Part A, Part B і Credits та файл без відео. Початковий прогін на проміжній збірці не дочекався вибору наступного сезону. На фінальній збірці всі сценарії пройшли. Фізичний Android TV і API 22 не перевірялися.
+Встановлена 0.44.4 на Android 5.1 не перевіряє мінімальну версію Android і запропонує APK, який не встановиться. До релізу з API 23 виріши, чи потрібен проміжний випуск з minSdk 22.
+
+`VideoCueExtractor` з Media3 1.11 передає індекс з номером доріжки: `isSeekable` дивиться лише на записи основної відеодоріжки, без них MKV не перемотується. Елементи розділів до Media3 не доходять — її читач падає на вкладених розділах. Перевірки — `VideoCueSeekTest` (пристрій) і `VideoCueExtractorTest`.
+
+29.12.2026 з Media3 1.11.2 на емуляторі Android 14 arm64 пройшли `VideoCueSeekTest`, `PlayerStatsTest`, `LumoPlayerTest` і `PlayerSeasonsTest`. `updateOpenMenuAndSelectNextSeason` один раз не дочекався результату, повтори пройшли. Фізичний Android TV і API 23 не перевірялися.
+
+28.12.2026 на Media3 1.8.1, на емуляторі Android 14 arm64 пройшли 19 тестів `PlayerStatsTest`, `LumoPlayerTest` і `PlayerSeasonsTest`. Використано локальний HTTP із Range, MKV на 125 с, окремий MKV із розділами Intro, Part A, Part B і Credits та файл без відео. Початковий прогін на проміжній збірці не дочекався вибору наступного сезону. На фінальній збірці всі сценарії пройшли. Фізичний Android TV і API 22 не перевірялися.
 
 ## Звідки продовжувати
 

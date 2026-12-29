@@ -36,7 +36,9 @@ final class StreamLoadControl extends DefaultLoadControl {
         super(new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
             // Remote ranges may need another round trip after a ten-second skip.
             // Refill before that skip would consume the normal twelve-second reserve.
-            local ? 12000 : maxMs - 14000, maxMs, 1500, 3000, bytes, false, 0, false);
+            // Media3 takes each limit twice: for network streams and for local files.
+            local ? 12000 : maxMs - 14000, local ? 12000 : maxMs - 14000,
+            maxMs, maxMs, 1500, 1500, 3000, 3000, bytes, false, false, 0, false);
         this.budget = bytes;
         this.maxUs = maxMs * 1000L;
         this.local = local;
@@ -173,7 +175,7 @@ final class StreamLoadControl extends DefaultLoadControl {
         }
         startMs = target;
         boolean ready = p.bufferedDurationUs >= target * 1000L * p.playbackSpeed ||
-            (p.bufferedDurationUs > 0 && getAllocator().getTotalBytesAllocated() >= budget);
+            (p.bufferedDurationUs > 0 && getAllocator(p.playerId).getTotalBytesAllocated() >= budget);
         if (ready) refill.reset();
         return ready;
     }
@@ -184,7 +186,7 @@ final class StreamLoadControl extends DefaultLoadControl {
         if (p.rebuffering && !seeking) expanded = true;
         // Release history even without metadata if the allocator is full and playback
         // is about to run dry. Keep it released through the current refill.
-        boolean pressure = getAllocator().getTotalBytesAllocated() >= budget
+        boolean pressure = getAllocator(p.playerId).getTotalBytesAllocated() >= budget
             && p.bufferedDurationUs < 1_000_000L * p.playbackSpeed;
         if (pressure) constrained = true;
         else if (p.bufferedDurationUs >= 4_500_000L * p.playbackSpeed) constrained = false;
@@ -194,7 +196,7 @@ final class StreamLoadControl extends DefaultLoadControl {
         // for its low-water mark. Never exceed the normal allocator or time limits.
         if (preventive || seeking) {
             resting = false;
-            return p.bufferedDurationUs < maxUs && getAllocator().getTotalBytesAllocated() < budget;
+            return p.bufferedDurationUs < maxUs && getAllocator(p.playerId).getTotalBytesAllocated() < budget;
         }
         if (!load || !local || expanded) return load;
         double rate = demand(p.playbackSpeed);

@@ -56,14 +56,14 @@ final class PlayerRenderers extends DefaultRenderersFactory {
 
             @Override protected int supportsFormat(androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector,
                     Format format) throws MediaCodecUtil.DecoderQueryException {
-                return super.supportsFormat(selector, playable(selector, format));
+                return super.supportsFormat(selector, playable(context, selector, format));
             }
 
             @Override protected androidx.media3.exoplayer.DecoderReuseEvaluation onInputFormatChanged(
                     androidx.media3.exoplayer.FormatHolder holder) throws androidx.media3.exoplayer.ExoPlaybackException {
                 Format f = holder.format;
                 try {
-                    if (f != null) holder.format = playable(selector, f);
+                    if (f != null) holder.format = playable(context, selector, f);
                 } catch (MediaCodecUtil.DecoderQueryException ignored) {
                     // The original format reports the decoder error itself.
                 }
@@ -127,12 +127,13 @@ final class PlayerRenderers extends DefaultRenderersFactory {
         return format.buildUpon().setSampleMimeType(MimeTypes.VIDEO_H265).setCodecs(null).build();
     }
 
-    private static Format playable(androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector, Format format)
+    private static Format playable(Context context, androidx.media3.exoplayer.mediacodec.MediaCodecSelector selector,
+            Format format)
             throws MediaCodecUtil.DecoderQueryException {
         Format base = baseLayer(format);
         if (base == format) return format;
         for (var decoder : selector.getDecoderInfos(format.sampleMimeType, false, false)) {
-            if (decoder.isFormatFunctionallySupported(format)) return format;
+            if (decoder.isFormatFunctionallySupported(context, format)) return format;
         }
         return base;
     }
@@ -163,8 +164,8 @@ final class PlayerRenderers extends DefaultRenderersFactory {
             enabled = true;
         }
 
-        @Override protected void onPositionReset(long positionUs, boolean joining) throws ExoPlaybackException {
-            super.onPositionReset(positionUs, joining);
+        @Override protected void onPositionReset(long positionUs, boolean joining, boolean toKeyframe) throws ExoPlaybackException {
+            super.onPositionReset(positionUs, joining, toKeyframe);
             this.positionUs = positionUs;
             bridging = false;
         }
