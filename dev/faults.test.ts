@@ -1,4 +1,4 @@
-// Run: npm run test:faults — whose fault a failed torrent is, and following with a late or missing sync
+// Run: npm run test:faults — whose fault a failed torrent is, following with a late or missing sync, limits of jac.red
 const mem = new Map<string, string>();
 const g = globalThis as any;
 g.localStorage = {
@@ -119,7 +119,7 @@ const eq = (name: string, got: unknown, exp: unknown) => {
 
   /* a wrong clock: the time of a change is the server's */
   const { toggleFavorite } = await import('../src/store');
-  const HOUR = 3600000;
+  const HOUR = 3600000, DAY = 24 * HOUR;
   const changedAt = async (serverAhead: number) => {
     reset();
     mem.delete('favorites');
@@ -165,6 +165,90 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   mem.set('sync-pending', '[]');
   toggleFavorite({ id: 8, type: 'movie', title: 'm', original: 'm', year: '2020', poster: null, vote: 0 });
   eq('no account yet: nothing waits', waiting(), []);
+
+  /* jac.red: one search at a time, few that nobody asked for, silence after a refusal */
+  const { search } = await import('../src/picks');
+  const { searchOne, testSource } = await import('../src/api/parser');
+  saveSettings({ src2On: '1', src2Url: 'https://jac.red', src2Key: '', parserUrl: '' });
+  const clock = Date.now, timer = g.setTimeout;
+  let skew = 0;
+  Date.now = () => clock() + skew;
+  // a pause passes at once, a request keeps its time limit
+  g.setTimeout = (f: () => void, ms = 0) => (ms > 6000 ? timer(f, ms) : timer(() => { skew += ms; f(); }));
+  const sent: number[] = []; // a moment after the turn was taken
+  let status = 200;
+  route = () => (sent.push(Date.now()), { status, json: { Results: [] } });
+  const ask = (q: string, wait?: (ready: () => boolean) => Promise<void>) =>
+    search(() => [q], () => true, wait ? undefined : 0, undefined, wait, 8).then(() => 'ok', () => 'failed');
+  const open = async (ready: () => boolean) => { while (!ready()) await new Promise((r) => g.setTimeout(r, 700)); };
+
+  eq('two searches by hand at once', await Promise.all([ask('a'), ask('b')]), ['ok', 'ok']);
+  eq('go one after another', sent.length === 2 && sent[1] - sent[0] > 5900, true);
+  let closed = '';
+  void ask('c', () => new Promise(() => {})).then((x) => (closed = x));
+  await new Promise((r) => timer(r, 20));
+  eq('a page closed while it waited sends nothing', [sent.length, closed], [2, '']);
+  eq('an open one gets its answer', [await ask('d', open), sent.length, sent[2] - sent[1] > 5900], ['ok', 3, true]);
+  eq('and the next one has it at once', [await ask('d', open), sent.length], ['ok', 3]);
+  for (let i = 4; i <= 8; i++) await ask('page ' + i, open);
+  eq('the ninth in five minutes is not sent', [await ask('e', open), sent.length], ['failed', 8]);
+  eq('by hand it is', [await ask('e'), sent.length], ['ok', 9]);
+
+  const show = { ...follow('old'), tmdbAt: Date.now(), binding: { ...follow('old').binding, source: 'jac.red' } };
+  mem.delete('unfollowed');
+  mem.set('follows', JSON.stringify([show]));
+  await checkFollows();
+  eq('followed shows wait for the next check', [follows()[0].searchAt, sent.length], [0, 9]);
+  skew += 5 * 60000;
+  await checkFollows();
+  eq('and are searched for then', [follows()[0].searchAt > 0, sent.length], [true, 10]);
+  // fifteen shows and «Перевірити зараз»
+  skew += 5 * 60000;
+  sent.length = 0;
+  mem.set('follows', JSON.stringify(Array.from({ length: 15 }, (_, i) => ({ ...show, card: { ...show.card, id: 100 + i }, tmdbAt: Date.now(), searchAt: Date.now() - (i + 1) * DAY }))));
+  await checkFollows(true);
+  const searched = () => follows().filter((f) => Date.now() - f.searchAt < HOUR).map((f) => f.card.id).sort();
+  eq('a check by hand stops at eight, the longest waiting first', [sent.length, searched()], [8, [107, 108, 109, 110, 111, 112, 113, 114]]);
+  mem.delete('follows');
+  skew += 5 * 60000;
+  sent.length = 10;
+  eq('pages search again too', [await ask('f', open), sent.length], ['ok', 11]);
+
+  status = 403;
+  eq('blocked', [await ask('g'), sent.length], ['failed', 12]);
+  eq('not asked again, even by hand', [await ask('h'), await ask('i', open), sent.length], ['failed', 'failed', 12]);
+  eq('nor after a restart', read<number>('jacred-rest', 0) - Date.now() > 29 * 60000, true);
+  eq('the check in Settings asks', [await testSource('extra').then(() => 'ok', () => 'failed'), sent.length], ['failed', 13]);
+  status = 200;
+  eq('and ends the rest', [await testSource('extra').then(() => 'ok', () => 'failed'), await ask('j'), sent.length], ['ok', 'ok', 15]);
+  status = 429;
+  await ask('k');
+  status = 200;
+  eq('too fast: a minute of rest', [await ask('l'), sent.length], ['failed', 16]);
+  skew += 61000;
+  eq('and on', [await ask('l'), sent.length], ['ok', 17]);
+  skew += 5 * 60000; // past the limit for pages, within the ten minutes an error is kept
+  eq('a page does not keep the refusal', [await ask('k', open), sent.length], ['ok', 18]);
+  status = 403;
+  await ask('p');
+  skew -= 10 * 60000;
+  eq('a clock put back does not end the rest', [await ask('q'), sent.length], ['failed', 19]);
+  status = 200;
+  await testSource('extra');
+  skew -= 4 * 60000;
+  const before = Date.now();
+  eq('nor hold a search for minutes', [await ask('r'), sent.length, Date.now() - before < 1000], ['ok', 21, true]);
+  skew += 6000;
+  void search(() => ['s', 't'], () => false, undefined, undefined, () => new Promise(() => {}));
+  await new Promise((r) => timer(r, 20));
+  eq('a page closed after its first query does not send the second', sent.length, 22);
+  const cancel = new AbortController();
+  const src = { name: 'jac.red', type: 'jackett' as const, url: 'https://jac.red', key: '' };
+  const late = searchOne(src, 'm', undefined, cancel.signal).catch((e) => e.name);
+  cancel.abort();
+  eq('cancelled while it waited', [await late, sent.length], ['AbortError', 22]);
+  await Promise.all(['n', 'o'].map((q) => searchOne({ ...src, url: 'http://nas:9117' }, q)));
+  eq('a Jackett of one\'s own is not held back', sent[23] - sent[22] < 1000, true);
 
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);

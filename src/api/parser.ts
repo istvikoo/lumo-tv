@@ -1,7 +1,7 @@
 // Torrent search across several sources, queried in parallel:
 //   1) main parser: Prowlarr or Jackett (user's own)
 //   2) extra Jackett-compatible source, e.g. jac.red
-import { request as httpRequest, normalizeUrl } from './http';
+import { HttpError, request as httpRequest, normalizeUrl } from './http';
 import { read, settings, write, type ParserType } from '../store';
 import { codecOf } from '../autopick';
 import { t } from '../i18n';
@@ -129,10 +129,68 @@ export function sources(): Source[] {
   return list;
 }
 
+/* ---------- jac.red ---------- */
+
+// It answers 429 to searches that come one after another, and about 14 in a few minutes got a whole home network
+// blocked with 403, browsers too (docs/project-notes.md, «Quality on posters»). Other sources are not limited here.
+// shortcut: these numbers and the limits of askedEnough() are guesses below that one case, change them by new reports, never by probing
+const PAUSE = 6000;
+const WINDOW = 5 * 60000;
+const REST = 30 * 60000; // after a 403
+const RESTING = 'jacred-rest'; // kept, because every start brings a search of its own
+let restUntil = read<number>(RESTING, 0);
+let sent: number[] = [];
+
+const isJacRed = (url: string) => /(^|\.)jac\.red$/.test(hostName(url));
+const lately = () => {
+  const now = Date.now();
+  return (sent = sent.filter((at) => at <= now && now - at < WINDOW)); // the clock of a TV may be put back
+};
+
+/** How long the next search has to wait for its turn, ms. */
+export const turnIn = (src: Source) => (isJacRed(src.url) ? Math.max(0, Math.max(0, ...lately()) + PAUSE - Date.now()) : 0);
+
+/** Searches nobody asked for stop at `limit` in five minutes; one started by hand still goes out. */
+export const askedEnough = (url: string, limit: number) => isJacRed(url) && lately().length >= limit;
+
+function rest(until: number) {
+  restUntil = until;
+  write(RESTING, until);
+}
+
+/** Why this source is not asked now; '' = it may be. */
+export function restNote(src: Source): string {
+  const ms = isJacRed(src.url) ? restUntil - Date.now() : 0;
+  // far more than a rest: it was set by a wrong clock
+  return ms > 0 && ms < 2 * REST ? t('Джерело просить зачекати {0} хв', Math.ceil(ms / 60000)) : '';
+}
+
+async function takeTurn(src: Source, signal?: AbortSignal) {
+  for (;;) {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    const note = restNote(src);
+    if (note) throw new Error(note);
+    const wait = turnIn(src);
+    if (!wait) break;
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  sent.push(Date.now());
+}
+
 export async function searchOne(src: Source, query: string, indexerId?: number, signal?: AbortSignal): Promise<TorrentResult[]> {
-  const list = await fetchResults(src, query, indexerId, signal);
-  remember(src, list.flatMap((r) => r.trackers));
-  return list;
+  const limited = isJacRed(src.url);
+  if (limited) await takeTurn(src, signal);
+  try {
+    const list = await fetchResults(src, query, indexerId, signal);
+    remember(src, list.flatMap((r) => r.trackers));
+    return list;
+  } catch (e) {
+    if (limited && e instanceof HttpError && (e.status === 403 || e.status === 429)) {
+      rest(Date.now() + (e.status === 403 ? REST : 60000));
+      throw new Error(restNote(src));
+    }
+    throw e;
+  }
 }
 
 /* ---------- tracker names for the settings ---------- */
@@ -286,6 +344,7 @@ export async function testSource(which: 'main' | 'extra', signal?: AbortSignal):
       ? { name: 'Jackett', type: 'jackett', url: s.parserUrl, key: s.parserKey }
       : { name: hostName(s.src2Url), type: 'jackett', url: s.src2Url, key: s.src2Key };
   if (!src.url.trim()) throw new Error(t('Адресу не вказано'));
+  if (isJacRed(src.url)) rest(0); // a check by hand asks even now
   const r = await searchOne(src, 'Matrix 1999', undefined, signal);
   return t('{0} OK, тестовий пошук: {1} результатів', src.name, r.length);
 }

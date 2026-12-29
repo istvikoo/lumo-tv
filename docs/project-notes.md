@@ -233,6 +233,12 @@ Setting `posterQuality`, films only (like in Lampa, which takes `release_quality
   minutes got the user's whole home network blocked (403 for everything, also in an ordinary browser), so their normal search stopped
   too. Its other API (`/api/v1.0/…`) worked in a browser until the block; whether it accepts the app is unknown. Don't test limits on
   jac.red and don't work around a block. Prowlarr is out as well: nCore is private.
+- **Limits for jac.red alone** (`src/api/parser.ts`, 2026-12-29): every search goes through `searchOne`, one at a time and 6 s apart. Pages
+  search on their own at most 8 times in 5 minutes, a check of the followed shows stops at 5 («Перевірити зараз» at 8) and begins with the
+  one searched longest ago; a search by hand always goes out. Counted per device since its start. Counted but never refused: the other episodes of a show watched one torrent per episode (siblings.ts, kept 3 h) and the search during playback (one
+  answer per show). After a 403 it is not asked for 30 minutes (`jacred-rest`, kept over a restart), after a 429 for one; «Перевірити
+  джерело» asks anyway. A search that waits for its turn is not sent once its page is closed or its query replaced (`until` in picks.ts).
+  The numbers are guesses below the block described above. Not tried on the live jac.red. Tests: `npm run test:faults`.
 - Source: searches that run anyway — a film's page (`findMovie`; all sources answered → replaces the badge) and the torrents screen (only improves it).
 - A real release beats any TC / TS / CAM; an upscaled 2160p is FHD; only seeded releases; whole name + exact year (`sameMovie`).
   localStorage `quality` (800 films); 4K and FHD stay, the rest is hidden after 7 days.

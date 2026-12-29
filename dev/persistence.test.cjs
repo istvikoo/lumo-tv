@@ -143,7 +143,8 @@ app.whenReady().then(async () => {
         videos: [[1, 'movie:' + id]], labels: [], at: Date.now() - 620000 + id,
       });
       const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
-      save('user-settings', { fbProject: 'demo', fbApiKey: 'demo', autoPick: '0', posterTint: '0', lang: 'uk-UA' });
+      // a source of one's own: two searches in a row on jac.red would wait for each other
+      save('user-settings', { fbProject: 'demo', fbApiKey: 'demo', autoPick: '0', posterTint: '0', lang: 'uk-UA', src2Url: 'http://nas.test:9117' });
       save('fb-auth', { uid: 'demo', exp: Date.now() + 60000 });
       save('sync-uid', 'demo');
       save('sync-joined', true);

@@ -63,6 +63,8 @@ export const EN: Record<string, string> = {
   'Android не знайшов жодного відеоплеєра: встанови, наприклад, Vimu або VLC.': 'Android found no video player: install one, e.g. Vimu or VLC.',
   'AniList не відповідає, спробуй ще раз': 'AniList is not answering, try again',
   'AniList просить зачекати хвилину': 'AniList asks to wait a minute',
+  'Джерело просить зачекати {0} хв': 'The source asks to wait {0} min',
+  'Забагато пошуків поспіль. Натисни, щоб шукати.': 'Too many searches in a row. Press to search.',
   'Firebase не дозволив (правила доступу)': 'Firebase refused (access rules)',
   'QR-код застарів, спробуй ще раз': 'The QR code expired, try again',
   'TMDB працює': 'TMDB works',

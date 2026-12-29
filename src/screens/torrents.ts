@@ -4,7 +4,7 @@ import { editField } from '../ui/editfield';
 import { extraTags, isUkrainian, type TorrentResult } from '../api/parser';
 import { details } from '../api/title';
 import { animeOf, releaseNames } from '../api/anilist';
-import { search } from '../picks';
+import { search, until } from '../picks';
 import {
   animeLabel, animeQueries, animeShow, hasCJK, hasEpisode, isNameOf, parseAnime, queryOf, sourceQuery,
   type Anime, type AnimeContents,
@@ -191,7 +191,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
       const [out, info] = await Promise.all([
         search(way.texts, way.enough, opening ? FRESH : 0, (other) => {
           if (my === runId) box.lastElementChild!.textContent = t('Мало знайдено, шукаю ще: «{0}»…', other);
-        }),
+        }, (ready) => until(ready, () => my !== runId)),
         card.id && card.type === 'tv'
           ? (anime && animeShow(anime)) || details('tv', card.id).then((d) => (anime ? tmdbShow(d) : showInfo(d)), () => null)
           : null,

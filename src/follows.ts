@@ -7,7 +7,7 @@
 import { read, write, plain, watchedEpisodes, getProgress, settings, type Card } from './store';
 import { tmdb, tmdbReady } from './api/tmdb';
 import { isAni, releaseNames, showOf } from './api/anilist';
-import { dedupe, searchBound, type TorrentResult } from './api/parser';
+import { askedEnough, dedupe, searchBound, type TorrentResult } from './api/parser';
 import { showInfo } from './seasons';
 import { log } from './log';
 import { lastPull, syncNow } from './sync';
@@ -375,7 +375,8 @@ async function check(force: boolean) {
   const had = new Set(readyFollows().map((f) => f.card.id + f.target));
   let searched = 0;
   // one show at a time: trackers (nCore is a private one) must not be flooded
-  for (const { card } of follows()) {
+  // the one searched longest ago first: on jac.red a check doesn't get to all of them
+  for (const { card } of [...follows()].sort((a, b) => a.searchAt - b.searchAt)) {
     if (noTmdb && !isAni(card)) continue;
     const step = (due: (f: Follow) => boolean) => {
       const f = getFollow(card);
@@ -390,7 +391,9 @@ async function check(force: boolean) {
         const wanted = k === 'wait' || k === 'alt' || k === 'ready' || early(f);
         return (force && wanted && now - f.searchAt > 60000) || searchDue(f, now);
       });
-    if (!due()) continue;
+    const next = due();
+    // jac.red: the pages need some of its few searches too, so the other shows wait for the next check
+    if (!next || askedEnough(next.binding!.source, force ? 8 : 5)) continue;
     const rest = searched + PAUSE - Date.now();
     if (rest > 0) await new Promise((r) => setTimeout(r, rest));
     const b = due(); // the user may have watched it meanwhile

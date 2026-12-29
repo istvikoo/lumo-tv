@@ -156,7 +156,11 @@ export function episodesEl(opts: {
     g.eps = [];
     g.info = '';
     if (g === group) fill();
-    r.then(done, () => void (g.state = 'failed')) // already in the journal
+    const failed = (e: Error) => {
+      g.state = 'failed'; // already in the journal
+      g.info = e.message;
+    };
+    r.then(done, failed)
       .then(() => {
         if (g === group) fill();
       });

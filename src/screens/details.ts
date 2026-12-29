@@ -21,7 +21,7 @@ import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releas
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 import { mainOffer, offerLabel, type Picked } from '../autopick';
 import { episodeToPlay, ukDate, type Next } from '../next';
-import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick } from '../picks';
+import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick, until } from '../picks';
 import { clock } from '../resume';
 import { canResume } from '../platform';
 import { t } from '../i18n';
@@ -380,15 +380,8 @@ async function findEpisode(card: Card, prog: Progress, d: any, label: string): P
  * Automatic searches wait until the page has been open for a moment, so flipping through
  * titles (or going straight to the torrents) doesn't flood the trackers.
  */
-function settled(s: Screen): Promise<void> {
-  return new Promise((resolve) => {
-    const t = setInterval(() => {
-      if (!s.el.isConnected) return clearInterval(t); // closed: nobody needs the answer
-      if (current() !== s) return;
-      clearInterval(t);
-      resolve();
-    }, 700);
-  });
+function settled(s: Screen, ready = () => true): Promise<void> {
+  return until(() => current() === s && ready(), () => !s.el.isConnected, 700);
 }
 
 const noAnswer = (failed: string[]) => (failed.length ? t(' · не відповіло: ') + failed.join(', ') : '');
@@ -403,14 +396,15 @@ function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HT
     btn.textContent = t('Шукаю роздачу…');
     note.textContent = '';
     try {
-      const r = await findMovie(card, again);
+      const r = await findMovie(card, again, again ? undefined : (ready) => settled(s, ready));
       offer = r.offer;
       state = offer ? 'found' : 'none';
       btn.textContent = offer ? t('▶ Дивитися') : t('Підходящої роздачі немає');
       note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
-    } catch {
+    } catch (e) {
       state = 'failed'; // already in the journal
       btn.textContent = t('⟳ Пошук не вдався');
+      note.textContent = (e as Error).message;
     }
   };
   btn.onclick = async () => {
@@ -475,7 +469,7 @@ function episodesBlock(
 
   const best = async (season: number, mode: LoadMode): Promise<Loaded> => {
     if (mode === 'auto') await settled(s);
-    const r = await findSeason(card, d, season, mode === 'again');
+    const r = await findSeason(card, d, season, mode === 'again', mode === 'auto' ? (ready) => settled(s, ready) : undefined);
     const main = mainOffer(r.found);
     return loaded(season, r.found, (main ? offerLabel(main, prefs()) : '') + noAnswer(r.failed));
   };
@@ -486,7 +480,7 @@ function episodesBlock(
     const cached = mode === 'again' ? null : cachedSiblings(prog!, b!);
     if (cached) return enough(cached) ? loaded(season, cached, info) : best(season, mode);
     return (async () => {
-      if (mode !== 'again' && Date.now() - (failedAt.get(card.id) || 0) < 10 * 60000) throw new Error('failed recently');
+      if (mode !== 'again' && Date.now() - (failedAt.get(card.id) || 0) < 10 * 60000) throw new Error(); // the reason was shown then
       let list: Map<string, Sibling>;
       try {
         list = await findSiblings(prog!, b!, d);
