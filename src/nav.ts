@@ -49,6 +49,7 @@ export function mark(el: HTMLElement | null) {
   if (marked !== before) tintFocus(marked);
   if (marked && !marked.matches('.menu-item')) fromRows = marked.matches('.m-remote .rows .row-track > .f') ? marked : null;
   if (!finger()) marked?.classList.add('focused');
+  if (marked && before?.matches('.card-lead') && before.closest('.screen')?.contains(marked)) dropLead(before);
   if (marked && before?.parentElement !== marked.parentElement) light(marked);
   if (before?.matches('.card') && marked?.matches('.card')) return;
   if (isTouch()) return; // the menu does not open there
@@ -136,6 +137,11 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   }
   // At the start of a carousel only a new press can enter the menu.
   if (dir === 'left' && cur.matches('.row-track > .card:first-child')) {
+    const all = cur.matches('.m-remote .rows .card:not(.card-lead)') && cur.parentElement!.querySelector<HTMLElement>(':scope > .card-all');
+    if (all) {
+      if (!repeat) showLead(cur, all);
+      return true;
+    }
     const menu = root.querySelector<HTMLElement>('.menu-item.active');
     if (menu && menu.offsetParent !== null) {
       if (!repeat) focusEl(menu, true);
@@ -267,6 +273,25 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   if (eps && !eps.contains(cur)) target = eps.querySelector<HTMLElement>('.ep-btn.active') || eps.querySelector<HTMLElement>('.ep-btn') || target;
   focusEl(target, true);
   return true;
+}
+
+/** The remote, "left" from a row's first card: the tile «Всі» comes in before it, one more "left" opens the menu. */
+function showLead(first: HTMLElement, all: HTMLElement) {
+  const lead = all.cloneNode(true) as HTMLElement;
+  lead.classList.add('card-lead');
+  lead.onclick = () => all.click();
+  first.before(lead);
+  focusEl(lead, true);
+  slide(first.parentElement!, lead.offsetLeft - first.offsetLeft);
+}
+
+/** The focus went elsewhere on the same screen (a list opened from the tile comes back to it). */
+function dropLead(lead: HTMLElement) {
+  const first = lead.nextElementSibling as HTMLElement;
+  const width = first.offsetLeft - lead.offsetLeft;
+  if (fromRows === lead) fromRows = first;
+  lead.remove();
+  slide(first.parentElement!, width);
 }
 
 /** The card "up" came from, to go back there with "down". */
@@ -487,6 +512,14 @@ function lift(p: HTMLElement, inner: HTMLElement, axis: Axis, to: number, off: n
         : { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
     ),
   );
+}
+
+/** The cards of a row have just moved by `-px`: let them be seen moving. */
+function slide(track: HTMLElement, px: number) {
+  const from = px + liftOff(track, 'scrollLeft');
+  lifts.get(track)?.cancel();
+  if (gliding())
+    lifts.set(track, track.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.33,1,.68,1)' }));
 }
 
 /** Is there anything to focus above? Usually the very first element answers that. */

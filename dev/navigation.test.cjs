@@ -149,6 +149,39 @@ app.whenReady().then(async () => {
     const right = go('right', 13), left = go('left', 13);
     return [right, left, scroll.scrollLeft];
   })()`), [[6, 12], [11, 5], 0]);
+  // "Left" from the first card of a row with «Всі»: its tile comes in before the card, one more press opens the menu, and it is
+  // gone when the focus leaves. A list opened from it comes back to it. A held key and a row without «Всі» are as before.
+  for (const mode of ['p-android m-remote', 'p-android m-remote economy', 'p-desktop'])
+    assert.deepEqual(await page.executeJavaScript(`(() => {
+      document.documentElement.className = '${mode}';
+      const card = '<div tabindex="0" class="card f"><div class="poster"></div></div>';
+      const row = (all) => '<section class="row"><div class="row-scroll"><div class="row-track">' + card.repeat(12) + (all ? card.replace('card', 'card card-all') : '') + '</div></div></section>';
+      document.body.innerHTML = '<div class="screen with-menu"><div class="menu"><button class="menu-item f active">Home</button></div><div class="content rows"><div class="rows-in">' + row(true) + row(true) + row(false) + '</div></div></div><div class="screen"><button class="f">Other</button></div>';
+      const root = document.querySelector('.screen'), tracks = [...document.querySelectorAll('.row-track')];
+      let opened = 0;
+      tracks[1].lastElementChild.onclick = () => opened++;
+      const at = () => {
+        const a = document.activeElement, i = tracks.findIndex(t => t.contains(a));
+        const where = a.matches('.menu-item') ? 'menu' : a.matches('.card-lead') ? 'all' + i : i < 0 ? 'other' : i + ':' + [...tracks[i].children].indexOf(a);
+        return where + '/' + document.querySelectorAll('.card-lead').length;
+      };
+      const go = (dir, held) => { nav.move(root, dir, held); tracks.forEach(t => t.getAnimations().forEach(a => a.finish())); return at(); };
+      const first = tracks[1].children[0];
+      nav.focusEl(first);
+      const x = first.getBoundingClientRect().left;
+      const seen = [go('left', true), go('left')];
+      if (seen[1] === 'all1/1') {
+        seen.push(Math.abs(document.activeElement.getBoundingClientRect().left - x) < 12); // in the first card's place (it is enlarged)
+        document.activeElement.click();
+        nav.focusEl(document.querySelectorAll('.screen')[1].firstElementChild);
+        seen.push(opened, at());
+        nav.restEl(document.querySelector('.card-lead'));
+      }
+      seen.push(go('right'), go('left'), go('left'), go('right'), go('left'), go('down'), go('left'));
+      return seen;
+    })()`), mode === 'p-desktop'
+      ? ['1:0/0', 'menu/0', '0:0/0', 'menu/0', 'menu/0', '0:0/0', 'menu/0', 'menu/0', 'menu/0'] // «right» goes to what is beside the menu item
+      : ['1:0/0', 'all1/1', true, 1, 'other/1', '1:0/0', 'all1/1', 'menu/0', '1:0/0', 'all1/1', '2:0/0', 'menu/0'], mode);
   // A series on a 16:9 TV: seasons | episodes in one row on the first screen, so the page stands still. "Down" gets to the
   // episode to watch, "left" from the first one to the open season, however far the seasons are scrolled; both turn like the posters do.
   win.setContentSize(1280, 720);
