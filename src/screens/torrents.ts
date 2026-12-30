@@ -144,7 +144,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
       quick = [...names, ...anime.names.map(queryOf), n && names[0] + n, queryOf(card.title)];
     } else {
       const next = wantsNextEpisode(getProgress(card));
-      quick = [next ? `${full} ${next}` : '', dated, full, card.title, card.year ? `${card.title} ${card.year}` : ''];
+      quick = [next ? `${full} ${next}` : '', wantSeason ? `${full} S${pad(wantSeason)}` : '', dated, full, card.title, card.year ? `${card.title} ${card.year}` : ''];
     }
     for (const q of Array.from(new Set(quick.filter((x) => x && !(anime && hasCJK(x))))))
       quickEl.appendChild(h('div', { f: true, class: 'chip ghost', onclick: () => run(q) }, q));
@@ -152,6 +152,7 @@ export function openTorrents(card: Card, initialQuery?: string, want: TorrentsOp
     let saved = lastQuery(card) || '';
     // before 0.18 anime was searched in Japanese; and a wanted season needs the usual query
     if (anime && (hasCJK(saved) || wantSeason || saved === full)) saved = ''; // `full`: the usual one in 0.18–0.19.0
+    if (wantSeason && / S\d+(E\d+)?$/.test(saved)) saved = ''; // left from another season or episode
     run(query || saved || (anime ? quick[0] : dated), true);
   }
 
