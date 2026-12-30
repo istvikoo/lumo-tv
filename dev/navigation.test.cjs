@@ -171,9 +171,9 @@ app.whenReady().then(async () => {
       const s = { el: Object.assign(document.createElement('div'), { className: 'details' }) };
       const landing = fly.pushFlying(s), poster = s.el.querySelector('.fly');
       const start = !!poster && near(box(poster), from) && list.style.display === '' && getComputedStyle(s.el).opacity === '1' && getComputedStyle(s.el).animationName === 'none';
-      const got = await landing;
+      const got = await landing, landed = poster && box(poster);
       s.el.innerHTML = '<div class="details-head"><div class="details-poster"></div></div>';
-      const end = !poster || near(box(s.el.querySelector('.details-poster')), [5, 5, 22, 33].map(x => x * parseFloat(getComputedStyle(document.documentElement).fontSize)));
+      const end = !poster || near(box(s.el.querySelector('.details-poster')), landed);
       await wait(600);
       const hidden = list.style.display;
       const page = s.el.querySelector('.details-poster');
@@ -187,8 +187,8 @@ app.whenReady().then(async () => {
       await wait(520);
       return [start, got === src, end, hidden, returns, home, list.style.display + img.style.visibility, !!document.querySelector('.details')];
     };
-    return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop')];
-  })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [false, false, true, 'none', false, false, '', false]]);
+    return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop'), await open('p-desktop p-macos')];
+  })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false]]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

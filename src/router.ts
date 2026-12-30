@@ -1,4 +1,4 @@
-import { focusFirst, gliding, restEl } from './nav';
+import { flying, focusFirst, restEl } from './nav';
 
 export interface Screen {
   el: HTMLElement;
@@ -65,7 +65,7 @@ export function back(): boolean {
   else focusFirst(c.el);
   if (s.leave?.()) {
     /* on its way */
-  } else if (s.el.matches('.details') && gliding()) {
+  } else if (s.el.matches('.details') && flying()) {
     s.el.classList.add('leaving'); // fades out over the screen it was opened from
     setTimeout(() => s.el.remove(), 220);
   } else s.el.remove();

@@ -1,7 +1,7 @@
-// Opening a title with the remote: its poster flies from the card to its place on the title's page while the page
+// Opening a title with the remote or on a Mac: its poster flies from the card to its place on the title's page while the page
 // under it goes dark; the rest of the page is built only when the poster is there, so nothing disturbs the flight.
 import { push, type Screen } from '../router';
-import { gliding } from '../nav';
+import { flying } from '../nav';
 import { h } from './dom';
 
 const FLIGHT = 400;
@@ -18,7 +18,7 @@ const placed = (r: DOMRect, at: DOMRect) =>
 function flyBack(s: Screen): boolean {
   const img = posterOf(document.activeElement);
   const poster = s.el.querySelector<HTMLImageElement>('.details-poster img');
-  if (!gliding() || !ready(img) || !ready(poster) || s.el.querySelector('.in-rows')) return false;
+  if (!flying() || !ready(img) || !ready(poster) || s.el.querySelector('.in-rows')) return false;
   const [from, to] = [poster.getBoundingClientRect(), img.getBoundingClientRect()];
   if (!seen(from) || !seen(to)) return false;
   const fly = h('img', { class: 'fly', alt: '', src: poster.currentSrc || poster.src });
@@ -41,7 +41,7 @@ function flyBack(s: Screen): boolean {
 /** push(), with the flight if there is a poster to fly. Resolves to its address when it has landed, '' = there was none. */
 export function pushFlying(s: Screen): Promise<string> {
   s.leave = () => flyBack(s);
-  const img = gliding() ? posterOf(document.activeElement) : null;
+  const img = flying() ? posterOf(document.activeElement) : null;
   const from = img?.getBoundingClientRect();
   if (!from || !ready(img) || !seen(from)) {
     push(s);
