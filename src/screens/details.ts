@@ -247,10 +247,14 @@ async function load(s: Screen, c: Card, resume = false) {
       });
   } else drawRows(d.related || []);
   s.el.innerHTML = '';
+  // the remote on the posters hides the rest of the page (nav.ts); a mouse brings it back
+  const unhide = (e: MouseEvent) => {
+    if (e.type === 'wheel' || e.movementX || e.movementY) (e.currentTarget as HTMLElement).classList.remove('in-rows');
+  };
   s.el.appendChild(
     h(
       'div',
-      { class: 'details-scroll' },
+      { class: 'details-scroll', onwheel: unhide, onmousemove: unhide },
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',

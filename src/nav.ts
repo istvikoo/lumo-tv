@@ -341,6 +341,7 @@ interface Glide {
   to: number;
   pos: number; // exact: the browser may round what is set
   seen: number; // what the browser made of it
+  aim?: number; // a long way: `pos` follows this one, which follows `to`, so it also starts gently
 }
 const glides: Record<Axis, Map<HTMLElement, Glide>> = { scrollTop: new Map(), scrollLeft: new Map() };
 const GLIDE_MS = 75; // time constant: about 95 % of the way in 3 × this
@@ -355,7 +356,7 @@ const still = () =>
   isTouch() ||
   (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
+function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean, gentle = false) {
   const max = axis === 'scrollTop' ? p.scrollHeight - p.clientHeight : p.scrollWidth - p.clientWidth;
   to = Math.max(0, Math.min(max, to));
   const map = glides[axis];
@@ -367,7 +368,7 @@ function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
   const g = map.get(p);
   // a new target while moving: just turn there, so holding a key gives one even movement
   if (g) g.to = to;
-  else map.set(p, { to, pos: p[axis], seen: p[axis] });
+  else map.set(p, { to, pos: p[axis], seen: p[axis], ...(gentle ? { aim: p[axis] } : {}) });
   if (frame) return;
   lastFrame = performance.now();
   frame = requestAnimationFrame(step);
@@ -381,7 +382,9 @@ function step(now: number) {
     glides[axis].forEach((g, p) => {
       // gone, or scrolled by somebody else (wheel, a redraw): leave it alone
       if (!p.isConnected || Math.abs(p[axis] - g.seen) > 2) return void glides[axis].delete(p);
-      g.pos += (g.to - g.pos) * (1 - Math.exp(-dt / GLIDE_MS));
+      const part = 1 - Math.exp(-dt / GLIDE_MS);
+      if (g.aim !== undefined) g.aim += (g.to - g.aim) * part;
+      g.pos += ((g.aim ?? g.to) - g.pos) * part;
       if (Math.abs(g.to - g.pos) < 0.5) {
         p[axis] = g.to;
         glides[axis].delete(p);
@@ -427,7 +430,20 @@ function revealHorizontal(p: HTMLElement, r: DOMRect, pr: DOMRect, smooth: boole
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
 export function ensureVisible(el: HTMLElement, smooth = false, restoring = false) {
   const r = el.getBoundingClientRect();
+  let gentle = false;
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (p.matches('.details-scroll') && !isTouch()) {
+      // a title's page: its row of posters stands in the middle (if the page scrolls) and the rest fades out (styles.css)
+      const row = el.closest('.details-rows > .row');
+      gentle = p.classList.contains('in-rows');
+      p.classList.toggle('in-rows', !!row);
+      if (row) {
+        const box = row.getBoundingClientRect();
+        const pr = p.getBoundingClientRect();
+        scrollTo(p, 'scrollTop', box.top - pr.top + p.scrollTop - (pr.height - box.height) / 2, smooth, true);
+        continue;
+      }
+    }
     const overflowX = p.scrollWidth > p.clientWidth;
     const overflowY = p.scrollHeight > p.clientHeight;
     if (!overflowX && !overflowY) continue;
@@ -450,7 +466,7 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
       // the topmost element: also show what is above it (title, poster), as far as it stays visible
       if (to > 0 && !anyAbove(p, el, r.top + 1))
         to = Math.min(to, Math.max(0, top + r.height - (pr.height - m)));
-      if (to !== from) scrollTo(p, 'scrollTop', to, smooth);
+      if (to !== from) scrollTo(p, 'scrollTop', to, smooth, gentle);
     }
   }
 }

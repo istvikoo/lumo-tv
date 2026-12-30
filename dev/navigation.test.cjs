@@ -69,6 +69,24 @@ app.whenReady().then(async () => {
     nav.usingKeys(false);
     return [finger, key, document.querySelectorAll('.focused').length];
   })()`), [[false, 0, '1'], [true, 1, '2'], 0]);
+  // A title's page: "down" to its posters puts the row in the middle and hides the rest, "up" brings it back.
+  assert.deepEqual(await page.executeJavaScript(`(() => {
+    document.documentElement.className = 'p-android m-remote economy'; // economy: no glide to wait for
+    const card = '<div tabindex="0" class="card f"><div class="poster"></div><div style="height:5rem"></div></div>';
+    document.body.innerHTML = '<div class="screen details"><div class="details-scroll"><div class="details-head" style="height:600px"><button class="btn f">Play</button></div>' +
+      '<div class="details-rows"><section class="row"><h2>More</h2><div class="row-scroll"><div class="row-track">' + card.repeat(20) + '</div></div></section></div></div></div>';
+    const root = document.querySelector('.details'), scroll = document.querySelector('.details-scroll');
+    const state = () => {
+      const r = document.querySelector('.row').getBoundingClientRect();
+      return [Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2, getComputedStyle(document.querySelector('.details-head')).opacity, scroll.scrollTop > 0];
+    };
+    nav.focusFirst(root);
+    const start = state();
+    nav.move(root, 'down');
+    const down = state();
+    nav.move(root, 'up');
+    return [start, down, state()];
+  })()`), [[false, '1', false], [true, '0', true], [false, '1', false]]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

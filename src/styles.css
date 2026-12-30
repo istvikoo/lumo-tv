@@ -237,6 +237,15 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .credits { font-size: 1.2rem; color: var(--muted); margin-top: 0.4rem; }
 .credits b { color: var(--text); font-weight: 600; }
 .details-rows { position: relative; padding: 0 2rem 4rem; }
+/* The remote is on the posters (nav.ts): they stand in the middle, so there must be room below, and the rest fades out. */
+html:not(.m-touch) .details-rows:not(:empty) { padding-bottom: calc(50vh - 14rem); }
+html:not(.m-touch) .details-head { transition: opacity 0.3s ease; }
+html:not(.m-touch) .backdrop { transition: opacity 0.3s ease; }
+/* Layers made in advance: on a Mi TV making them as the fade began cost 10 frames over 40 ms in 4 moves, with this none. */
+.p-android.m-remote:not(.economy) .details-head, .p-android.m-remote:not(.economy) .backdrop { will-change: opacity; }
+html:not(.m-touch) .in-rows > .details-head, html:not(.m-touch) .in-rows > .backdrop { opacity: 0; }
+.economy .details-head, .economy .backdrop { transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .details-head, .backdrop { transition: none !important; } }
 
 /* ---------- torrents / files ---------- */
 .subtitle { font-size: 1.2rem; margin: -0.6rem 0 1.5rem; }
