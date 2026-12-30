@@ -6,7 +6,7 @@ import { showInfo, type ShowInfo } from '../seasons';
 import { fixLabel, isAnime, withAnime, type Anime } from '../anime';
 import { aniIdOf, animeOf, isAni } from '../api/anilist';
 import { epName } from '../episodes';
-import { focusEl, focusFirst } from '../nav';
+import { focusEl, focusFirst, move } from '../nav';
 import { img, cards, related as relatedTitles } from '../api/tmdb';
 import { details } from '../api/title';
 import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
@@ -30,7 +30,8 @@ import { pad } from '../core/pad';
 
 export function openDetails(c: Card, resume = false) {
   const el = h('div', { class: 'details' });
-  const s: Screen = { el };
+  // from the posters below Back goes up to the page first, the same as "up"
+  const s: Screen = { el, onBack: () => !!el.querySelector('.in-rows') && move(el, 'up') };
   el.appendChild(loader());
   load(s, c, resume, pushFlying(s));
 }
