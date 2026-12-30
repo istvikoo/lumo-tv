@@ -146,6 +146,39 @@ app.whenReady().then(async () => {
     const right = go('right', 13), left = go('left', 13);
     return [right, left, scroll.scrollLeft];
   })()`), [[6, 12], [11, 5], 0]);
+  // Opening a title: the poster starts where the card's is and lands where the page has its own; Back brings the card back.
+  const flight = buildSync({
+    stdin: { contents: "export * from './src/ui/fly'; export * from './src/router';", resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true, globalName: 'fly', write: false, define: { 'import.meta.env': '{}' },
+  }).outputFiles[0].text;
+  await page.executeJavaScript(flight + '\nvoid 0');
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
+    const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 2);
+    const src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/>');
+    const open = async mode => {
+      document.documentElement.className = mode;
+      document.body.innerHTML = '<div id="app"></div>';
+      const list = document.createElement('div');
+      list.innerHTML = '<div tabindex="0" class="card f" style="margin:300px"><div class="poster"><img src="' + src + '"></div></div>';
+      await list.querySelector('img').decode();
+      fly.reset({ el: list });
+      const img = list.querySelector('img'), from = box(img);
+      const s = { el: Object.assign(document.createElement('div'), { className: 'details' }) };
+      const landing = fly.pushFlying(s), poster = s.el.querySelector('.fly');
+      const start = !!poster && near(box(poster), from) && list.style.display === '' && getComputedStyle(s.el).opacity === '1' && getComputedStyle(s.el).animationName === 'none';
+      const got = await landing;
+      s.el.innerHTML = '<div class="details-head"><div class="details-poster"></div></div>';
+      const end = !poster || near(box(s.el.querySelector('.details-poster')), [5, 5, 22, 33].map(x => x * parseFloat(getComputedStyle(document.documentElement).fontSize)));
+      await wait(600);
+      const hidden = list.style.display;
+      fly.back();
+      await wait(300);
+      return [start, got === src, end, hidden, list.style.display + img.style.visibility, !!document.querySelector('.details')];
+    };
+    return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop')];
+  })()`), [[true, true, true, 'none', '', false], [false, false, true, 'none', '', false], [false, false, true, 'none', '', false]]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

@@ -241,6 +241,17 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .credits { font-size: 1.2rem; color: var(--muted); margin-top: 0.4rem; }
 .credits b { color: var(--text); font-weight: 600; }
 .details-rows { position: relative; padding: 0 2rem 4rem; }
+/* A title opened with the remote (ui/fly.ts): its poster flies from the card to its place, the rest appears after it. */
+.screen.details.flown { animation: none; }
+.m-remote .screen.with-menu { isolation: isolate; } /* its menu is not over the page opened from it */
+.details.opening { background: none; }
+.veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); animation: arrive 0.3s ease; }
+.fly { position: absolute; z-index: 1; top: 5rem; left: 5rem; width: 22rem; height: 33rem; border-radius: 1rem; object-fit: cover; transform-origin: 0 0; will-change: transform; }
+.flown > .loader { position: relative; animation: arrive 0.3s ease 0.6s both; }
+.landed .details-info, .landed .backdrop, .landed .details-rows { animation: arrive 0.35s ease 0.1s both; } /* drawn unseen first */
+.screen.details.leaving { animation: leave 0.22s ease forwards; pointer-events: none; }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes leave { to { opacity: 0; } }
 /* A title's posters are laid out (and drawn) large and shown at 0.8, their usual size. When the remote gets to
    them (nav.ts) they rise to the middle in full size and the rest fades out: only ready layers move. */
 html:not(.m-touch) .details-rows {

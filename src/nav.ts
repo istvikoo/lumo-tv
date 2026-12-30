@@ -390,6 +390,9 @@ const still = () =>
   isTouch() ||
   (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+/** Screens and rows move for the eye: the remote, not the economy mode. */
+export const gliding = () => document.documentElement.classList.contains('m-remote') && !still();
+
 function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
   const max = axis === 'scrollTop' ? p.scrollHeight - p.clientHeight : p.scrollWidth - p.clientWidth;
   to = Math.max(0, Math.min(max, to));

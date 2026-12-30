@@ -10,7 +10,8 @@ import { focusEl, focusFirst } from '../nav';
 import { img, cards, related as relatedTitles } from '../api/tmdb';
 import { details } from '../api/title';
 import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
-import { push, contentReady, current, type Screen } from '../router';
+import { contentReady, current, type Screen } from '../router';
+import { pushFlying } from '../ui/fly';
 import { openTorrents } from './torrents';
 import { playOffer, openRelease, openTorrent, type Torrent } from './open';
 import { isTicked, toggleTick } from '../ticks';
@@ -31,11 +32,10 @@ export function openDetails(c: Card, resume = false) {
   const el = h('div', { class: 'details' });
   const s: Screen = { el };
   el.appendChild(loader());
-  push(s);
-  load(s, c, resume);
+  load(s, c, resume, pushFlying(s));
 }
 
-async function load(s: Screen, c: Card, resume = false) {
+async function load(s: Screen, c: Card, resume = false, landing?: Promise<string>) {
   if (!s.el.isConnected) return;
   s.destroy?.(); // invalidate an earlier render, including its pending requests
   let closed = false;
@@ -52,7 +52,7 @@ async function load(s: Screen, c: Card, resume = false) {
     const ani = isAnime(d) ? await toAniList(c, d, () => closed) : null;
     if (closed) return;
     if (ani) {
-      load(s, ani, resume);
+      load(s, ani, resume, landing);
       return;
     }
     // English name and seasons; a slow answer must not hold the page
@@ -66,6 +66,8 @@ async function load(s: Screen, c: Card, resume = false) {
     contentReady(s);
     return;
   }
+  const flown = await landing; // the poster of the card, already in its place
+  if (closed) return;
   // refresh card with full data (poster may be missing in some lists)
   const base = plain(c); // the history row's episode note is display-only
   // AniList: whatever season was opened, everything is stored under the whole show
@@ -247,6 +249,10 @@ async function load(s: Screen, c: Card, resume = false) {
       });
   } else drawRows(d.related || []);
   s.el.innerHTML = '';
+  if (flown) {
+    s.el.classList.add('landed'); // the rest of the page appears around it, once
+    setTimeout(() => s.el.classList.remove('landed'), 500);
+  }
   // the remote on the posters hides the rest of the page (nav.ts); a mouse brings it back
   const unhide = (e: MouseEvent) => {
     const wheel = e instanceof WheelEvent && Math.abs(e.deltaY) > Math.abs(e.deltaX);
@@ -262,7 +268,7 @@ async function load(s: Screen, c: Card, resume = false) {
         { class: 'details-head' },
         h(
           'div',
-          { class: 'details-poster' },
+          { class: 'details-poster', style: flown ? `background: center / cover url("${flown}")` : null },
           card.poster ? setPoster(h('img', { alt: '' }), img(card.poster, 'w500')) : h('div', { class: 'noposter' }, card.title),
         ),
         h(

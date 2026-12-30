@@ -123,5 +123,9 @@ export function installTint() {
   box.className = 'tint';
   document.body.insertBefore(box, document.body.firstChild);
   // another section starts without a color; Back finds the one it had
-  document.addEventListener('lumo:nav', () => paint((on() && known.get(src)) || '', false));
+  document.addEventListener('lumo:nav', () => {
+    // a title's page covers it whole: the color waits there for Back
+    if (document.querySelector('#app > .screen:last-child')?.matches('.details')) return;
+    paint((on() && known.get(src)) || '', false);
+  });
 }

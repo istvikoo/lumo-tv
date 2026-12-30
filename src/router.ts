@@ -1,4 +1,4 @@
-import { focusFirst, restEl } from './nav';
+import { focusFirst, gliding, restEl } from './nav';
 
 export interface Screen {
   el: HTMLElement;
@@ -24,11 +24,16 @@ export function depth() {
   return stack.length;
 }
 
-export function push(s: Screen) {
+/** `keep`: ms the screen under this one stays drawn (see ui/fly.ts). */
+export function push(s: Screen, keep = 0) {
   const cur = current();
   if (cur) {
     cur.lastFocus = document.activeElement as HTMLElement;
-    cur.el.style.display = 'none';
+    const hide = () => {
+      if (current() !== cur) cur.el.style.display = 'none';
+    };
+    if (keep) setTimeout(hide, keep);
+    else cur.el.style.display = 'none';
   }
   s.el.classList.add('screen');
   stack.push(s);
@@ -51,7 +56,10 @@ export function back(): boolean {
   if (stack.length <= 1) return false;
   const s = stack.pop()!;
   s.destroy?.();
-  s.el.remove();
+  if (s.el.matches('.details') && gliding()) {
+    s.el.classList.add('leaving'); // fades out over the screen it was opened from
+    setTimeout(() => s.el.remove(), 220);
+  } else s.el.remove();
   const c = current()!;
   c.el.style.display = '';
   c.onShow?.();
