@@ -118,6 +118,28 @@ app.whenReady().then(async () => {
     nav.focusEl(document.querySelector('.menu-item'));
     return [jump, turn, third, end, lit(), inner.classList.contains('dim')];
   })()`), [true, true, [true, '3'], [0, '7'], '', false]);
+  // …and sideways: the row stands still while the card is on the screen, then the next (previous) screen of cards comes in one go.
+  assert.deepEqual(await page.executeJavaScript(`(() => {
+    document.documentElement.className = 'p-android m-remote';
+    const card = '<div tabindex="0" class="card f"><div class="poster"></div></div>';
+    document.body.innerHTML = '<div class="screen rows"><div class="rows-in"><section class="row"><div class="row-scroll"><div class="row-track">' + card.repeat(20) + '</div></div></section></div></div>';
+    const root = document.querySelector('.screen'), scroll = document.querySelector('.row-scroll'), track = document.querySelector('.row-track');
+    const go = (dir, n) => {
+      const stops = [];
+      for (let i = 0; i < n; i++) {
+        const was = scroll.scrollLeft;
+        nav.move(root, dir);
+        track.getAnimations().forEach(a => a.finish());
+        if (scroll.scrollLeft !== was) stops.push([...track.children].indexOf(document.activeElement));
+        const r = document.activeElement.getBoundingClientRect();
+        if (r.left < 0 || r.right > innerWidth + 1) stops.push('hidden');
+      }
+      return stops;
+    };
+    nav.focusEl(track.children[0]);
+    const right = go('right', 13), left = go('left', 13);
+    return [right, left, scroll.scrollLeft];
+  })()`), [[6, 12], [11, 5], 0]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

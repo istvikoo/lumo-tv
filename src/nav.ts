@@ -99,7 +99,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
       // Horizontal moves in catalog rows cannot change the vertical target.
       const scroller = next.closest<HTMLElement>('.rows .row > .row-scroll');
       if (scroller) {
-        revealHorizontal(scroller, next.getBoundingClientRect(), scroller.getBoundingClientRect(), true);
+        revealHorizontal(scroller, next, next.getBoundingClientRect(), scroller.getBoundingClientRect(), true);
         next.parentElement?.classList.add('traversing');
         next.focus({ preventScroll: true });
         mark(next);
@@ -423,29 +423,32 @@ function step(now: number) {
   frame = moving ? requestAnimationFrame(step) : 0;
 }
 
-/* Rows of a section with the remote: the page is at its new place at once, and the block of rows, a ready layer,
-   catches up. Everything that reads scrollTop sees where it is going to be. */
-let lifting: { inner: HTMLElement; run: Animation } | null = null;
+/* Rows with the remote: the scroller is at its new place at once, and what is inside it, a ready layer, catches up.
+   Everything that reads scrollTop / scrollLeft sees where it is going to be. */
+const lifts = new WeakMap<HTMLElement, Animation>();
 
-/** How far the block still is from its place. */
-function liftOff(inner: HTMLElement | null): number {
-  if (!inner || lifting?.inner !== inner || lifting.run.playState !== 'running') return 0;
+/** How far the layer still is from its place. */
+function liftOff(inner: HTMLElement | null, axis: Axis): number {
+  if (!inner || lifts.get(inner)?.playState !== 'running') return 0;
   const m = /matrix\(([^)]*)\)/.exec(getComputedStyle(inner).transform);
-  return m ? parseFloat(m[1].split(',')[5]) : 0;
+  return m ? parseFloat(m[1].split(',')[axis === 'scrollTop' ? 5 : 4]) : 0;
 }
 
-function lift(p: HTMLElement, inner: HTMLElement, to: number, off: number) {
-  const from = p.scrollTop;
-  glides.scrollTop.delete(p);
+function lift(p: HTMLElement, inner: HTMLElement, axis: Axis, to: number, off: number) {
+  const from = p[axis];
+  glides[axis].delete(p);
   if (Math.abs(to - from) < 1) return;
-  if (lifting?.inner === inner) lifting.run.cancel(); // first: a shifted block would make the page longer
-  p.scrollTop = to;
-  const run = inner.animate(
-    [{ transform: `translateY(${off + p.scrollTop - from}px)` }, { transform: 'translateY(0)' }],
-    // on the move already: no gentle start again, so holding a key gives one movement
-    { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
+  lifts.get(inner)?.cancel(); // first: a shifted layer would make the scroller longer
+  p[axis] = to;
+  const at = (px: number) => ({ transform: axis === 'scrollTop' ? `translateY(${px}px)` : `translateX(${px}px)` });
+  lifts.set(
+    inner,
+    inner.animate(
+      [at(off + p[axis] - from), at(0)],
+      // on the move already: no gentle start again, so holding a key gives one movement
+      { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
+    ),
   );
-  lifting = { inner, run };
 }
 
 /** Is there anything to focus above? Usually the very first element answers that. */
@@ -468,7 +471,31 @@ export function stopRowGlide(row: HTMLElement) {
 }
 
 type Span = Pick<DOMRect, 'left' | 'width'>;
-function revealHorizontal(p: HTMLElement, r: Span, pr: Span, smooth: boolean) {
+
+/** The remote: a row stands still while the card is on the screen, then a whole screen of cards comes in one go. */
+function turnPage(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, smooth: boolean) {
+  const track = el.parentElement!;
+  const off = liftOff(track, 'scrollLeft');
+  const left = r.left - pr.left - off; // on the screen, when the row stands still
+  if (left >= -1 && left + r.width <= pr.width + 1) return;
+  const edge = parseFloat(getComputedStyle(p).paddingLeft);
+  let first = el; // the card that will be the first one from the left
+  if (left < 0) {
+    for (let x = el.previousElementSibling as HTMLElement | null; x; x = x.previousElementSibling as HTMLElement | null) {
+      if (edge + el.offsetLeft + el.offsetWidth - x.offsetLeft > pr.width) break;
+      if (x.matches('.f')) first = x;
+    }
+  }
+  const to = Math.max(0, p.scrollLeft + left - (el.offsetLeft - first.offsetLeft) - edge);
+  if (smooth && !still()) lift(p, track, 'scrollLeft', to, off);
+  else {
+    lifts.get(track)?.cancel();
+    p.scrollLeft = to;
+  }
+}
+
+function revealHorizontal(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, smooth: boolean) {
+  if (el.matches('.m-remote .row-track > *')) return turnPage(p, el, r, pr, smooth);
   const m = Math.min(pr.width * 0.08, 80);
   const left = r.left - pr.left + p.scrollLeft;
   const from = goal(p, 'scrollLeft');
@@ -507,22 +534,23 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
       if (rows) {
         // in the row's own pixels, it may be growing right now; a part of it is beyond the edge of the screen
         const s = pr.width / p.offsetWidth || 1;
-        const out = (rows.offsetWidth - rows.parentElement!.clientWidth) / rows.offsetWidth;
-        revealHorizontal(p, { left: (r.left - pr.left) / s, width: r.width / s }, { left: 0, width: p.offsetWidth * (1 - out) }, smooth);
-      } else if (!p.matches('.details-scroll')) revealHorizontal(p, r, pr, smooth);
+        const pad = parseFloat(getComputedStyle(rows).paddingLeft);
+        const seen = (rows.parentElement!.clientWidth - pad) / (rows.offsetWidth - pad);
+        revealHorizontal(p, el, { left: (r.left - pr.left) / s, width: r.width / s }, { left: 0, width: p.offsetWidth * seen }, smooth);
+      } else if (!p.matches('.details-scroll')) revealHorizontal(p, el, r, pr, smooth);
     }
     if (overflowY && /(auto|scroll|hidden)/.test(st.overflowY)) {
       // On Back keep the grid where the viewer left it, even if the poster
       // now falls inside the extra margin used for directional navigation.
       if (restoring && el.matches('.p-desktop .grid > .card') && r.top >= pr.top && r.bottom <= pr.bottom) continue;
       const inner = p.matches('.m-remote .rows') ? p.querySelector<HTMLElement>(':scope > .rows-in') : null;
-      const off = liftOff(inner);
+      const off = liftOff(inner, 'scrollTop');
       const row = inner && smooth && !still() ? el.closest('.rows-in > .row') : null;
       if (row) {
         const box = row.getBoundingClientRect();
         const end = inner!.getBoundingClientRect().bottom + parseFloat(st.paddingBottom) - pr.bottom; // how far it is to the end
         const at = p.scrollTop - off;
-        lift(p, inner!, Math.max(0, Math.min(at + end, at + box.top - pr.top - (pr.height - box.height) / 2)), off);
+        lift(p, inner!, 'scrollTop', Math.max(0, Math.min(at + end, at + box.top - pr.top - (pr.height - box.height) / 2)), off);
         continue;
       }
       const m = Math.min(pr.height * 0.15, 140);

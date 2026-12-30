@@ -7,8 +7,8 @@ import { economy } from './performance';
 import { settings } from './store';
 
 /** Nothing happens while the user goes through a row: loading and painting wait for a stop. */
-const DELAY = 1000;
-const FADE = 650;
+const DELAY = 2000;
+const FADE = 1500; // not over DELAY: the next color never comes before this one is there
 
 /**
  * The most striking color of a picture (RGBA pixels), dark enough for white text: [hue, saturation %, lightness %].
@@ -87,14 +87,15 @@ function paint(color: string, smooth: boolean) {
   const old = Array.from(box.children);
   const layer = document.createElement('div');
   // the layer is opaque, so the old one can go without a jump
-  layer.style.background = background || 'var(--bg)';
+  // one plain color, nothing to draw: a gradient of its own cost 2-5 late frames a time on a Mi TV
+  layer.style.background = color || 'var(--bg)';
   box.appendChild(layer);
   const clean = () => {
     old.forEach((e) => e.remove());
     if (!color) layer.remove();
   };
   if (!smooth) return clean();
-  const a = (fade = layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, easing: 'ease-out' }));
+  const a = (fade = layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE, easing: 'ease-in-out' }));
   a.onfinish = () => {
     clean();
     if (fade === a) fade = null;
@@ -109,7 +110,6 @@ const on = () => !economy() && settings().posterTint === '1' && !isTouch();
 /** Called by nav.ts for every move: `focusin` events don't come while the window itself is unfocused. */
 export function tintFocus(el: HTMLElement | null) {
   clearTimeout(timer);
-  fade?.finish(); // the user moves on: scrolling must not share its frames with the fade
   // a title's own page has its picture behind it
   const now = (src = el && !el.closest('.details') ? el.dataset.tint || '' : '');
   if (!now) return; // menu, buttons: the color stays
