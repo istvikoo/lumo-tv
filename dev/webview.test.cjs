@@ -49,13 +49,25 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 60 && !document.querySelector('.menu'); i++) await wait(100);
     const count = (css) => document.querySelectorAll(css).length;
     const home = count('.menu .f');
+    // a remote on Home: Back opens the side menu, there it asks before the exit
+    for (let i = 0; i < 60 && !document.querySelector('.content .f'); i++) await wait(100);
+    const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    const menu = () => [count('.menu.open'), document.activeElement.matches('.m-home'), count('#toast.show')].join();
+    document.querySelector('.content .f').focus();
+    const back = [menu()];
+    key('Escape');
+    back.push(menu());
+    key('Escape');
+    back.push(menu());
+    key('ArrowRight');
+    back.push(menu());
     openDetails({ type: 'movie', id: 1, title: 'Film', original: 'Film', year: '2020', poster: null, vote: 0 });
     await wait(300);
     const film = count('.details .btn');
     openSection('settings');
     await wait(300);
-    return { home: home > 5, film: film > 0, settings: count('.settings .f') > 5, message: count('#old-webview'), errors };`);
-  assert.deepEqual(seen, { home: true, film: true, settings: true, message: 0, errors: [] });
+    return { home: home > 5, back, film: film > 0, settings: count('.settings .f') > 5, message: count('#old-webview'), errors };`);
+  assert.deepEqual(seen, { home: true, back: ['0,false,0', '1,true,0', '1,true,1', '0,false,1'], film: true, settings: true, message: 0, errors: [] });
   assert.match(await older(`return document.getElementById('old-webview').textContent`), /WebView/);
   assert.deepEqual(await chrome66(`return [[1, [2, [3]]].flat(), [1, [2, [3]]].flat(2), [1, 2].flatMap((x) => [x, [x]]), Object.fromEntries(new Map([['a', 1]])), Object.keys([7])]`),
     [[1, 2, [3]], [1, 2, 3], [1, [1], 2, [2]], { a: 1 }, ['0']]);

@@ -9,7 +9,7 @@ installLogCapture();
 installDebug();
 
 import { exitApp, onAppEvents, afterFirstRender } from './platforms/lifecycle';
-import { move, focusFirst, mark, usingKeys, type Dir } from './nav';
+import { move, focusEl, focusFirst, mark, usingKeys, type Dir } from './nav';
 import { grabbed, okDown, okRepeats, okUp, cancelHold } from './input';
 import { back, current, depth } from './router';
 import { openSection, currentSection } from './screens/sections';
@@ -17,6 +17,7 @@ import { toast, h, loader } from './ui/dom';
 import { refreshRemote, remoteUpdatedAt } from './remote';
 import { tmdbReady } from './api/tmdb';
 import { isAndroid, isDesktop } from './platform';
+import { isRemote } from './platforms/detect';
 import { isLocal, startLocal } from './api/torrserver';
 import { checkFollows, installFollows } from './follows';
 import { recoverPlay } from './playback';
@@ -46,9 +47,16 @@ function goBack() {
   if (grabbed('back')) return; // a dialog or a menu item being moved
   if (current()?.onBack?.()) return;
   if (back()) return;
-  // root screen: first press → go to Home, second press → exit
+  // root screen: go to Home first
   if (currentSection() !== 'home') return openSection('home');
   if (isDesktop) return; // on Mac quit with ⌘Q
+  // a remote: Back opens the side menu, pressed twice there it exits
+  const screen = current();
+  const menu = screen?.el.querySelector<HTMLElement>('.menu-item.active');
+  if (isRemote() && screen && menu && !menu.closest('.menu.open')) {
+    screen.touched = true; // content that arrives now must not take the focus back
+    return focusEl(menu, true);
+  }
   if (Date.now() - lastBack < 2000) {
     exitApp();
     return;
