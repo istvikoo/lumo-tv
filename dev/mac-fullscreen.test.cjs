@@ -20,7 +20,7 @@ async function test() {
   if (win.webContents.isLoading()) await once(win.webContents, 'did-finish-load');
   if (!win.isVisible()) await once(win, 'show');
   const js = code => win.webContents.executeJavaScript(code);
-  const film = on => js(`window.lumo.filmScreen(${on})`);
+  const film = on => js(`void window.lumo.filmScreen(${on})`);
   const settled = async (full, what) => {
     for (let i = 0; i < 40 && win.isFullScreen() !== full; i++) await wait(100);
     await wait(1200); // the animation, and a wrong second switch
@@ -50,6 +50,13 @@ async function test() {
   await settled(false, 'after the film');
   assert.deepEqual(win.getBounds(), size);
 
+  // The page stays dark until the window has stopped.
+  for (const on of [true, false]) {
+    assert.equal(await js(`window.lumo.filmScreen(${on})`), true, 'moved');
+    assert.equal(win.isFullScreen(), on, 'the answer comes when the window is there');
+  }
+  await settled(false, 'and back');
+
   await film(true);
   await wait(150);
   await film(false);
@@ -64,7 +71,7 @@ async function test() {
   await film(false);
   win.setFullScreen(true);
   await settled(true, 'by the viewer');
-  await film(true);
+  assert.equal(await js('window.lumo.filmScreen(true)'), false, 'nothing to wait for');
   await film(false);
   await settled(true, 'it was fullscreen before the film');
   server.closeAllConnections();

@@ -13,7 +13,7 @@ import { animeEpisode, fixLabel } from '../anime';
 import { animeOf } from '../api/anilist';
 import { play, type Play } from '../playback';
 import { startAt } from '../resume';
-import { canResume, platform } from '../platform';
+import { canResume, isDesktop, platform } from '../platform';
 import { reportBroken, reportMissing } from '../follows';
 import { forgetSiblings } from '../siblings';
 import { skipPick } from '../picks';
@@ -75,11 +75,15 @@ async function waiting(s: Screen, card: Card, text: string, work: (w: Wait) => P
   const overlay = preview?.el || h('div', { class: 'overlay' }, box);
   const onBack = s.onBack;
   let over = false;
+  let started = false; // the player takes the loading screen over
   const end = () => {
     if (over) return;
     over = true;
-    overlay.remove();
-    preview?.remove();
+    if (preview && isDesktop && !started) preview.lift();
+    else {
+      overlay.remove();
+      preview?.remove();
+    }
     s.busy = false;
     s.onBack = onBack;
   };
@@ -98,8 +102,10 @@ async function waiting(s: Screen, card: Card, text: string, work: (w: Wait) => P
         preview.say(tor.active_peers === 0 ? t('Шукаю пірів…') : t('Отримую метадані…'));
       }),
     });
+    if (gone()) return null;
     if (r?.start) r.preview = preview;
-    return gone() ? null : r;
+    started = !!r?.start;
+    return r;
   } finally {
     end();
   }
@@ -348,7 +354,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     return playItem(s, { ...r, preview: undefined, opts: { ...opts, fresh: false, from: undefined } }, selected);
   }
   if (failed && current() === s && await retryPlayback(s, card, x.label, t('Не вдалося відтворити відео'))) {
-    return playItem(s, { ...r, opts: { ...opts, from: stopped } }, x);
+    return playItem(s, { ...r, preview: undefined, opts: { ...opts, from: stopped } }, x);
   }
   // the player is closed and the page is still here: new ticks, the next episode
   if (current() === s) s.onShow?.();

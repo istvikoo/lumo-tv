@@ -172,12 +172,25 @@ ipcMain.on('lumo:playerEpisodes', (e, id, menu) => {
 // A film fills the display from its loading screen on. Afterwards the window is as it was.
 // Between episodes nothing changes, so leaving fullscreen by hand lasts until the player is closed.
 let film = false, wasFullscreen = false;
-ipcMain.on('lumo:filmScreen', (e, on) => {
-  if (!['darwin', 'win32'].includes(process.platform) || e.sender !== win?.webContents || film === !!on) return;
+let moving = null, moved = Promise.resolve(false);
+/** Resolves when the window has stopped: true = it was moving. */
+ipcMain.handle('lumo:filmScreen', (e, on) => {
+  if (!['darwin', 'win32'].includes(process.platform) || e.sender !== win?.webContents) return false;
+  if (film === !!on) return moved;
   film = !!on;
   if (film) wasFullscreen = win.isFullScreen();
+  const to = film || wasFullscreen;
+  if (!moving && win.isFullScreen() === to) moved = Promise.resolve(false);
+  else {
+    const mine = moving = moved = new Promise(done => {
+      win.once(to ? 'enter-full-screen' : 'leave-full-screen', () => done(true));
+      setTimeout(done, 2000, true); // the page must not stay dark
+    });
+    mine.then(() => { if (moving === mine) moving = null; });
+  }
   // Electron queues this if the window is still on its way to fullscreen.
-  win.setFullScreen(film || wasFullscreen);
+  win.setFullScreen(to);
+  return moved;
 });
 ipcMain.handle('lumo:warmIndex', (e, url, fileBytes, start) => {
   if (e.sender === win?.webContents && PLAYERS.lumo?.warmIndex) return PLAYERS.lumo.warmIndex(url, fileBytes, start);

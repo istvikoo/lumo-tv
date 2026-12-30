@@ -1,5 +1,5 @@
 import { player } from '../player';
-import { gliding } from '../nav';
+import { flying, gliding } from '../nav';
 import { h } from './dom';
 import { locale, t } from '../i18n';
 import { img } from '../api/tmdb';
@@ -9,22 +9,26 @@ import { imageUrl } from '../proxyImages';
 import { get, type TsTorrent } from '../api/torrserver';
 import { type Card } from '../store';
 import type { Screen } from '../router';
-import { isAndroid } from '../platform';
+import { isAndroid, isDesktop } from '../platform';
 
 export const embeddedPlayer = player.embedded;
 
 let playing = false;
 let closedAt = -Infinity;
+/** The Mac's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. */
+const darkWindow = () => isDesktop && flying();
+const DARK = 220;
+let darkAt = 0; // the window does not move before this
 /** Hold the app in landscape (fullscreen on desktop) while a loading screen or the player is open.
  * Later than this task: one loading screen may take over from another. */
 export function landscape(open = playing) {
   if (playing && !open) closedAt = performance.now();
   playing = open;
-  setTimeout(() => {
-    const on = playing || !!document.querySelector('.buffer-screen');
+  return new Promise<boolean | void>((done) => setTimeout(() => {
+    const on = playing || !!document.querySelector('.buffer-screen:not(.lifting)');
     if (on && player.landscape) keepScroll();
-    player.landscape?.(on);
-  });
+    done(player.landscape?.(on));
+  }, Math.max(0, darkAt - performance.now())));
 }
 
 let kept: [Element, number][] | undefined;
@@ -41,6 +45,11 @@ function keepScroll() {
     requestAnimationFrame(() => places.forEach(([el, top]) => (el.scrollTop = top)));
   });
 }
+
+/** What is on the dark: the picture and the text (its shade: .curtain in styles.css). Without `from`: from what is seen now. */
+const fadeParts = (el: HTMLElement, to: number, duration: number, from?: number) =>
+  Array.from(el.children, (x) =>
+    x.animate([{ opacity: from ?? getComputedStyle(x).opacity }, { opacity: to }], { duration, easing: 'ease-in-out', fill: 'both' }));
 
 export function buffering(s: Screen, card: Card, text: string, cancel: () => void) {
   const art = h('div', { class: 'buffer-art' });
@@ -85,7 +94,18 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     for (const x of [art, copy]) appear(x, 500, 500);
     shown = new Promise((r) => setTimeout(r, 1000));
   }
-  landscape();
+  if (darkWindow() && performance.now() - closedAt > 1000) {
+    darkAt = performance.now() + DARK;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DARK, easing: 'ease-in-out' });
+    const parts = fadeParts(el, 1, 400, 0);
+    for (const part of parts) part.pause();
+    el.classList.add('curtain');
+    landscape().then(() => {
+      if (el.matches('.lifting') || !el.firstChild) return;
+      el.classList.remove('curtain');
+      parts.forEach((part) => part.play());
+    });
+  } else landscape();
   let timer: number | undefined;
   let generation = 0;
   function showStats(tor: TsTorrent) {
@@ -129,15 +149,16 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     },
     /** The player is on the screen: this one becomes a dark curtain over the page for the way back. false = remove it. */
     curtain() {
-      if (!gliding() || !isAndroid) return false;
+      if (!darkWindow() && (!gliding() || !isAndroid)) return false;
       generation++;
       clearTimeout(timer);
       el.replaceChildren();
+      el.classList.add('curtain');
       return true;
     },
     /** The player is closed: the page comes out of the dark. It is drawn anew under the curtain first. */
     lift() {
-      if (!gliding() || !isAndroid) return this.remove();
+      if (!darkWindow() && (!gliding() || !isAndroid)) return this.remove();
       generation++;
       clearTimeout(timer);
       document.body.appendChild(el); // the page may be built again meanwhile
@@ -145,14 +166,27 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
         el.remove();
         landscape();
       };
-      // a title's page comes in steps, as when it was opened (styles.css): the poster, the text, the row below
-      const steps = s.el.matches('.details');
-      if (steps) {
-        s.el.classList.add('emerging');
-        setTimeout(() => s.el.classList.remove('emerging'), 2400);
+      if (darkWindow()) {
+        el.classList.add('lifting', 'curtain'); // holds the window no more
+        if (el.firstChild) { // stopped while loading
+          darkAt = performance.now() + DARK;
+          fadeParts(el, 0, DARK);
+        }
+        landscape(false).then((moved) => (moved ? emerge() : fade(0, 200)));
+      } else emerge();
+      function emerge() {
+        // a title's page comes in steps, as when it was opened (styles.css): the poster, the text, the row below
+        const steps = s.el.matches('.details');
+        if (steps) {
+          s.el.classList.add('emerging');
+          setTimeout(() => s.el.classList.remove('emerging'), 2400);
+        }
+        fade(250, steps ? 150 : 700);
       }
-      el.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 250, duration: steps ? 150 : 700, easing: 'ease-in-out', fill: 'both' }).onfinish = end;
-      setTimeout(end, 1500); // whatever happens to the animation, the page must not stay covered
+      function fade(delay: number, duration: number) {
+        el.animate([{ opacity: 1 }, { opacity: 0 }], { delay, duration, easing: 'ease-in-out', fill: 'both' }).onfinish = end;
+        setTimeout(end, 1500); // whatever happens to the animation, the page must not stay covered
+      }
     },
     remove() { generation++; clearTimeout(timer); el.remove(); landscape(); },
   };

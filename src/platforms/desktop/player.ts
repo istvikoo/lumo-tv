@@ -88,7 +88,12 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
 
 export const embedded = () => (window.lumo?.os === 'darwin' || window.lumo?.os === 'win32') && settings().desktopPlayer === 'lumo';
 export const rememberEmbedded = () => false;
-export const landscape = (on: boolean) => window.lumo?.filmScreen?.(on);
+export const landscape = async (on: boolean) => {
+  const moved = await window.lumo?.filmScreen?.(on);
+  // A moving window draws no frames, and an animation begun before the first new one would be over at once.
+  if (moved) await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return !!moved;
+};
 export const recover: RecoverPlayer = (p, complete, discard) => {
   if (p.last) complete({ code: -1, ...p.last });
   else discard();

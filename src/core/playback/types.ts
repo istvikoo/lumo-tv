@@ -57,7 +57,7 @@ export interface PlayerAdapter {
   /** Only Android restores embedded playback after the OS kills the app. */
   rememberEmbedded(): boolean;
   /** From the loading screen until the player is closed. Phones turn the way the player is, desktop players go fullscreen. */
-  landscape?(on: boolean): void;
+  landscape?(on: boolean): void | Promise<boolean>;
   /** Load the picture before the player opens on it. */
   prepareArtwork?(url: string): Promise<void>;
   /** The file is known: let TorrServer fetch its index (and its start) before the player asks. */

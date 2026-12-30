@@ -22,7 +22,8 @@ export interface DesktopBridge {
   playerStats?: PlayerAdapter['sendPlayerStats'];
   cancelPlayer?(id: number): void;
   /** a film is being loaded or played: fullscreen on desktop */
-  filmScreen?(on: boolean): void;
+  /** Resolves when the window has stopped: true = it was moving. */
+  filmScreen?(on: boolean): Promise<boolean>;
   updateEpisodes?(id: number, episodes: EpisodeMenu): void;
   warmIndex?: PlayerAdapter['warmIndex'];
   openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | EpisodeMenu | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
