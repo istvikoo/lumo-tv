@@ -319,6 +319,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
         Promise.all([x.label && episodeTitle(card, x.label).then((found) => (name = found)), preview.ready]),
         new Promise((done) => setTimeout(done, 400)),
       ]);
+      await preview.shown;
       if (x.label) preview.subtitle(loading.subtitle = episodeLine(x.label, name));
     }
     const title = x.label ? `${card.title} — ${epName(x.label)}` : card.title;

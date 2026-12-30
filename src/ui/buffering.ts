@@ -1,4 +1,5 @@
 import { player } from '../player';
+import { gliding } from '../nav';
 import { h } from './dom';
 import { locale, t } from '../i18n';
 import { img } from '../api/tmdb';
@@ -12,9 +13,11 @@ import type { Screen } from '../router';
 export const embeddedPlayer = player.embedded;
 
 let playing = false;
+let closedAt = -Infinity;
 /** Hold the app in landscape (fullscreen on desktop) while a loading screen or the player is open.
  * Later than this task: one loading screen may take over from another. */
 export function landscape(open = playing) {
+  if (playing && !open) closedAt = performance.now();
   playing = open;
   setTimeout(() => {
     const on = playing || !!document.querySelector('.buffer-screen');
@@ -66,11 +69,21 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
   const sync = () => void (fill.style.animationDelay = -(Date.now() % 2700) + 'ms');
   sync();
   const stats = h('div', { class: 'buffer-stats' });
+  const copy = h('div', { class: 'buffer-copy' },
+    h('div', { class: 'buffer-title' }, card.title), line,
+    h('div', { class: 'buffer-track' }, fill), status, stats);
   const el = h('div', { class: 'overlay buffer-screen' }, art,
-    h('button', { class: 'buffer-back', title: t('Назад (Esc)'), onclick: cancel }, '←'),
-    h('div', { class: 'buffer-copy' },
-      h('div', { class: 'buffer-title' }, card.title), line,
-      h('div', { class: 'buffer-track' }, fill), status, stats));
+    h('button', { class: 'buffer-back', title: t('Назад (Esc)'), onclick: cancel }, '←'), copy);
+  let shown = Promise.resolve();
+  if (gliding() && performance.now() - closedAt > 1000) { // not between two episodes: the page is not to be seen there
+    // The remote: the page goes dark slowly, then the picture comes out of the dark. Not CSS animations: they
+    // would start again when the screen is handed over to playItem (open.ts).
+    const appear = (x: HTMLElement, delay: number, duration: number) =>
+      x.animate([{ opacity: 0 }, { opacity: 1 }], { delay, duration, easing: 'ease-in-out', fill: 'backwards' });
+    appear(el, 0, 600);
+    for (const x of [art, copy]) appear(x, 500, 500);
+    shown = new Promise((r) => setTimeout(r, 1000));
+  }
   landscape();
   let timer: number | undefined;
   let generation = 0;
@@ -84,6 +97,8 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
   }
   return {
     el, showStats, ready,
+    /** it is there whole: the player opens on the same picture, earlier there would be a jump */
+    shown,
     stats: () => stats.textContent || '',
     artwork() {
       // A quick resume can reach the player before the title details arrive.
