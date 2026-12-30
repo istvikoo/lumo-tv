@@ -9,6 +9,7 @@ import { imageUrl } from '../proxyImages';
 import { get, type TsTorrent } from '../api/torrserver';
 import { type Card } from '../store';
 import type { Screen } from '../router';
+import { isAndroid } from '../platform';
 
 export const embeddedPlayer = player.embedded;
 
@@ -125,6 +126,33 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
       if (!known) sync();
       fill.classList.toggle('measured', known);
       status.textContent = known ? t('Буферизація · {0}%', n) : t('Буферизація…');
+    },
+    /** The player is on the screen: this one becomes a dark curtain over the page for the way back. false = remove it. */
+    curtain() {
+      if (!gliding() || !isAndroid) return false;
+      generation++;
+      clearTimeout(timer);
+      el.replaceChildren();
+      return true;
+    },
+    /** The player is closed: the page comes out of the dark. It is drawn anew under the curtain first. */
+    lift() {
+      if (!gliding() || !isAndroid) return this.remove();
+      generation++;
+      clearTimeout(timer);
+      document.body.appendChild(el); // the page may be built again meanwhile
+      const end = () => {
+        el.remove();
+        landscape();
+      };
+      // a title's page comes in steps, as when it was opened (styles.css): the poster, the text, the row below
+      const steps = s.el.matches('.details');
+      if (steps) {
+        s.el.classList.add('emerging');
+        setTimeout(() => s.el.classList.remove('emerging'), 2400);
+      }
+      el.animate([{ opacity: 1 }, { opacity: 0 }], { delay: 250, duration: steps ? 150 : 700, easing: 'ease-in-out', fill: 'both' }).onfinish = end;
+      setTimeout(end, 1500); // whatever happens to the animation, the page must not stay covered
     },
     remove() { generation++; clearTimeout(timer); el.remove(); landscape(); },
   };

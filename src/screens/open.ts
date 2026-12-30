@@ -240,10 +240,11 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   const preview = embeddedPlayer() ? r.preview || buffering(s, card, '', () => s.onBack?.()) : undefined;
   const previous = s.onBack;
   let closed = false;
-  function dismiss() {
+  function dismiss(next = false) {
     if (!preview || closed) return;
     closed = true;
-    preview.remove();
+    if (next) preview.remove(); // its own loading screen is about to take the place
+    else preview.lift();
     s.busy = false;
     s.onBack = previous;
   }
@@ -290,7 +291,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
     signal: controller.signal,
     update(ready, percent) {
       if (closed) return;
-      if (ready) fade = window.setTimeout(dismiss, 400);
+      if (ready) fade = window.setTimeout(() => preview?.curtain() || dismiss(), 400);
       else preview?.percent(percent);
     },
   };
@@ -334,7 +335,7 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
   } finally {
     controller.abort();
     clearTimeout(fade);
-    dismiss();
+    dismiss(!!selected && selected !== x);
     if (preview) landscape(false);
   }
   if (selected && selected !== x && current() === s) {

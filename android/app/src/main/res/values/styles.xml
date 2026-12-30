@@ -21,6 +21,11 @@
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>
         <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>
     </style>
+    <!-- The player goes on with the picture of the web loading screen: no window of the system's own in between. -->
+    <style name="PlayerTheme" parent="@android:style/Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
     <style name="PlayerSheet">
         <item name="android:windowEnterAnimation">@anim/player_sheet_in</item>
         <item name="android:windowExitAnimation">@anim/player_sheet_out</item>
