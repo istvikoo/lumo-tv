@@ -729,6 +729,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .details-head.wide { flex-wrap: wrap; padding-bottom: 1rem; }
 .wide .details-info { min-width: 0; }
 .wide .overview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.m-remote .wide.film .overview { display: block; } /* no episodes below: the whole text */
 .m-remote .wide .buttons { margin-top: 1.1rem; }
 .m-remote .wide .buttons .btn { flex: none; margin-right: 0.5rem; margin-bottom: 0; padding: 0.9rem 1rem; }
 .wide .btn.icon svg { display: block; margin: 0 auto; width: 1.5rem; height: 1.5rem; }
@@ -748,7 +749,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-touch .wide .overview { display: block; } /* the page scrolls: the whole text */
 .m-touch .wide .buttons { display: flex; flex-wrap: wrap; }
 /* what to watch, then always: «i», torrents, the rest */
-.m-touch .wide .btn[data-b="ready"], .m-touch .wide .btn[data-b="prog"] { order: -3; }
+.m-touch .wide .btn[data-b="ready"], .m-touch .wide .btn[data-b="prog"], .m-touch .wide .btn[data-b="auto"] { order: -3; }
 .m-touch .wide .btn[data-b="info"] { order: -2; }
 .m-touch .wide .btn[data-b="find"] { order: -1; }
 .m-touch .details .wide .buttons .btn.icon { flex: none; }
@@ -760,7 +761,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 @media (max-width: 700px) {
   .m-touch .details-more { order: -1; }
   /* «Продовжити» has a line of its own; torrents, «Спочатку» and three icons fit in the next one */
-  .m-touch .details .wide .buttons .btn[data-b="ready"], .m-touch .details .wide .buttons .btn[data-b="prog"] { flex-basis: 100%; }
+  .m-touch .details .wide .buttons .btn[data-b="ready"], .m-touch .details .wide .buttons .btn[data-b="prog"], .m-touch .details .wide .buttons .btn[data-b="auto"] { flex-basis: 100%; }
   .m-touch .details .wide .buttons .btn[data-b="find"] { flex-basis: auto; }
   .m-touch .details .wide .buttons .btn:not(.primary) { padding: 1.1rem 0.8rem; font-size: 1.25rem; }
   .m-touch .details .wide .buttons .btn.icon { min-width: 3.9rem; }

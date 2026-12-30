@@ -406,6 +406,7 @@ export const EN: Record<string, string> = {
   'Ще не вибрано': 'Not chosen yet',
   'Дивитися далі': 'Watch next',
   'Вихід серій': 'Episodes out',
+  'Прем’єра': 'Premiere',
   'Закрити': 'Close',
   'Інформація': 'Information',
   'Серіали': 'Series',

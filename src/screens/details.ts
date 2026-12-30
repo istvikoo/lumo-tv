@@ -166,7 +166,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   // showInfo is null for anime: only the episodes of the user's own torrent there
   const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
   // a TV: the episodes are a strip across the whole screen, under the poster and the text; a phone: under the buttons
-  const wide = !film && (isRemote() || isTouch());
+  const wide = isRemote() || isTouch();
   // its second list of seasons is needed only for those without episode buttons; else «Інша роздача» opens the season chosen
   const bySeason = wide && !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
   const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label, !wide);
@@ -177,13 +177,13 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   if (wide) buttons.setAttribute('data-enter-active', '');
   /** A TV and a phone: what is not written on the page itself. */
   const about = () => {
-    const rel = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : null;
-    const note = eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
-    const next: Next = prog ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
+    const rel = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : pickNote.title ? { title: pickNote.title } : null;
+    const note = film ? pickNote.textContent : eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
+    const next: Next = prog && !film ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
     const air = airing(d);
     const row = (label: string, ...lines: (string | false | undefined)[]) =>
       lines.some(Boolean) && h('div', { class: 'info-row' }, h('div', { class: 'muted' }, label), lines.map((x) => !!x && h('div', null, x)));
-    const from = eps ? eps.el.querySelector('.eps-info')!.textContent! : prog?.rel ? bindingLabel(bindingOf(prog.rel)) : '';
+    const from = eps ? eps.el.querySelector('.eps-info')!.textContent! : prog?.rel ? bindingLabel(bindingOf(prog.rel)) : pickNote.textContent!;
     askChoice(card.title, [{ id: 'ok', label: t('Закрити') }], undefined,
       h('div', { class: 'info-rows' },
         row(
@@ -192,13 +192,14 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         ),
         row(t('Дивитися далі'), next.label ? epName(next.label) : !air.next && next.note),
         row(t('Вихід серій'), air.last, air.next || (air.ended && t('Серіал завершено'))),
+        row(t('Прем’єра'), film && d.release_date && ukDate(d.release_date)),
         isTouch() && eps && h('div', { class: 'info-row muted' }, t('Утримуй серію — ✓')),
       ));
   };
   const nextNote = h('div', { class: 'next-note' });
   const seenMark = h('span', { class: 'seen-mark' });
   const movieBtn = autoMovie
-    ? onHold(movieButton(s, card, { class: 'btn primary', 'data-autofocus': '', 'data-b': 'auto' }, pickNote), () => tick(null))
+    ? onHold(movieButton(s, card, { class: 'btn primary active', 'data-autofocus': '', 'data-b': 'auto' }, pickNote), () => tick(null))
     : null;
 
   let continuePlay: (() => void) | undefined;
@@ -288,7 +289,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       });
   } else if (flown) calm.then(() => closed || drawRows(d.related || []));
   else drawRows(d.related || []);
-  const more = wide && h('div', { class: 'details-more' }, eps?.el, tv);
+  const more = wide && !film && h('div', { class: 'details-more' }, eps?.el, tv);
   s.el.innerHTML = '';
   if (flown) {
     s.el.classList.add('landed'); // the rest of the page appears around it, once
@@ -306,7 +307,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',
-        { class: 'details-head' + (wide ? ' wide' : '') },
+        { class: 'details-head' + (wide ? ' wide' : '') + (film ? ' film' : '') },
         h(
           'div',
           { class: 'details-poster', style: flown ? `background: center / cover url("${flown}")` : null },
@@ -330,7 +331,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           director ? h('div', { class: 'credits' }, h('b', null, t('Режисер: ')), director) : null,
           cast ? h('div', { class: 'credits' }, h('b', null, t('У ролях: ')), cast) : null,
           buttons,
-          pickNote,
+          wide ? null : pickNote,
           wide ? null : nextNote,
           wide ? null : [eps?.el, tv],
           isTouch() && more,
@@ -461,11 +462,12 @@ function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HT
   const search = async (again: boolean) => {
     state = 'search';
     btn.textContent = t('Шукаю роздачу…');
-    note.textContent = '';
+    note.textContent = note.title = '';
     try {
       const r = await findMovie(card, again, again ? undefined : (ready) => settled(s, ready));
       offer = r.offer;
       state = offer ? 'found' : 'none';
+      note.title = offer?.title || '';
       btn.textContent = offer ? t('▶ Дивитися') : t('Підходящої роздачі немає');
       note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
     } catch (e) {
