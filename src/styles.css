@@ -800,6 +800,11 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .p-android.m-remote:not(.economy) .rows-in > .row { will-change: opacity; }
 .m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
 .m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
+/* The side menu open: it glides out like the rows and what is behind it is dimmed (rows one by one, they are layers already). */
+.m-remote:not(.economy) .menu { transition: width 0.42s cubic-bezier(.35,0,.1,1); }
+.m-remote:not(.economy) .with-menu > .content:not(.rows), .m-remote:not(.economy) .rows-in > :not(.row) { transition: opacity 0.3s ease; }
+.m-remote:not(.economy) .menu.open ~ .content:not(.rows), .m-remote:not(.economy) .menu.open ~ .rows .rows-in > * { opacity: 0.3; }
+.p-android.m-remote:not(.economy) .with-menu > .content:not(.rows) { will-change: opacity; }
 /* There the whole block is the layer: one more inside it was drawn again as the block began to grow (50 ms on a Mi TV). */
 .details-rows .row-scroll { will-change: auto; }
 /* Only promote the strip during horizontal navigation. Promoting each row

@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
     return [start, down, state()];
   })()`), [[false, '1', 13, 'Play'], [true, '0', 16.25, ''], [false, '1', 13, 'Play']]);
   // Rows with the remote: scrollTop is at the new place at once and the block of rows catches up from where it was seen;
-  // the row with the focus is in the middle, the others are dimmed, the menu lights them all.
+  // the row with the focus is in the middle, the others are dimmed; the open menu dims them all.
   assert.deepEqual(await page.executeJavaScript(`(async () => {
     document.documentElement.className = 'p-android m-remote';
     const card = '<div tabindex="0" class="card f"><div class="poster"></div><div style="height:5rem"></div></div>';
@@ -116,8 +116,11 @@ app.whenReady().then(async () => {
     settled();
     const end = [Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop), lit()];
     nav.focusEl(document.querySelector('.menu-item'));
-    return [jump, turn, third, end, lit(), inner.classList.contains('dim')];
-  })()`), [true, true, [true, '3'], [0, '7'], '', false]);
+    rows.forEach(r => r.getAnimations().forEach(a => a.finish()));
+    const behind = rows.every(r => getComputedStyle(r).opacity === '0.3');
+    nav.move(root, 'right');
+    return [jump, turn, third, end, behind, document.activeElement.matches('.card') && lit()];
+  })()`), [true, true, [true, '3'], [0, '7'], true, '7']);
   // …and sideways: the row stands still while the card is on the screen, then the next (previous) screen of cards comes in one go.
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-android m-remote';

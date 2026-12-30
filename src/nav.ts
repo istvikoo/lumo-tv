@@ -27,6 +27,8 @@ export function focusFirst(root: HTMLElement, allowLoadingMenu = false) {
 }
 
 let marked: HTMLElement | null = null;
+/** The remote: the card the menu was opened from, "right" goes back to it (its row is in the middle, not beside the menu item). */
+let fromRows: HTMLElement | null = null;
 
 /** A finger needs no focus frame. Keys bring it back: a keyboard, or a TV box taken for a phone. */
 let keys = false;
@@ -47,6 +49,7 @@ export function mark(el: HTMLElement | null) {
   if (before?.parentElement && before.parentElement !== marked?.parentElement)
     before.parentElement.classList.remove('traversing');
   if (marked !== before) tintFocus(marked);
+  if (marked && !marked.matches('.menu-item')) fromRows = marked.matches('.m-remote .rows .row-track > .f') ? marked : null;
   if (!finger()) marked?.classList.add('focused');
   if (marked && before?.parentElement !== marked.parentElement) light(marked);
   if (before?.matches('.card') && marked?.matches('.card')) return;
@@ -55,7 +58,7 @@ export function mark(el: HTMLElement | null) {
 }
 
 let lit: Element | null = null;
-/** The row with the focus: the others are dimmed (styles.css). A dialog over them changes nothing, the menu lights them all. */
+/** The row with the focus: the others are dimmed (styles.css). A dialog over them changes nothing, the open menu dims them all. */
 function light(el: HTMLElement) {
   if (!el.closest('.rows, .menu')) return;
   const row = el.closest('.rows-in > .row');
@@ -145,7 +148,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   const list = focusables(root);
   const a = cur.getBoundingClientRect();
   if (dir === 'right' && cur.classList.contains('menu-item')) {
-    const to = besideMenu(cur, list);
+    const to = fromRows?.isConnected && root.contains(fromRows) ? fromRows : besideMenu(cur, list);
     if (to) focusEl(to, true);
     return !!to;
   }
