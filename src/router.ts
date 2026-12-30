@@ -11,6 +11,8 @@ export interface Screen {
   /** Back pressed: true = handled here (e.g. an open list was closed) */
   onBack?(): boolean;
   destroy?(): void;
+  /** Back, with the screen under it shown already: true = leaves with an animation and removes itself */
+  leave?(): boolean;
 }
 
 const stack: Screen[] = [];
@@ -56,15 +58,17 @@ export function back(): boolean {
   if (stack.length <= 1) return false;
   const s = stack.pop()!;
   s.destroy?.();
-  if (s.el.matches('.details') && gliding()) {
-    s.el.classList.add('leaving'); // fades out over the screen it was opened from
-    setTimeout(() => s.el.remove(), 220);
-  } else s.el.remove();
   const c = current()!;
   c.el.style.display = '';
   c.onShow?.();
   if (c.lastFocus && c.el.contains(c.lastFocus)) restEl(c.lastFocus);
   else focusFirst(c.el);
+  if (s.leave?.()) {
+    /* on its way */
+  } else if (s.el.matches('.details') && gliding()) {
+    s.el.classList.add('leaving'); // fades out over the screen it was opened from
+    setTimeout(() => s.el.remove(), 220);
+  } else s.el.remove();
   notify();
   return true;
 }

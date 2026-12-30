@@ -173,12 +173,19 @@ app.whenReady().then(async () => {
       const end = !poster || near(box(s.el.querySelector('.details-poster')), [5, 5, 22, 33].map(x => x * parseFloat(getComputedStyle(document.documentElement).fontSize)));
       await wait(600);
       const hidden = list.style.display;
+      const page = s.el.querySelector('.details-poster');
+      if (poster) { page.innerHTML = '<img src="' + src + '">'; await page.firstChild.decode(); }
+      const place = box(page);
       fly.back();
-      await wait(300);
-      return [start, got === src, end, hidden, list.style.display + img.style.visibility, !!document.querySelector('.details')];
+      const back = s.el.querySelector('.fly');
+      const returns = !!back && near(box(back), place) && list.style.display === '';
+      back?.getAnimations()[0].finish();
+      const home = !!back && near(box(back), box(img));
+      await wait(520);
+      return [start, got === src, end, hidden, returns, home, list.style.display + img.style.visibility, !!document.querySelector('.details')];
     };
     return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop')];
-  })()`), [[true, true, true, 'none', '', false], [false, false, true, 'none', '', false], [false, false, true, 'none', '', false]]);
+  })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [false, false, true, 'none', false, false, '', false]]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

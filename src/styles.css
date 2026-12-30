@@ -252,6 +252,11 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .landed .backdrop { animation: arrive 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; }
 .details-rows > .arriving { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* then the posters below (details.ts) */
 .screen.details.leaving { animation: leave 0.22s ease forwards; pointer-events: none; }
+/* …and Back: the page fades, the poster flies to its card. 0.06 s: START in ui/fly.ts */
+.screen.details.returning { animation: none; background: none; pointer-events: none; }
+.returning .veil { animation: leave 0.3s ease 0.06s both; }
+.returning .details-scroll { animation: leave 0.2s ease 0.06s both; }
+.returning .details-poster { visibility: hidden; }
 @keyframes rise { from { opacity: 0; transform: translateY(1.6rem); } }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes leave { to { opacity: 0; } }
