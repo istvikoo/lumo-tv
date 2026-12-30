@@ -107,6 +107,9 @@ app.whenReady().then(async () => {
     nav.move(root, 'down');
     const jump = Math.abs(seen() - at) < 2 && scroll.scrollTop > top; // nothing has moved yet for the eye
     await new Promise(r => setTimeout(r, 150));
+    // the last frame may be old on a busy computer: compare at the time nav.ts turns at (30 ms ahead)
+    const run = inner.getAnimations()[0];
+    run.currentTime = performance.now() - run.startTime + 30;
     const way = seen();
     nav.move(root, 'down');
     const turn = Math.abs(seen() - way) < 40; // a new target on the way: no jump
