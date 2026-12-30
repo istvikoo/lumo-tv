@@ -40,7 +40,7 @@ const m = (id: number) => ({ id, type: 'movie', title: 'm' + id });
   const prefs = { homeLayout: 'popular,history|cinema', homeLimit: '10', watchedPercent: '90', performanceMode: 'eco' };
   const opsHome = diff('user-settings', {}, prefs, 20, {});
   eq('sync home layout but keep performance local', apply('user-settings', {}, opsHome, {}), { homeLayout: prefs.homeLayout, homeLimit: '10', watchedPercent: '90' });
-  eq('settings applied without device keys', apply('user-settings', { playerPkg: 'vlc' }, [{ c: 'setting', id: 'playerPkg', v: 'mx', t: 1 }, { c: 'setting', id: 'pickCodec', v: 'avc', t: 1 }], {}), { playerPkg: 'vlc', pickCodec: 'avc' });
+  eq('settings applied without device keys', apply('user-settings', { playerPkg: 'vlc' }, [{ c: 'setting', id: 'playerPkg', v: 'mx', t: 1 }, { c: 'setting', id: 'pickCodec', v: 'avc', t: 1 }, { c: 'setting', id: 'pickLang', v: 'uk', t: 1 }], {}), { playerPkg: 'vlc', pickCodec: 'avc', pickLang: 'uk' });
 
   // sets of numbers stay numbers
   eq('unfollowed', apply('unfollowed', [5], [{ c: 'unfollow', id: '7', v: 1, t: 1 }, { c: 'unfollow', id: '5', del: true, t: 1 }], {}), [7]);

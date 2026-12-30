@@ -1,7 +1,8 @@
 // Choosing a release automatically, the pure part: which search result suits the user's
 // preferences and which episodes it has. Only titles and TMDB are used — nothing is added
 // to TorrServer until the user presses play (nCore is a private tracker).
-// The quality is required; tracker and codec are preferences. Tests: npm run test:autopick
+// The language is required. So is the quality, but only with any language: a chosen language matters
+// more, and then another quality will do. Tracker and codec are preferences. Tests: npm run test:autopick
 
 import {
   authorsOf, contentsOf, covers, epLabel, hasAired, isShow, plainName,
@@ -11,6 +12,7 @@ import { afterYear, cinemaCopy } from './copies';
 
 export interface Prefs {
   quality: string; // '4K' | '1080p' | '720p' | 'any'
+  lang?: string; // 'uk' | 'en' | 'ru' | 'hu'; 'any' or none = all the same
   tracker: string; // 'nCore'…, 'any' or '' = no preference
   codec: string; // 'hevc' | 'avc' | 'any'
 }
@@ -27,6 +29,31 @@ export function codecOf(title: string): 'hevc' | 'avc' | '' {
   return '';
 }
 
+/**
+ * Ukrainian audio or subtitles mentioned in a release title: "2xUkr/Eng", "UKR.DUB",
+ * "UkrDub", "Ukrainian", "UA", "укр.", "український", "украинский".
+ * Whole words only: "Укрытие", "Украденный" or the country "Украина" / "Ukraine" don't count.
+ */
+export function isUkrainian(title: string): boolean {
+  const t = title.toLowerCase();
+  return (
+    /(?:^|[^a-z]|\dx)ukr(?:ainian)?[ ._-]?(?:dub|sub)?s?(?![a-z])/.test(t) ||
+    /(?:^|[^a-z]|\dx)ukr(?:ainian)?(?![a-z])/.test(t) ||
+    /(?:^|[^а-яёіїєґ])укр(?![а-яёіїєґ])/.test(t) ||
+    /українськ|украинск/.test(t) ||
+    /(?:^|[^A-Za-z])UA(?![A-Za-z])/.test(title)
+  );
+}
+
+/** Hungarian trackers: their releases get a flag. */
+const HU_TRACKERS = ['nCore', 'HunTorrent'];
+const UA_TRACKERS = ['Toloka', 'Mazepa'];
+/** Flags before the tracker name. Text is ignored for Hungarian trackers, Toloka and Mazepa are always Ukrainian. */
+export function flags(r: Pick<Release, 'title' | 'trackers'>): { hu: boolean; ua: boolean } {
+  const hu = r.trackers.some((t) => HU_TRACKERS.includes(t));
+  return { hu, ua: r.trackers.some((t) => UA_TRACKERS.includes(t)) || (!hu && isUkrainian(r.title)) };
+}
+
 const trackerKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 export function onTracker(r: Pick<Release, 'trackers'>, p: Prefs): boolean {
@@ -35,12 +62,62 @@ export function onTracker(r: Pick<Release, 'trackers'>, p: Prefs): boolean {
 
 const hasCodec = (r: Release, p: Prefs) => p.codec !== 'any' && codecOf(r.title) === p.codec;
 
+/** The title without its subtitles: "Ukr/Eng | Sub Ukr/Eng", "Dub + Original (Eng) + Sub (Rus, Ukr, Eng)", "UKR.SUB". */
+const noSubs = (title: string) =>
+  title
+    .replace(/(?:ukr(?:ainian)?|rus|eng?|(?:укр|рус|англ)[а-яіїє]*)[ ._-]*(?:subs?|суб[а-яіїє]*)(?=\s*(?:$|[^\sa-zа-яіїє]))/gi, ' ')
+    .replace(/(^|[^a-zа-яіїє])(?:sub(?:s|titles)?(?![a-z])|суб[а-яіїє]*)[\s.:]*(?:\([^)]*\)|\[[^\]]*\]|[^|+()[\]]*)/gi, '$1 ');
+
+// "English" and "Russian" only in capitals: "The English", "Russian Doll" are names
+const ENG = /(?:^|[^a-z]|\d[xх])eng(?![a-z])|(?:^|[^а-яіїє])англ/i;
+const ENG_CAPS = /(?:^|[^A-Za-z])(?:EN|ENGL[Ii]SH)(?![A-Za-z])/;
+const RUS = /(?:^|[^a-z]|\d[xх])rus(?![a-z])|(?:^|[^а-яіїє])рус(?![а-яіїє])/i;
+const RUS_CAPS = /(?:^|[^A-Za-z])RUSS[Ii]AN(?![A-Za-z])/;
+/** Russian trackers name the dubbing: "Dub", "MVO", "Дубляж", "| D, P". */
+const RUS_DUB = /(?:^|[^a-z])(?:dub|[mda]?vo)(?![a-z])|дубляж|\|\s*[DPAL]\d?(?:\s*,\s*[DPAL]\d?)*\s*(?:\||$)/i;
+const UKR_DUB = /dub[ ._-]*\(?ukr|ukr[ ._-]*dub|укр[а-яіїє]*\.?\s*дубляж/gi;
+const ORIGINAL = /(?:^|[^a-z])(?:original|jap|jpn|kor|chi)(?![a-z])|оригинал/i;
+const RU_TRACKERS = [
+  'RuTracker', 'RuTor', 'NNM-Club', 'Kinozal', 'BitRu', 'MegaPeer', 'Torrent.by', 'Korsars', 'Selezen', 'Ultradox', 'TorrentMasters',
+  'LostFilm', 'BaibaKo', 'Rudub', 'Leproduction', 'Viruseproject', 'AniLibria', 'Aniliberty', 'AniFilm', 'AnimeLayer', 'Anistar', 'Anidub',
+];
+
+const isEnglish = (audio: string) => ENG.test(audio) || ENG_CAPS.test(audio);
+
+/** On Russian trackers a release with no language named is a Russian one. */
+function isRussian(audio: string, trackers: string[]): boolean {
+  if (RUS.test(audio) || RUS_CAPS.test(audio)) return true;
+  if (!trackers.some((t) => RU_TRACKERS.includes(t))) return false;
+  return RUS_DUB.test(audio.replace(UKR_DUB, ' ')) || !(isUkrainian(audio) || isEnglish(audio) || ORIGINAL.test(audio));
+}
+
+/** Has it a sound track in the chosen language? Subtitles alone are not enough, on Toloka either. */
+function inLang(r: Release, p: Prefs): boolean {
+  const audio = noSubs(r.title);
+  switch (p.lang) {
+    case 'uk': return flags(r).ua && (isUkrainian(audio) || !isUkrainian(r.title));
+    case 'en': return isEnglish(audio);
+    case 'ru': return isRussian(audio, r.trackers);
+    case 'hu': return flags(r).hu;
+    default: return true;
+  }
+}
+
+const anyLang = (p: Prefs) => !p.lang || p.lang === 'any';
+
+/** 0 = the wanted quality, then the others: lighter 720p before 4K, unknown and SD last. */
+function qualityRank(r: Release, p: Prefs): number {
+  if (!p.quality || p.quality === 'any' || r.quality === p.quality) return 0;
+  return ['1080p', '720p', '4K'].indexOf(r.quality) + 1 || 4;
+}
+
 // disc images: players can't open them as a single file
 const DISC = /bdmv|(?:^|[^a-z])iso(?![a-z])|complete[ ._](?:uhd[ ._])?blu/i;
 
-function suits(r: Release, p: Prefs): boolean {
-  return r.seeders > 0 && !!r.link && (!p.quality || p.quality === 'any' || r.quality === p.quality) && !DISC.test(r.title);
-}
+/** Everything but the quality. */
+const playable = (r: Release, p: Prefs) => r.seeders > 0 && !!r.link && inLang(r, p) && !DISC.test(r.title);
+const goodQuality = (r: Release, p: Prefs) => !anyLang(p) || !qualityRank(r, p);
+const suits = (r: Release, p: Prefs) => playable(r, p) && goodQuality(r, p);
 
 const toOffer = (r: Release, sure: boolean): Offer => ({ ...r, authors: authorsOf(r.title, r.trackers), sure });
 
@@ -93,6 +170,7 @@ export function pickSeason(
         const has = skipped(r.link, label) ? null : contains(r, x, show);
         if (has) own.set(label, has === 'sure');
       }
+      const quality = qualityRank(r, p);
       const tracker = onTracker(r, p);
       const codec = hasCodec(r, p);
       const authors = authorsOf(r.title, r.trackers);
@@ -101,7 +179,7 @@ export function pickSeason(
       const sameTracker = playing && r.trackers.some(t => playing.trackers.includes(t));
       const match = +sameVoice * 4 + Number(!!playing?.quality && playing.quality === r.quality) * 2 + Number(!!sameTracker);
       const source = author ? [tracker || r.trackers[0], codec, author.toLowerCase()].join('|') : r.link;
-      return { r, own, tracker, codec, source, match };
+      return { r, own, quality, tracker, codec, source, match };
     })
     .filter((x) => x.own.size);
 
@@ -113,6 +191,7 @@ export function pickSeason(
   all.sort(
     (a, b) =>
       b.match - a.match ||
+      a.quality - b.quality ||
       (trackerFirst ? +b.tracker - +a.tracker : 0) ||
       reach.get(b.source)! - reach.get(a.source)! ||
       +b.tracker - +a.tracker ||
@@ -159,6 +238,7 @@ export function sameMovie(title: string, names: string[], year: string): boolean
     .some((s) => want.some((w) => (s === w && hasYear) || (s + ' ').startsWith(`${w} ${year} `)));
 }
 
+/** A copy made in a cinema (CAM, TS, TC) is taken only while the film has no other release at all. */
 export function pickMovie(
   results: Release[],
   names: string[],
@@ -166,14 +246,15 @@ export function pickMovie(
   p: Prefs,
   skipped: (link: string) => boolean = () => false,
 ): Offer | null {
-  const best = results
-    .filter((r) => {
-      const tail = afterYear(r.title, year);
-      return suits(r, p) && !skipped(r.link) && sameMovie(r.title, names, year) && !cinemaCopy(tail) && !IN_3D.test(tail);
-    })
+  const all = results.filter(
+    (r) => playable(r, p) && !skipped(r.link) && sameMovie(r.title, names, year) && !IN_3D.test(afterYear(r.title, year)),
+  );
+  const real = all.filter((r) => !cinemaCopy(afterYear(r.title, year)));
+  const best = (real.length ? real : all)
+    .filter((r) => goodQuality(r, p))
     .sort(
       (a, b) =>
-        +onTracker(b, p) - +onTracker(a, p) || +hasCodec(b, p) - +hasCodec(a, p) || b.seeders - a.seeders,
+        qualityRank(a, p) - qualityRank(b, p) || +onTracker(b, p) - +onTracker(a, p) || +hasCodec(b, p) - +hasCodec(a, p) || b.seeders - a.seeders,
     )[0];
   return best ? toOffer(best, true) : null;
 }

@@ -1,5 +1,6 @@
 // Run: npm run test:ukrainian
-import { isUkrainian, extraTags } from '../src/api/parser';
+import { extraTags } from '../src/api/parser';
+import { isUkrainian } from '../src/autopick';
 const cases: [string, boolean][] = [
   ['The Odyssey (2026) BDRip 1080p H.265 2xUkr/Eng | Sub Ukr/Eng', true],
   ['Movie 2024 1080p WEB-DL 3хUkr/Eng', true], // Cyrillic "х"

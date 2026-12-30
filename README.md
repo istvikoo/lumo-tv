@@ -89,7 +89,7 @@ The remote config is a JSON file (for example a secret gist). Point Lumo to it i
 
 - Keys: `tmdbKey`, `tmdbApi`, `tmdbImg`, `lang`, `parserType` (`prowlarr` / `jackett`), `parserUrl`, `parserKey`,
   `src2On` (`"1"` / `"0"`), `src2Url`, `src2Key`, `tsUrl`, `tsUser`, `tsPass`, `playerPkg`, `configUrl`,
-  `posterQuality`, `autoPick`, `pickQuality` (`1080p` / `4K` / `720p` / `any`), `pickTracker`, `pickCodec` (`hevc` / `avc` / `any`).
+  `posterQuality`, `autoPick`, `pickQuality` (`1080p` / `4K` / `720p` / `any`), `pickLang` (`uk` / `en` / `ru` / `hu` / `any`), `pickTracker`, `pickCodec` (`hevc` / `avc` / `any`).
 - Values are strings (`"1"`, not `1`).
 - `"force": true` also overwrites values changed by hand on the device.
 - GitHub caches raw files for up to ~5 minutes.

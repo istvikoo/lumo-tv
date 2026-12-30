@@ -3,7 +3,7 @@
 //   2) extra Jackett-compatible source, e.g. jac.red
 import { HttpError, request as httpRequest, normalizeUrl } from './http';
 import { read, settings, write, type ParserType } from '../store';
-import { codecOf } from '../autopick';
+import { codecOf, isUkrainian } from '../autopick';
 import { t } from '../i18n';
 
 function invalidResponse() {
@@ -51,22 +51,6 @@ export function detectQuality(title: string): string {
   if (/\buhd\b/.test(t)) return '4K';
   if (/480p|dvdrip|\bsd\b/.test(t)) return 'SD';
   return '';
-}
-
-/**
- * Ukrainian audio or subtitles mentioned in a release title: "2xUkr/Eng", "UKR.DUB",
- * "UkrDub", "Ukrainian", "UA", "укр.", "український", "украинский".
- * Whole words only: "Укрытие", "Украденный" or the country "Украина" / "Ukraine" don't count.
- */
-export function isUkrainian(title: string): boolean {
-  const t = title.toLowerCase();
-  return (
-    /(?:^|[^a-z]|\dx)ukr(?:ainian)?[ ._-]?(?:dub|sub)?s?(?![a-z])/.test(t) ||
-    /(?:^|[^a-z]|\dx)ukr(?:ainian)?(?![a-z])/.test(t) ||
-    /(?:^|[^а-яёіїєґ])укр(?![а-яёіїєґ])/.test(t) ||
-    /українськ|украинск/.test(t) ||
-    /(?:^|[^A-Za-z])UA(?![A-Za-z])/.test(title)
-  );
 }
 
 export function extraTags(title: string): string[] {

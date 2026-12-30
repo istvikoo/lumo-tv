@@ -68,9 +68,9 @@ const rel = (title: string) => ({
   title, trackers: ['RuTor'], seeders: 9, link: 'magnet:x', size: 1, quality: '1080p', date: 0, source: 'jac.red', page: '',
 });
 const P = { quality: '1080p', tracker: 'any', codec: 'any' };
-eq('autopick: no cinema copies',
-  ['TeleSynch 1080p', 'HDTS 1080p', 'CAMRip 1080p', '3D 1080p'].map((x) => pickMovie([rel('The Odyssey (2026) ' + x)], films.odyssey[0], '2026', P)),
-  [null, null, null, null]);
+eq('autopick: cinema copies when there is nothing else, never 3D',
+  ['TeleSynch 1080p', 'HDTS 1080p', 'CAMRip 1080p', '3D 1080p'].map((x) => !!pickMovie([rel('The Odyssey (2026) ' + x)], films.odyssey[0], '2026', P)),
+  [true, true, true, false]);
 eq('autopick: an ordinary release', !!pickMovie([rel('The Odyssey (2026) WEB-DL 1080p')], films.odyssey[0], '2026', P), true);
 
 console.log(bad ? `${bad} FAILED` : 'ALL PASSED');

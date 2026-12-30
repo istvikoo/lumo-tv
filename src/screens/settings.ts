@@ -302,6 +302,15 @@ export function settingsScreen(): Screen {
           { id: 'any', label: t('Будь-яка') },
         ]),
       );
+      out.push(
+        choiceRow(t('Мова (обов’язково)'), 'pickLang', [
+          { id: 'any', label: t('Будь-який') },
+          { id: 'uk', label: t('Українська') },
+          { id: 'en', label: t('Англійська') },
+          { id: 'ru', label: t('Російська') },
+          { id: 'hu', label: t('Угорська') },
+        ]),
+      );
       out.push(trackerRow());
       out.push(
         choiceRow(t('Бажаний кодек'), 'pickCodec', [
@@ -311,7 +320,7 @@ export function settingsScreen(): Screen {
         ]),
       );
     }
-    out.push(note(t('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.')));
+    out.push(note(t('Відкриваєш тайтл — Lumo сам шукає роздачу: кнопки серій або «Дивитися». Мова важливіша за якість: якщо нею немає роздачі потрібної якості, береться інша якість. Трекер важливіший за кодек. У TorrServer роздача додається лише після натискання.')));
     return out;
   }
 

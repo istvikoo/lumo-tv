@@ -1,7 +1,8 @@
 import { h, loader, errorBox, formatSize, toast } from '../ui/dom';
 import { chips } from '../ui/field';
 import { editField } from '../ui/editfield';
-import { extraTags, isUkrainian, type TorrentResult } from '../api/parser';
+import { extraTags, type TorrentResult } from '../api/parser';
+import { flags } from '../autopick';
 import { details } from '../api/title';
 import { animeOf, releaseNames } from '../api/anilist';
 import { search, until } from '../picks';
@@ -20,14 +21,6 @@ import { t, locale } from '../i18n';
 import { pad } from '../core/pad';
 
 type Quality = 'all' | '4K' | '1080p' | '720p';
-/** Hungarian trackers: their releases get a flag. */
-const HU_TRACKERS = ['nCore', 'HunTorrent'];
-/** Flags before the tracker name. Text is ignored for Hungarian trackers, Toloka is always Ukrainian. */
-function flags(r: TorrentResult): { hu: boolean; ua: boolean } {
-  const hu = r.trackers.some((t) => HU_TRACKERS.includes(t));
-  return { hu, ua: r.trackers.includes('Toloka') || (!hu && isUkrainian(r.title)) };
-}
-
 /** "Torrent.by, BitRu +4": keeps the line short; the filtered tracker comes first. */
 function trackerLabel(r: TorrentResult, selected: string): string {
   const list = r.trackers.includes(selected) ? [selected, ...r.trackers.filter((t) => t !== selected)] : r.trackers;

@@ -247,11 +247,17 @@ Setting `posterQuality`, films only (like in Lampa, which takes `release_quality
 
 ## Automatic choice of a release (v0.14.0)
 
-Settings `autoPick`, `pickQuality`, `pickTracker`, `pickCodec` (default: on, 1080p, any tracker, any codec — 0.28.1, at the user's request for a first start; before: nCore, hevc). Anime too; it is searched by name alone (`searchText`).
+Settings `autoPick`, `pickQuality`, `pickLang`, `pickTracker`, `pickCodec` (default: on, 1080p, any language, any tracker, any codec — 0.28.1, at the user's request for a first start; before: nCore, hevc). Anime too; it is searched by name alone (`searchText`).
 - **Opening a title only searches; nothing is added to TorrServer before a button is pressed** (nCore: ratio, hit'n'run).
   Episodes come from release titles + TMDB, so a file may be missing → toast, that release is skipped for that episode.
-- Quality is required. Series: preferred tracker (if it has at least half of the season) → how much of the season one source
-  (a pack or one author's episodes) covers → tracker → codec → seeders. Films: tracker → codec → seeders; no CAM/TS, 3D or discs.
+- The language is required (`pickLang`: `uk` / `en` / `ru` / `hu` / `any`). The quality is required only with any language; with a chosen one it is a preference
+  (wanted → 1080p → 720p → 4K → the rest), at the user's request: Allegiant had seeded Ukrainian releases only in 4K, so nothing was offered.
+  It is told by `flags()` (`src/autopick.ts`) like the flags in the torrent list, but Ukrainian subtitles alone don't count (`noSubs`);
+  everything on nCore / HunTorrent is Hungarian. English has to be named (Eng, EN; "Original" alone is not enough). Russian trackers rarely name
+  Russian (`BDRip (1080p)`, `| D`), so a release there is Russian unless its title names only other languages.
+- Series: preferred tracker (if it has at least half of the season) → how much of the season one source
+  (a pack or one author's episodes) covers → tracker → codec → seeders. Films: tracker → codec → seeders; no 3D or discs. CAM / TS / TC only while the film has
+  no other seeded release in that language, in any quality (the user's request); the button then says «▶ Дивитися · CAM», «i» has the same tag.
 - Only the opened season is searched, 0.7 s after the page opens (`settled()`). Films without progress get one button that
   is there from the start — results must not move the focus.
 - The user's own torrent always wins for the seasons it has. Playing a chosen release never rebinds following.
@@ -312,5 +318,5 @@ Remote settings override defaults. Check the effective value when testing a chan
 - Watched = the title's key (`ep:tv:1:S01E02`, `ep:movie:5`) alone; `hash:file` counts only for files without a key (parts, extras). `updateProgress()` changes fields in place, `setProgress()` moves the title to the front.
 - Torrent season filter: packs/FULL count for every season they include; order = that season, its episodes, packs; chips only up to TMDB's last aired season. Season chip on the details page preselects it.
 - Torrent info line `.tinfo` = 3 zones: flag + tracker (first 2 «+N», filtered one first) + tags | size, date (centered, fixed widths) | seeders, peers. The search source («via jac.red») is not shown. `.tmeta` is only for the files screen.
-- Torrent flags (CSS-drawn): HU for nCore/HunTorrent; UA for Toloka, or `isUkrainian(title)` on non-Hungarian trackers (whole words only: «Укрытие», country «Украина» don't count). Tests: `npm run test:ukrainian`.
+- Torrent flags (CSS-drawn): HU for nCore/HunTorrent; UA for Toloka and Mazepa, or `isUkrainian(title)` on non-Hungarian trackers (whole words only: «Укрытие», country «Украина» don't count). Tests: `npm run test:ukrainian`.
 - Prowlarr results for nCore/HunTorrent have no magnet/infoHash — only a Prowlarr `downloadUrl` (contains apikey) that TorrServer fetches.

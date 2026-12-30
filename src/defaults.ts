@@ -50,6 +50,7 @@ export const DEFAULTS: Settings = {
   performanceMode: 'quality',
   autoPick: '1',
   pickQuality: '1080p',
+  pickLang: 'any',
   pickTracker: 'any',
   pickCodec: 'any',
   desktopPlayer: typeof window !== 'undefined' && (window.lumo?.os === 'darwin' || window.lumo?.os === 'win32') ? 'lumo' : '',

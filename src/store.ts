@@ -41,6 +41,8 @@ export interface Settings {
   autoPick: string;
   /** required: 4K | 1080p | 720p | any */
   pickQuality: string;
+  /** required: uk | en | ru | hu | any */
+  pickLang: string;
   /** preferred tracker, e.g. nCore; 'any' or '' = all the same */
   pickTracker: string;
   /** preferred codec: hevc | avc | any */

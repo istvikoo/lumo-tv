@@ -24,6 +24,7 @@ import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 import { mainOffer, offerLabel, type Picked } from '../autopick';
+import { afterYear, cinemaCopy } from '../copies';
 import { episodeToPlay, longDate, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick, until } from '../picks';
 import { clock } from '../resume';
@@ -197,6 +198,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           eps?.season() ? t('Роздача · сезон {0}', eps.season()) : t('Роздача'),
           rel
             ? h('div', { class: 'info-tags' },
+                film && tag(cinemaCopy(afterYear(rel.title || '', card.year))),
                 tag(rel.quality),
                 tag(formatSize(rel.size || 0)),
                 // the colour is a hint of how well it will play: under 3 is «low» on the torrents page too
@@ -481,7 +483,7 @@ function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HT
       offer = r.offer;
       state = offer ? 'found' : 'none';
       onOffer(offer);
-      btn.textContent = offer ? t('▶ Дивитися') : t('Підходящої роздачі немає');
+      btn.textContent = offer ? [t('▶ Дивитися'), cinemaCopy(afterYear(offer.title, card.year))].filter(Boolean).join(' · ') : t('Підходящої роздачі немає');
       note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
     } catch (e) {
       state = 'failed'; // already in the journal

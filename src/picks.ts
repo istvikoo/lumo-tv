@@ -43,7 +43,7 @@ export const autoPickOn = () => settings().autoPick === '1';
 
 export function prefs(): Prefs {
   const s = settings();
-  return { quality: s.pickQuality, tracker: s.pickTracker.trim(), codec: s.pickCodec };
+  return { quality: s.pickQuality, lang: s.pickLang, tracker: s.pickTracker.trim(), codec: s.pickCodec };
 }
 
 /* ---------- releases that turned out to be bad (until Lumo is restarted) ---------- */
