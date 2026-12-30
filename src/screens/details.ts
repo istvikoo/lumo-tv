@@ -17,7 +17,7 @@ import { playOffer, openRelease, openTorrent, type Torrent } from './open';
 import { isTicked, toggleTick } from '../ticks';
 import { onHold } from '../input';
 import { askChoice } from '../ui/modal';
-import { isRemote } from '../platforms/detect';
+import { isRemote, isTouch } from '../platforms/detect';
 import { readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
@@ -165,8 +165,8 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   };
   // showInfo is null for anime: only the episodes of the user's own torrent there
   const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
-  // a TV: the episodes are a strip across the whole screen, under the poster and the text
-  const wide = !film && isRemote();
+  // a TV: the episodes are a strip across the whole screen, under the poster and the text; a phone: under the buttons
+  const wide = !film && (isRemote() || isTouch());
   // its second list of seasons is needed only for those without episode buttons; else «Інша роздача» opens the season chosen
   const bySeason = wide && !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
   const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label, !wide);
@@ -175,7 +175,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   }
   const buttons = h('div', { class: 'buttons' });
   if (wide) buttons.setAttribute('data-enter-active', '');
-  /** A TV: what is not written on the page itself. */
+  /** A TV and a phone: what is not written on the page itself. */
   const about = () => {
     const rel = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : null;
     const note = eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
@@ -192,6 +192,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         ),
         row(t('Дивитися далі'), next.label ? epName(next.label) : !air.next && next.note),
         row(t('Вихід серій'), air.last, air.next || (air.ended && t('Серіал завершено'))),
+        isTouch() && eps && h('div', { class: 'info-row muted' }, t('Утримуй серію — ✓')),
       ));
   };
   const nextNote = h('div', { class: 'next-note' });
@@ -226,7 +227,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       return hold === undefined ? el : onHold(el, () => tick(hold));
     };
     const list = [
-      ready ? button('ready', wide ? '▶ ' + ready.ep : readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
+      ready ? button('ready', isRemote() ? '▶ ' + ready.ep : readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
       prog
         ? button(
             'prog',
@@ -285,6 +286,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       });
   } else if (flown) calm.then(() => closed || drawRows(d.related || []));
   else drawRows(d.related || []);
+  const more = wide && h('div', { class: 'details-more' }, eps?.el, tv);
   s.el.innerHTML = '';
   if (flown) {
     s.el.classList.add('landed'); // the rest of the page appears around it, once
@@ -329,8 +331,9 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           pickNote,
           wide ? null : nextNote,
           wide ? null : [eps?.el, tv],
+          isTouch() && more,
         ),
-        wide ? h('div', { class: 'details-more' }, eps?.el, tv) : null,
+        isRemote() && more,
       ),
       rows,
     ),
@@ -604,7 +607,7 @@ function favLabel(c: Card) {
 
 const INFO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.01"/></svg>';
 
-/** «☆ В закладки»: a TV shows only the icon. */
+/** «☆ В закладки»: a TV and a series on a phone show only the icon. */
 function iconLabel(btn: HTMLElement, label: string, on: boolean) {
   const [icon, ...words] = label.split(' ');
   btn.innerHTML = '';
@@ -630,7 +633,7 @@ function airing(d: any) {
   };
 }
 
-/** Series block: last / next episode (`dates`: a TV has them behind the button «i») and one chip per season → torrent search "Show S03". */
+/** Series block: last / next episode (`dates`: a TV and a phone have them behind the button «i») and one chip per season → torrent search "Show S03". */
 function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel: string | undefined, dates: boolean): HTMLElement | null {
   const seasons = realSeasons(d);
   if (!seasons.length) return null;

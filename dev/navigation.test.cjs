@@ -246,6 +246,26 @@ app.whenReady().then(async () => {
     await new Promise(r => setTimeout(r, 20));
     return [before, more, list.length, row(), got.season(), document.activeElement.dataset.ep, !document.querySelector('.modal-choice')];
   })()`), [['4', '5*', '>'], '>', 5, ['2*', '3', '>'], 2, 'S02E01', true]);
+  // A phone: one button with the open season, which opens the list; the episodes scroll beside it on the same line.
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    document.documentElement.className = 'p-android m-touch economy';
+    const many = s => Array.from({ length: 20 }, (_, i) => 'S0' + s + 'E' + String(i + 1).padStart(2, '0'));
+    const got = episodes.episodesEl({ labels: [], watched: () => [], part: () => 0, tick() {}, last: '', info: '', play() {}, onFocusLost() {},
+      more: { seasons: [1, 2, 3], start: 1, load: s => ({ labels: many(s), other: [], info: '' }) } });
+    document.body.innerHTML = '<div class="screen details"><div class="details-head wide" style="width:360px"><div class="details-info"><div class="details-more"></div></div></div></div>';
+    document.querySelector('.details-more').append(got.el);
+    const seasons = () => [...got.el.querySelectorAll('.chip')].map(x => x.textContent.replace(/[^0-9]/g, ''));
+    const before = seasons();
+    got.el.querySelector('.chip').click();
+    const list = [...document.querySelectorAll('.modal-choice .btn')];
+    list[1].click();
+    await new Promise(r => setTimeout(r, 20));
+    const chip = got.el.querySelector('.chip').getBoundingClientRect(), strip = got.el.querySelector('.eps-grid').parentElement;
+    const eps = [...got.el.querySelectorAll('.ep-btn')].map(x => x.getBoundingClientRect());
+    strip.scrollLeft = 1e6;
+    return [before, list.length, seasons(), got.season(), eps.length, eps.every(r => r.top === eps[0].top), eps[0].left > chip.right, Math.abs(eps[0].top + eps[0].height / 2 - chip.top - chip.height / 2) < 2,
+      strip.scrollLeft > 0, got.el.querySelector('.ep-btn:last-child').getBoundingClientRect().right <= strip.getBoundingClientRect().right + 1];
+  })()`), [['1'], 3, ['2'], 2, 20, true, true, true, true, true]);
   // Opening a title: the poster starts where the card's is and lands where the page has its own; Back brings the card back.
   const flight = buildSync({
     stdin: { contents: "export * from './src/ui/fly'; export * from './src/router';", resolveDir: process.cwd(), loader: 'ts' },
@@ -257,11 +277,11 @@ app.whenReady().then(async () => {
     const box = el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round); };
     const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) <= 2);
     const src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"/>');
-    const open = async mode => {
+    const open = async (mode, margin = 300) => {
       document.documentElement.className = mode;
       document.body.innerHTML = '<div id="app"></div>';
       const list = document.createElement('div');
-      list.innerHTML = '<div tabindex="0" class="card f" style="margin:300px"><div class="poster"><img src="' + src + '"></div></div>';
+      list.innerHTML = '<div tabindex="0" class="card f" style="margin:' + margin + 'px"><div class="poster"><img src="' + src + '"></div></div>';
       await list.querySelector('img').decode();
       fly.reset({ el: list });
       const img = list.querySelector('img'), from = box(img);
@@ -284,8 +304,21 @@ app.whenReady().then(async () => {
       await wait(520);
       return [start, got === src, end, hidden, returns, home, list.style.display + img.style.visibility, !!document.querySelector('.details')];
     };
+    window.flight = open;
     return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop'), await open('p-desktop p-macos')];
   })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false]]);
+  // …with a finger: the poster has another place on a phone, on its side and on a tablet.
+  const flies = [true, true, true, 'none', true, true, '', false];
+  const resize = async (width, height) => {
+    win.setContentSize(width, height);
+    await page.executeJavaScript(`(async () => { while (innerWidth !== ${width} || innerHeight !== ${height}) await new Promise(r => setTimeout(r, 20)); })()`);
+  };
+  for (const size of [[360, 780], [780, 360], [800, 900]]) {
+    await resize(...size);
+    assert.deepEqual(await page.executeJavaScript(`flight('p-android m-touch', 100)`), flies, size.join('×'));
+  }
+  assert.deepEqual(await page.executeJavaScript(`flight('p-android m-touch economy', 100)`), [false, false, true, 'none', false, false, '', false]);
+  await resize(1280, 800);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

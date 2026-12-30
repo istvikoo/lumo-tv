@@ -9,6 +9,7 @@ import { imageUrl } from '../proxyImages';
 import { get, type TsTorrent } from '../api/torrserver';
 import { type Card } from '../store';
 import type { Screen } from '../router';
+import { isTouch } from '../platforms/detect';
 import { isAndroid, isDesktop } from '../platform';
 
 export const embeddedPlayer = player.embedded;
@@ -17,6 +18,8 @@ let playing = false;
 let closedAt = -Infinity;
 /** The Mac's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. */
 const darkWindow = () => isDesktop && flying();
+/** The page waits for the end of the video under a dark curtain. */
+const curtained = () => darkWindow() || (isAndroid && flying());
 const DARK = 220;
 let darkAt = 0; // the window does not move before this
 /** Hold the app in landscape (fullscreen on desktop) while a loading screen or the player is open.
@@ -45,6 +48,14 @@ function keepScroll() {
     requestAnimationFrame(() => places.forEach(([el, top]) => (el.scrollTop = top)));
   });
 }
+
+/** The phone has turned back. Held sideways it does not turn: do not wait for long. */
+const upright = () => new Promise<void>((done) => {
+  const portrait = matchMedia('(orientation: portrait)');
+  if (!kept || portrait.matches) return done();
+  portrait.addEventListener?.('change', () => done(), { once: true });
+  setTimeout(done, 700);
+});
 
 /** What is on the dark: the picture and the text (its shade: .curtain in styles.css). Without `from`: from what is seen now. */
 const fadeParts = (el: HTMLElement, to: number, duration: number, from?: number) =>
@@ -149,7 +160,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     },
     /** The player is on the screen: this one becomes a dark curtain over the page for the way back. false = remove it. */
     curtain() {
-      if (!darkWindow() && (!gliding() || !isAndroid)) return false;
+      if (!curtained()) return false;
       generation++;
       clearTimeout(timer);
       el.replaceChildren();
@@ -158,7 +169,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     },
     /** The player is closed: the page comes out of the dark. It is drawn anew under the curtain first. */
     lift() {
-      if (!darkWindow() && (!gliding() || !isAndroid)) return this.remove();
+      if (!curtained()) return this.remove();
       generation++;
       clearTimeout(timer);
       document.body.appendChild(el); // the page may be built again meanwhile
@@ -173,6 +184,9 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
           fadeParts(el, 0, DARK);
         }
         landscape(false).then((moved) => (moved ? emerge() : fade(0, 200)));
+      } else if (isTouch()) {
+        el.classList.add('lifting'); // the phone turns under it
+        landscape(false).then(upright).then(emerge);
       } else emerge();
       function emerge() {
         // a title's page comes in steps, as when it was opened (styles.css): the poster, the text, the row below

@@ -424,15 +424,15 @@ let lastFrame = 0;
 /** Where the element is going to be scrolled to (or is, if it stands still). */
 const goal = (p: HTMLElement, axis: Axis) => glides[axis].get(p)?.to ?? p[axis];
 
-const still = () =>
+const noMotion = () =>
   document.documentElement.classList.contains('economy') ||
-  isTouch() ||
   (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+const still = () => isTouch() || noMotion();
 
 /** Screens and rows move for the eye: the remote, not the economy mode. */
 export const gliding = () => document.documentElement.classList.contains('m-remote') && !still();
-/** Opening a title and Back (ui/fly.ts): on a Mac too, with a mouse as well. */
-export const flying = () => document.documentElement.matches('.m-remote, .p-macos') && !still();
+/** Opening a title and Back (ui/fly.ts): on a Mac too, with a mouse as well, and on a phone. */
+export const flying = () => document.documentElement.matches('.m-remote, .m-touch, .p-macos') && !noMotion();
 
 function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
   const max = axis === 'scrollTop' ? p.scrollHeight - p.clientHeight : p.scrollWidth - p.clientWidth;

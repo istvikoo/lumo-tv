@@ -61,7 +61,7 @@ export function episodesEl(opts: {
   seasons: number[];
   /** the open one */
   season: () => number;
-  /** TV, one row each: bring the open season and the episode to watch into view */
+  /** One row each: bring the open season and the episode to watch into view */
   reveal: () => void;
   refresh: () => void;
 } | null {
@@ -205,7 +205,9 @@ export function episodesEl(opts: {
   };
   // a TV shows two seasons, the open one among them; all of them are in a list behind «>»
   const few = isRemote() && groups.length > 2;
+  // a phone has room for the open one: it opens the list itself
   const seasonChips = () => {
+    if (isTouch()) return h('div', { class: 'chips' }, h('div', { f: true, class: 'chip active', onclick: () => choose() }, group.label + ' ▾'));
     const i = Math.min(groups.indexOf(group), groups.length - 2);
     const row = chips(few ? groups.slice(i, i + 2) : groups, () => group.id, select);
     row.setAttribute('data-enter-active', '');
@@ -226,10 +228,10 @@ export function episodesEl(opts: {
   const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, isTouch() ? h('span', { class: 'eps-hint' }, t('Утримуй серію — ✓')) : null),
+    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info),
     seasons
       ? h('div', { class: 'eps-strip eps-seasons' }, seasons)
-      : isRemote() && h('div', { class: 'eps-strip eps-seasons' }, h('div', { class: 'chips' }, h('div', { class: 'chip active' }, group.label))),
+      : (isRemote() || isTouch()) && h('div', { class: 'eps-strip eps-seasons' }, h('div', { class: 'chips' }, h('div', { class: 'chip active' }, group.label))),
     few && h('div', { class: 'eps-strip eps-all' }, h('div', { class: 'chips' }, h('div', { f: true, class: 'chip', 'aria-label': t('Усі сезони'), onclick: choose }, '>'))),
     h('div', { class: 'eps-strip' }, grid),
   );

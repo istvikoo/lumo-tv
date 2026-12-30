@@ -241,9 +241,9 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .credits { font-size: 1.2rem; color: var(--muted); margin-top: 0.4rem; }
 .credits b { color: var(--text); font-weight: 600; }
 .details-rows { position: relative; padding: 0 2rem 4rem; }
-/* A title opened with the remote or on a Mac (ui/fly.ts): its poster flies from the card to its place, the rest appears after it. */
+/* A title opened with the remote, a finger or on a Mac (ui/fly.ts): its poster flies from the card to its place, the rest appears after it. */
 .screen.details.flown { animation: none; }
-.m-remote .screen.with-menu, .p-macos .screen.with-menu { isolation: isolate; } /* its menu is not over the page opened from it */
+.m-remote .screen.with-menu, .m-touch .screen.with-menu, .p-macos .screen.with-menu { isolation: isolate; } /* its menu is not over the page opened from it */
 .details.opening { background: none; }
 .veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); animation: arrive 0.3s ease; }
 .fly { position: absolute; z-index: 1; top: 5rem; left: 5rem; width: 22rem; height: 33rem; border-radius: 1rem; object-fit: cover; transform-origin: 0 0; will-change: transform; }
@@ -495,6 +495,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .menu-item { padding-top: 0.6rem; padding-bottom: 0.6rem; margin-bottom: 0.2rem; }
   .m-touch .details-head { padding-top: 2rem; }
   .m-touch .details-poster { width: 16rem; padding-top: 24rem; margin-right: 2.4rem; }
+  .m-touch .fly { top: 2rem; width: 16rem; height: 24rem; }
 }
 .m-touch .back-btn {
   position: fixed; top: 1rem; left: 1rem; z-index: 120;
@@ -505,6 +506,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-touch .screen > .page,
 .m-touch .screen.page { padding-left: 6.5rem; }
 .m-touch .details-head { padding-left: 7rem; }
+.m-touch .fly { left: 7rem; } /* the place of .details-poster, here and in both layouts for phones */
 
 /* phone portrait: bottom tab bar, stacked layouts */
 @media (max-width: 700px) {
@@ -523,6 +525,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 
   .m-touch .details-head { flex-direction: column; align-items: center; padding: 2.4rem 1.6rem 2rem; }
   .m-touch .details-poster { width: 16rem; padding-top: 24rem; margin: 0 0 2rem; }
+  .m-touch .fly { top: 2.4rem; left: calc(50% - 8rem); width: 16rem; height: 24rem; }
   /* what to press comes before the long text */
   .m-touch .details-info { display: flex; flex-direction: column; width: 100%; }
   .m-touch .details-info > h1, .m-touch .original, .m-touch .meta, .m-touch .genres { order: -2; }
@@ -538,7 +541,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   .m-touch .sep { width: 100%; height: 0; }
   .m-touch .ttitle { font-size: 1.4rem; }
   .m-touch .tmeta > span { margin-right: 1rem; }
-  .m-touch .card-year, .m-touch .eps-hint { font-size: 1.15rem; }
+  .m-touch .card-year { font-size: 1.15rem; }
   .m-touch .settings:has(.set-split.opened) > h1 { display: none; }
   .m-touch .search-bar { padding: 0 1.4rem; }
   .m-touch .search-icon { margin-right: 1rem; }
@@ -713,7 +716,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-btn.watched { background: none; border-color: var(--bg3); color: var(--muted); }
 .ep-btn.now { border-color: var(--accent); color: var(--accent); }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
-.eps-hint { color: var(--muted); font-size: 1.1rem; margin-left: 1.6rem; }
 .seen-mark { color: var(--good); font-weight: 600; margin-left: 1.2rem; }
 .eps-note { font-size: 1.3rem; margin-bottom: 0.9rem; }
 .eps-note .chip { margin-left: 1.2rem; }
@@ -729,7 +731,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .wide .overview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .m-remote .wide .buttons { margin-top: 1.1rem; }
 .m-remote .wide .buttons .btn { flex: none; margin-right: 0.5rem; margin-bottom: 0; padding: 0.9rem 1rem; }
-.wide .btn.icon svg { display: block; width: 1.5rem; height: 1.5rem; }
+.wide .btn.icon svg { display: block; margin: 0 auto; width: 1.5rem; height: 1.5rem; }
 .wide .btn.icon .words, .wide .eps-info { display: none; } /* behind the button «i» */
 .wide .btn.icon.on:not(.focused) { box-shadow: inset 0 0 0 0.2rem var(--accent); }
 .details-more { flex: 0 0 100%; min-width: 0; margin-top: 2.4rem; }
@@ -741,6 +743,30 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .details-more .eps-strip > * { flex-wrap: nowrap; align-items: center; height: 4.6rem; }
 .details-more .eps-strip > * > * { flex: none; margin-bottom: 0; }
 .details-more .eps-grid::after { content: ''; flex: none; width: 4rem; } /* the edge on the right: the padding is not scrolled to */
+/* A series on a phone: the same row under the buttons, the open season | its episodes under the finger. */
+.m-touch .details-head.wide { flex-wrap: nowrap; }
+.m-touch .wide .overview { display: block; } /* the page scrolls: the whole text */
+.m-touch .wide .buttons { display: flex; flex-wrap: wrap; }
+/* what to watch, then always: «i», torrents, the rest */
+.m-touch .wide .btn[data-b="ready"], .m-touch .wide .btn[data-b="prog"] { order: -3; }
+.m-touch .wide .btn[data-b="info"] { order: -2; }
+.m-touch .wide .btn[data-b="find"] { order: -1; }
+.m-touch .details .wide .buttons .btn.icon { flex: none; }
+.m-touch .details-more { flex: none; margin-top: 1.6rem; animation: none; } /* comes with the text around it */
+.m-touch .details-more .eps { margin: 0 0 1rem; }
+.m-touch .details-more .eps-strip { overflow-x: auto; padding: 0 0 0 0.9rem; -webkit-overflow-scrolling: touch; }
+.m-touch .details-more .eps-seasons { padding: 0 0.2rem 0 0; }
+.m-touch .details-more .eps-grid::after { width: 0.7rem; }
+@media (max-width: 700px) {
+  .m-touch .details-more { order: -1; }
+  /* «Продовжити» has a line of its own; torrents, «Спочатку» and three icons fit in the next one */
+  .m-touch .details .wide .buttons .btn[data-b="ready"], .m-touch .details .wide .buttons .btn[data-b="prog"] { flex-basis: 100%; }
+  .m-touch .details .wide .buttons .btn[data-b="find"] { flex-basis: auto; }
+  .m-touch .details .wide .buttons .btn:not(.primary) { padding: 1.1rem 0.8rem; font-size: 1.25rem; }
+  .m-touch .details .wide .buttons .btn.icon { min-width: 3.9rem; }
+  .m-touch .details-more .eps { margin: 0 -1.6rem 1rem; } /* to the edges of the screen */
+  .m-touch .details-more .eps-seasons { padding-left: 1.6rem; }
+}
 
 .hint { font-size: 1.2rem; margin: -0.6rem 0 0; }
 
