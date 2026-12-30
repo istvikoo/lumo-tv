@@ -17,6 +17,7 @@ import { playOffer, openRelease, openTorrent, type Torrent } from './open';
 import { isTicked, toggleTick } from '../ticks';
 import { onHold } from '../input';
 import { askChoice } from '../ui/modal';
+import { isDesktop } from '../platforms';
 import { isRemote, isTouch } from '../platforms/detect';
 import { readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
@@ -165,18 +166,13 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   };
   // showInfo is null for anime: only the episodes of the user's own torrent there
   const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
-  // a TV: the episodes are a strip across the whole screen, under the poster and the text; a phone: under the buttons
-  const wide = isRemote() || isTouch();
   // its second list of seasons is needed only for those without episode buttons; else «Інша роздача» opens the season chosen
-  const bySeason = wide && !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
-  const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label, !wide);
-  if (wide) {
-    eps?.el.querySelector('.eps-grid')!.setAttribute('data-enter-active', '');
-  }
-  const buttons = h('div', { class: 'buttons' });
-  if (wide) buttons.setAttribute('data-enter-active', '');
+  const bySeason = !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
+  const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label);
+  eps?.el.querySelector('.eps-grid')!.setAttribute('data-enter-active', '');
+  const buttons = h('div', { class: 'buttons', 'data-enter-active': '' });
   let offered: Offer | null = null; // found for a film
-  /** A TV and a phone: what is not written on the page itself. */
+  /** The button «i»: what is not written on the page itself. */
   const about = () => {
     const rel: Partial<Offer> | null = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : offered;
     const b = rel?.title && rel.trackers ? bindingOf(rel as Offer) : null; // a title played long ago has only the torrent's name
@@ -217,7 +213,6 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         isTouch() && eps && h('div', { class: 'info-raw' }, t('Утримуй серію — ✓')),
       ));
   };
-  const nextNote = h('div', { class: 'next-note' });
   const seenMark = h('span', { class: 'seen-mark' });
   const movieBtn = autoMovie
     ? onHold(movieButton(s, card, { class: 'btn primary active', 'data-autofocus': '', 'data-b': 'auto' }, pickNote, (o) => (offered = o)), () => tick(null))
@@ -248,9 +243,9 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       );
       return hold === undefined ? el : onHold(el, () => tick(hold));
     };
-    const info = wide ? h('button', { f: true, class: 'btn icon', 'data-b': 'info', 'aria-label': t('Інформація'), onclick: about, html: INFO_ICON }) : null;
+    const info = h('button', { f: true, class: 'btn icon', 'data-b': 'info', 'aria-label': t('Інформація'), title: isDesktop ? t('Інформація') : null, onclick: about, html: INFO_ICON });
     const list = [
-      isRemote() ? info : null, // a phone has «Continue» on a line of its own, «i» starts the next one
+      isTouch() ? null : info, // a phone has «Continue» on a line of its own, «i» starts the next one
       ready ? button('ready', isRemote() ? '▶ ' + ready.ep : readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
       prog
         ? button(
@@ -266,14 +261,13 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         ? button('again', t('↺ Ще раз · ') + epName(prog.label), () => replay(s, card, prog), prog.label)
         : null,
       movieBtn,
-      isRemote() ? null : info,
+      isTouch() ? info : null,
       button('find', prog ? t('Інша роздача') : t('▶ Торренти'), () => openTorrents(card, undefined, bySeason ? { season: eps!.season() } : {}), film && main === 'find' ? null : undefined),
       followBtn,
       favBtn,
     ];
     buttons.innerHTML = '';
     for (const x of list) if (x) buttons.appendChild(x);
-    nextNote.textContent = next.note || '';
     seenMark.textContent = watchedFilm ? t('✓ Переглянуто') : '';
     if (focused === null) return;
     const same = buttons.querySelector<HTMLElement>(`[data-b="${focused}"]`) || buttons.querySelector<HTMLElement>('.f');
@@ -310,7 +304,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       });
   } else if (flown) calm.then(() => closed || drawRows(d.related || []));
   else drawRows(d.related || []);
-  const more = wide && !film && h('div', { class: 'details-more' }, eps?.el, tv);
+  const more = !film && h('div', { class: 'details-more' }, eps?.el, tv);
   s.el.innerHTML = '';
   if (flown) {
     s.el.classList.add('landed'); // the rest of the page appears around it, once
@@ -328,7 +322,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',
-        { class: 'details-head' + (wide ? ' wide' : '') + (film ? ' film' : '') },
+        { class: 'details-head wide' + (film ? ' film' : '') },
         h(
           'div',
           { class: 'details-poster', style: flown ? `background: center / cover url("${flown}")` : null },
@@ -352,17 +346,14 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           director ? h('div', { class: 'credits' }, h('b', null, t('Режисер: ')), director) : null,
           cast ? h('div', { class: 'credits' }, h('b', null, t('У ролях: ')), cast) : null,
           buttons,
-          wide ? null : pickNote,
-          wide ? null : nextNote,
-          wide ? null : [eps?.el, tv],
-          isTouch() && more,
+          isTouch() && more, // under the buttons; elsewhere across the whole screen, under the poster and the text
         ),
-        isRemote() && more,
+        !isTouch() && more,
       ),
       rows,
     ),
   );
-  if (wide) eps?.reveal();
+  eps?.reveal();
   contentReady(s);
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
@@ -633,13 +624,14 @@ function favLabel(c: Card) {
 
 const INFO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.01"/></svg>';
 
-/** «☆ В закладки»: a TV and a series on a phone show only the icon. */
+/** «☆ В закладки»: only the icon is shown; a mouse gets the words as a tooltip. */
 function iconLabel(btn: HTMLElement, label: string, on: boolean) {
   const [icon, ...words] = label.split(' ');
   btn.innerHTML = '';
   btn.appendChild(document.createTextNode(icon));
   btn.appendChild(h('span', { class: 'words' }, ' ' + words.join(' ')));
   btn.setAttribute('aria-label', words.join(' '));
+  if (isDesktop) btn.title = words.join(' ');
   btn.classList.toggle('on', on);
 }
 
@@ -649,27 +641,14 @@ const realSeasons = (d: any): any[] => (d.seasons || []).filter((x: any) => x.se
 const airedSeasons = (d: any): number[] =>
   realSeasons(d).map((x) => x.season_number).filter((n) => n <= (d.last_episode_to_air?.season_number ?? Infinity));
 
-function airing(d: any) {
-  const last = d.last_episode_to_air;
-  const nx = d.next_episode_to_air;
-  return {
-    last: last ? t('Остання серія: S{0}E{1} · {2}', pad(last.season_number), pad(last.episode_number), ukDate(last.air_date)) : '',
-    next: nx ? t('Нова: S{0}E{1} · {2}', pad(nx.season_number), pad(nx.episode_number), ukDate(nx.air_date)) : '',
-    ended: !nx && (d.status === 'Ended' || d.status === 'Canceled'),
-  };
-}
-
-/** Series block: last / next episode (`dates`: a TV and a phone have them behind the button «i») and one chip per season → torrent search "Show S03". */
-function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel: string | undefined, dates: boolean): HTMLElement | null {
+/** One chip per season → torrent search "Show S03". */
+function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel: string | undefined): HTMLElement | null {
   const seasons = realSeasons(d);
   if (!seasons.length) return null;
-  const { last, next, ended } = airing(d);
-  const facts = dates ? [last, next || (ended && t('Серіал завершено'))].filter(Boolean) : [];
   const current = watchingLabel ? +(/^S(\d+)/.exec(watchingLabel)?.[1] || 0) : 0;
   return h(
     'div',
     { class: 'tv-info' },
-    facts.length ? h('div', { class: 'tv-facts' }, facts.join('   ·   ')) : null,
     h('div', { class: 'field-label' }, t('Сезони — пошук роздачі сезону')),
     h(
       'div',

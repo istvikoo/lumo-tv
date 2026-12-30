@@ -396,9 +396,11 @@ app.whenReady().then(async () => {
       import { openAll } from './src/screens/all';
       import { rowEl } from './src/ui/card';
       window.rowEl = rowEl;
-      import { focusEl } from './src/nav';
+      import { focusEl, move } from './src/nav';
+      import { grabbed } from './src/input';
       import { back, current } from './src/router';
-      import { saveSettings, write } from './src/store';
+      import { saveSettings, setPosition, setProgress, write } from './src/store';
+      Object.assign(window, { openDetails, focusEl, move, grabbed, current, saveSettings, setPosition, setProgress });
       window.testScreens = async () => {
         saveSettings({ tmdbKey: 'demo', autoPick: '0', posterTint: '0' });
         const cards = Array.from({ length: 80 }, (_, i) => ({
@@ -664,6 +666,108 @@ app.whenReady().then(async () => {
     mouse('mouseDown');
     mouse('mouseUp');
     await waitFor('clicks === 1');
+
+    // A series on a computer: «i» first, the focus on «Продовжити», icons with tooltips, seasons | episodes in one row.
+    await run(`(async () => {
+      saveSettings({ tmdbKey: 'demo', autoPick: '0', posterTint: '0' });
+      lumo.fetch = async (url) => ({ status: 200, text: JSON.stringify(/\\/movie\\//.test(url) ? { title: 'Film', release_date: '2000-05-01' } : { name: 'Show', overview: 'word '.repeat(150),
+        seasons: [3, 24, 5].map((n, i) => ({ season_number: i + 1, episode_count: n })), last_episode_to_air: { season_number: 3, episode_number: 5, air_date: '2003-01-01' }, status: 'Returning Series' }) });
+      const eps = [3, 24, 5].flatMap((n, s) => Array.from({ length: n }, (_, i) => 'S0' + (s + 1) + 'E' + String(i + 1).padStart(2, '0')));
+      const tv = { type: 'tv', id: 7, title: 'Show', year: '2000', vote: 0, poster: null };
+      setProgress({ card: tv, hash: 'x', torrent: 'Show.S01-S03.1080p', label: 'S02E05', watched: 4, total: 32, at: 1, eps });
+      setPosition('tv:7:S02E05', { p: 754, d: 3000, t: 1 });
+      document.body.innerHTML = '<div id="app"></div><div id="toast"></div>';
+      openDetails(tv);
+      window.$ = x => document.querySelector(x);
+      window.names = () => [...document.querySelectorAll('.buttons .btn')].map(x => x.dataset.b).join();
+      window.chipsNow = () => [...document.querySelectorAll('.eps .chip')].map(x => x.textContent.replace(/\\D*(\\d+)/, '$1') + (x.matches('.active') ? '*' : '')).join();
+      window.strip = () => $('.eps-grid').parentElement;
+      window.middle = x => { const r = $(x).getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; };
+      window.at = () => document.activeElement.dataset.ep || document.activeElement.dataset.b || document.activeElement.textContent;
+    })()`);
+    await waitFor("!!$('.ep-btn') && !$('.landed')");
+    await waitFor("$('.details-head').getAnimations({ subtree: true }).every(a => a.playState !== 'running')");
+    assert.deepEqual(await run('[names(), at(), chipsNow()]'), ['info,prog,fresh,find,follow,fav', 'prog', '2*,3,>'], os);
+    const tips = () => run("['info', 'follow', 'fav'].map(b => $('[data-b=' + b + ']').title)");
+    assert.deepEqual(await tips(), ['Інформація', 'Стежити', 'В закладки']);
+    await run("$('[data-b=fav]').click()");
+    assert.equal((await tips())[2], 'У закладках');
+    assert.equal(await run("[...document.querySelectorAll('.details .words, .details .eps-info')].some(x => x.offsetWidth)"), false, 'words are in the tooltips and in «i»');
+    // any window: the row stays whole and in line, also after the window was larger (sizes are in rem there)
+    for (const size of [[1920, 1080], [960, 600], [1280, 800]]) {
+      await resize(...size);
+      const page = await run(`(() => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), box = x => $(x).getBoundingClientRect();
+        const all = [...document.querySelectorAll('.ep-btn')].map(x => x.getBoundingClientRect()), chip = box('.eps .chip'), p = box('.details-poster');
+        return [all.length, all.every(r => r.top === all[0].top), Math.abs(all[0].top + all[0].height / 2 - chip.top - chip.height / 2) < 2, Math.abs(strip().offsetHeight - 4.6 * rem) < 2,
+          chip.right < strip().getBoundingClientRect().left, Math.abs(chip.left - p.left) < 2, [p.left, p.width, p.height].map(x => Math.round(x / rem)), box('.buttons').right <= innerWidth && box('[data-b=fav]').right <= box('.buttons').right + 1,
+          getComputedStyle($('.overview')).display];
+      })()`);
+      assert.deepEqual(page, [24, true, true, true, true, true, [7, 22, 33], true, 'block'], os + ' ' + size.join('×'));
+    }
+    // the keys: down to the episode to watch, left past the line to the seasons, right along the episodes, always in sight
+    assert.deepEqual(await run(`(async () => {
+      const root = $('.details'), seen = [];
+      const go = (dir, n = 1) => { for (let i = 0; i < n; i++) move(root, dir); seen.push(at()); };
+      focusEl($('[data-b=prog]'));
+      go('left'); go('right'); go('down'); go('left', 5); go('left'); go('right'); go('right', 23);
+      await new Promise(r => setTimeout(r, 700));
+      const a = document.activeElement.getBoundingClientRect(), p = strip().getBoundingClientRect();
+      return [seen, a.left >= p.left && a.right < p.right - 20];
+    })()`), [['info', 'prog', 'S02E05', '>', 'Сезон 2', 'Сезон 3', 'S02E24'], true], os + ' keys');
+    // the mouse: a click on an episode of a row that can be dragged, dragging, the arrows, both ways of the wheel
+    await run(`strip().scrollLeft = 0; window.played = [];
+      $('.eps-grid').addEventListener('click', e => { e.stopPropagation(); played.push(e.target.closest('.ep-btn')?.dataset.ep); }, true)`);
+    const ep = await run("middle('.ep-btn:nth-child(4)')");
+    const input = (type, dx = 0, more = {}) => page.sendInputEvent({ type, x: ep.x + dx, y: ep.y, button: 'left', clickCount: 1, ...more });
+    input('mouseMove'); input('mouseDown'); input('mouseUp');
+    await waitFor("played.join() === 'S02E04'");
+    await waitFor("getComputedStyle($('.eps > .win-row-next')).opacity === '1' && $('.eps > .win-row-prev').hidden");
+    input('mouseDown'); input('mouseMove', -60); input('mouseMove', -120);
+    await waitFor('strip().scrollLeft > 60');
+    input('mouseUp', -120);
+    await waitFor("!$('.eps .dragging')");
+    assert.equal(await run('played.length'), 1, 'dragging is not a click');
+    assert.ok(await run("Math.abs($('.eps > .win-row-prev').getBoundingClientRect().left - strip().getBoundingClientRect().left) < 2"), 'the arrow is beside the episodes, not over the seasons');
+    await run('strip().scrollLeft = 0');
+    input('mouseWheel', 0, { deltaX: -90, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
+    await waitFor("strip().scrollLeft > 0 && $('.details-scroll').scrollTop === 0");
+    await new Promise(resolve => setTimeout(resolve, 1000)); // Chromium keeps a gesture with the scroller it began in
+    await run("$('.details-rows').style.minHeight = '3000px'");
+    const left = await run('strip().scrollLeft');
+    input('mouseWheel', 0, { deltaX: 0, deltaY: -90, hasPreciseScrollingDeltas: true, canScroll: true });
+    await waitFor("$('.details-scroll').scrollTop > 0");
+    assert.equal(await run('strip().scrollLeft'), left, 'the page scrolls over the episodes');
+    await run("$('.details-scroll').scrollTop = 0");
+    // «>»: all the seasons
+    await run("$('.eps-all .chip').click()");
+    assert.equal(await run("document.querySelectorAll('.modal-choice .btn').length"), 3);
+    await run("document.querySelectorAll('.modal-choice .btn')[0].click()");
+    await waitFor("chipsNow() === '1*,2,>' && document.querySelectorAll('.ep-btn').length === 3");
+    // «i»: closed by its button, Esc and a click beside it; the focus comes back
+    const closed = async (how, close) => {
+      await run("focusEl($('[data-b=info]')); $('[data-b=info]').click()");
+      assert.ok(await run("$('.modal-info .info-raw').textContent === 'Show.S01-S03.1080p'"), how);
+      await close();
+      await waitFor("!$('.modal-overlay') && at() === 'info'");
+    };
+    await closed('button', () => run("$('.modal-info .btn').click()"));
+    await closed('Esc', () => run("grabbed('back')"));
+    await closed('beside', async () => {
+      for (const type of ['mouseDown', 'mouseUp']) page.sendInputEvent({ type, x: 5, y: 700, button: 'left', clickCount: 1 });
+    });
+    // a low window: «i» is read from the beginning, «down» gets to its button
+    await resize(1280, 300);
+    await run("$('[data-b=info]').click()");
+    assert.deepEqual(await run("(b => [b.scrollTop, b.scrollHeight > b.clientHeight + 24])($('.modal-info'))"), [0, true]);
+    await run("grabbed('down')");
+    await waitFor("$('.modal-info .btn').getBoundingClientRect().bottom <= $('.modal-info').getBoundingClientRect().bottom");
+    await run("grabbed('back')");
+    await resize(1280, 800);
+    await run("openDetails({ type: 'movie', id: 8, title: 'Film', year: '2000', vote: 0, poster: null })");
+    await waitFor("!!current().el.querySelector('.buttons')");
+    assert.deepEqual(await run("[...current().el.querySelectorAll('.buttons .btn')].map(x => x.dataset.b).concat(at())"), ['info', 'find', 'fav', 'find'], os + ' film');
+    await resize(1280, 800);
   }
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

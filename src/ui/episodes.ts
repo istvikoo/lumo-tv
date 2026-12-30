@@ -1,7 +1,9 @@
 // Episode buttons on a series page: what is in the torrent the user watches, plus seasons
 // that are searched only when they are opened (see episodesBlock in screens/details.ts).
+import { isDesktop } from '../platforms';
 import { isRemote, isTouch } from '../platforms/detect';
 import { h } from './dom';
+import { installDesktopRow } from './desktopRow';
 import { chips } from './field';
 import { askChoice } from './modal';
 import { focusEl, scrollRowTo } from '../nav';
@@ -61,7 +63,7 @@ export function episodesEl(opts: {
   seasons: number[];
   /** the open one */
   season: () => number;
-  /** One row each: bring the open season and the episode to watch into view */
+  /** Bring the open season and the episode to watch into view */
   reveal: () => void;
   refresh: () => void;
 } | null {
@@ -98,7 +100,6 @@ export function episodesEl(opts: {
 
   const info = h('span', { class: 'muted eps-info' });
   const grid = h('div', { class: 'eps-grid' });
-  let tallest = 0;
 
   const note = (text: string, retry: boolean) => {
     grid.appendChild(
@@ -114,9 +115,6 @@ export function episodesEl(opts: {
   const fill = () => {
     const focused = grid.contains(document.activeElement);
     const label = focused ? document.activeElement!.getAttribute('data-ep') : null;
-    // never lower than before: the page would jump when seasons are switched
-    tallest = Math.max(tallest, grid.offsetHeight);
-    grid.style.minHeight = tallest ? tallest + 'px' : '';
     grid.innerHTML = '';
     info.textContent = group.info;
     const current = now || (group.lazy && group.s === more?.start ? next(group.eps) : undefined);
@@ -203,8 +201,8 @@ export function episodesEl(opts: {
     }
     Promise.resolve().then(enter); // the chosen season gets the focus first
   };
-  // a TV shows two seasons, the open one among them; all of them are in a list behind «>»
-  const few = isRemote() && groups.length > 2;
+  // two seasons are shown, the open one among them; all of them are in a list behind «>»
+  const few = !isTouch() && groups.length > 2;
   // a phone has room for the open one: it opens the list itself
   const seasonChips = () => {
     if (isTouch()) return h('div', { class: 'chips' }, h('div', { f: true, class: 'chip active', onclick: () => choose() }, group.label + ' ▾'));
@@ -225,16 +223,17 @@ export function episodesEl(opts: {
   };
   if (group.state === 'idle') load(group, 'auto');
   else fill();
+  // a computer: arrows, dragging and Shift+wheel, as in a row of posters
+  const strip = h('div', { class: 'eps-strip' + (isDesktop ? ' row-scroll' : '') }, grid);
   const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info),
-    seasons
-      ? h('div', { class: 'eps-strip eps-seasons' }, seasons)
-      : (isRemote() || isTouch()) && h('div', { class: 'eps-strip eps-seasons' }, h('div', { class: 'chips' }, h('div', { class: 'chip active' }, group.label))),
-    few && h('div', { class: 'eps-strip eps-all' }, h('div', { class: 'chips' }, h('div', { f: true, class: 'chip', 'aria-label': t('Усі сезони'), onclick: choose }, '>'))),
-    h('div', { class: 'eps-strip' }, grid),
+    info, // shown behind the button «i»
+    h('div', { class: 'eps-strip eps-seasons' }, seasons || h('div', { class: 'chips' }, h('div', { class: 'chip active' }, group.label))),
+    few && h('div', { class: 'eps-strip eps-all' }, h('div', { class: 'chips' }, h('div', { f: true, class: 'chip', 'aria-label': t('Усі сезони'), title: isDesktop ? t('Усі сезони') : null, onclick: choose }, '>'))),
+    strip,
   );
+  if (isDesktop) installDesktopRow(el, strip, grid);
   return {
     el,
     seasons: groups.map((g) => g.s),

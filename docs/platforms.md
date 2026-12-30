@@ -18,7 +18,7 @@
 | Особливості Windows та macOS | `src/platforms/desktop/windows.ts`, `macos.ts` |
 | Перегляд у браузері | `src/platforms/web/player.ts` |
 | Рядки вибору плеєра | `src/ui/playerSettings.ts` |
-| Стрілки, перетягування і Shift + колесо в рядах (Windows, macOS) | `src/ui/desktopRow.ts` |
+| Стрілки, перетягування і Shift + колесо в рядах постерів і серій (Windows, macOS) | `src/ui/desktopRow.ts` |
 | Порівняння версій і пошук релізу | `src/core/updates.ts` |
 | Завантаження списку релізів і кеш | `src/update.ts` |
 | Підписи Ed25519 | [Правила випуску](release-signing.md), `scripts/sign-release.mjs`, `desktop/release-signature.cjs` і `android/app/src/main/java/app/lumo/tv/ReleaseSignature.java`. Спільний відкритий ключ — `desktop/release-key.hex`. |

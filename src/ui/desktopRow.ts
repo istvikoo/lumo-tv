@@ -67,11 +67,12 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
     next.hidden = scroller.scrollLeft >= max() - 1;
   }
   function layout() {
-    const poster = track.querySelector<HTMLElement>('.poster');
+    const poster = track.querySelector<HTMLElement>('.poster, .ep-btn');
     if (poster) {
       const top = scroller.offsetTop + track.offsetTop + poster.offsetTop;
       prev.style.top = next.style.top = top + 'px';
       prev.style.height = next.style.height = poster.offsetHeight + 'px';
+      prev.style.left = scroller.offsetLeft + 'px'; // the seasons are on the left of the episodes
     }
     edges();
   }
@@ -116,8 +117,8 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
     // Control+click is the right button on a Mac.
     if (!max() || (!isWindows && e.ctrlKey)) return;
     scrollRowTo(scroller, scroller.scrollLeft, false);
-    // Keep ordinary clicks on the card even if its lazy poster gets replaced.
-    const target = (e.target as Element).closest('.card') ?? scroller;
+    // Keep ordinary clicks on the card (episode) even if its lazy poster gets replaced.
+    const target = (e.target as Element).closest('.card, .ep-btn') ?? scroller;
     target.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, left: scroller.scrollLeft, last: e.clientX, time: e.timeStamp, speed: 0 };
     if (!isWindows) section.addEventListener('wheel', dragWheel, { passive: false });

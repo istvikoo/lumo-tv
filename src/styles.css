@@ -529,7 +529,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   /* what to press comes before the long text */
   .m-touch .details-info { display: flex; flex-direction: column; width: 100%; }
   .m-touch .details-info > h1, .m-touch .original, .m-touch .meta, .m-touch .genres { order: -2; }
-  .m-touch .details .buttons, .m-touch .pick-note, .m-touch .next-note { order: -1; }
+  .m-touch .details .buttons { order: -1; }
   .m-touch .details .buttons { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-top: 0.4rem; }
   .m-touch .details .buttons .btn { flex: 1 1 auto; margin: 0; padding: 1.1rem 1.2rem; }
   .m-touch .details .buttons .btn.primary { flex-basis: 100%; }
@@ -571,10 +571,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .search-torrents { margin: 1.2rem 0 0.4rem; }
 
 /* series block on the details page */
-.next-note:empty { display: none; }
-.next-note { margin-top: 1rem; font-size: 1.3rem; color: var(--accent); }
 .tv-info { margin-top: 2rem; }
-.tv-facts { font-size: 1.25rem; color: var(--muted); margin-bottom: 1rem; white-space: pre-wrap; }
 .tv-info .field-label { width: auto; margin-bottom: 0.6rem; display: block; }
 .chip.current { color: var(--accent); border-color: var(--accent); }
 
@@ -689,8 +686,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .m-remote .details .buttons .btn:last-child, .p-desktop .details .buttons .btn:last-child { margin-right: 0; }
-.pick-note { font-size: 1.2rem; }
-.pick-note:empty { display: none; }
 
 @media (max-width: 700px) {
   .m-touch .menu-badge { top: 0.2rem; left: 50%; margin-left: 0.4rem; }
@@ -702,8 +697,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 
 /* ---------- episode buttons on the series page ---------- */
 .eps { margin-top: 2rem; }
-.eps-head { margin-bottom: 1rem; font-size: 1.2rem; }
-.eps-head b { font-size: 1.6rem; margin-right: 1.2rem; }
 .eps-grid { display: flex; flex-wrap: wrap; }
 .ep-btn {
   position: relative;
@@ -725,7 +718,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-btn.focused .ep-part i { background: var(--bg); }
 .ep-btn.other:not(.focused) { border: 0.15rem dashed var(--accent); }
 
-/* A series on a TV: seasons | episodes in one row across the whole screen, each part turns like a row of posters (16:9). */
+/* A series on a TV and a computer: seasons | episodes in one row across the whole screen, each part turns like a row of posters (16:9). */
 .details-head.wide { flex-wrap: wrap; padding-bottom: 1rem; }
 .wide .details-info { min-width: 0; }
 .wide .overview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
@@ -733,17 +726,23 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-remote .wide .buttons { margin-top: 1.1rem; }
 .m-remote .wide .buttons .btn { flex: none; margin-right: 0.5rem; margin-bottom: 0; padding: 0.9rem 1rem; }
 .wide .btn.icon svg { display: block; margin: 0 auto; width: 1.5rem; height: 1.5rem; }
-.wide .btn.icon .words, .wide .eps-info { display: none; } /* behind the button «i» */
+.wide .btn.icon .words, .eps-info { display: none; } /* behind the button «i» */
 .wide .btn.icon.on:not(.focused) { box-shadow: inset 0 0 0 0.2rem var(--accent); }
 .details-more { flex: 0 0 100%; min-width: 0; margin-top: 2.4rem; }
 .details-more .eps { display: flex; align-items: stretch; margin: 0 -5rem 1rem; } /* to the edges of the screen, like the posters below */
-.details-more .eps-head { display: none; }
 .details-more .eps-strip { flex: 1 1 0; min-width: 0; overflow: hidden; padding: 0 5rem 0 1.6rem; border-left: 0.2rem solid rgba(139,146,163,0.5); }
 .details-more .eps-seasons, .details-more .eps-all { flex: 0 0 auto; max-width: 42rem; padding: 0 0.9rem 0 5rem; border-left: 0; }
 .details-more .eps-all { margin-left: -0.9rem; padding-left: 0; }
 .details-more .eps-strip > * { flex-wrap: nowrap; align-items: center; height: 4.6rem; }
 .details-more .eps-strip > * > * { flex: none; margin-bottom: 0; }
 .details-more .eps-grid::after { content: ''; flex: none; width: 4rem; } /* the edge on the right: the padding is not scrolled to */
+/* A computer: the same row, moved like a row of posters (ui/desktopRow.ts); the poster is 7rem from the edge. */
+.p-desktop .wide .overview { display: block; }
+.p-desktop .details .wide .buttons .btn.icon { flex: none; }
+.p-desktop .details-more .eps { margin-left: -7rem; }
+.p-desktop .details-more .eps-seasons { padding-left: 7rem; }
+.p-desktop .details-more .row-scroll { overflow-x: auto; overflow-y: hidden; }
+.p-desktop .details-more .eps-grid::after { height: 1px; } /* without a height it is not scrolled to: the last episode touched the edge */
 /* A series on a phone: the same row under the buttons, the open season | its episodes under the finger. */
 .m-touch .details-head.wide { flex-wrap: nowrap; }
 .m-touch .wide .overview { display: block; } /* the page scrolls: the whole text */
@@ -996,7 +995,7 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .modal-choice .btn.current { color: var(--accent); }
 /* what is behind the button «i» */
 .modal-info { width: 60rem; padding: 2.4rem 2.8rem; }
-.m-remote .modal-info { margin-top: -10vh; max-height: 88vh; } /* all of it at once: a remote cannot scroll it */
+.m-remote .modal-info, .p-desktop .modal-info { margin-top: -10vh; max-height: 88vh; } /* all of it at once: a remote cannot scroll it */
 .modal-info .modal-title { font-size: 2.1rem; }
 .modal-info .btn { display: inline-block; width: auto; padding: 0.9rem 2.4rem; }
 .info-body { font-size: 1.4rem; line-height: 1.45; overflow-wrap: anywhere; }

@@ -1,8 +1,14 @@
-import { isAndroid } from '../platforms';
+import { isAndroid, isDesktop } from '../platforms';
 import { h } from './dom';
 import { focusEl, restEl, move } from '../nav';
 import { grabKeys } from '../input';
 import { t } from '../i18n';
+
+/** A click beside a dialog. Without preventDefault the browser takes away the focus that `done` has just given back. */
+const outside = (e: MouseEvent, done: (v: null) => void) => {
+  e.preventDefault();
+  done(null);
+};
 
 /**
  * Text input dialog with a real <input>. Used on macOS / browser
@@ -33,7 +39,7 @@ export function askText(label: string, value: string, secret = false): Promise<s
     };
     const overlay = h(
       'div',
-      { class: 'modal-overlay', onmousedown: (e: MouseEvent) => e.target === overlay && done(null) },
+      { class: 'modal-overlay', onmousedown: (e: MouseEvent) => e.target === overlay && outside(e, done) },
       h(
         'div',
         { class: 'modal' },
@@ -82,7 +88,7 @@ export function askChoice<T extends string>(
     );
     const overlay = h(
       'div',
-      { class: 'modal-overlay', onmousedown: (e: MouseEvent) => e.target === overlay && done(null) },
+      { class: 'modal-overlay', onmousedown: (e: MouseEvent) => e.target === overlay && outside(e, done) },
       box,
     );
     document.body.appendChild(overlay);
@@ -92,6 +98,7 @@ export function askChoice<T extends string>(
       else if (box.contains(document.activeElement)) (document.activeElement as HTMLElement).click();
     });
     focusEl(box.querySelector<HTMLElement>('.btn.current') || box.querySelector<HTMLElement>('.btn')!);
+    if (body && isDesktop) box.scrollTop = 0; // a low window: read from the beginning, the button is below
   });
 }
 
