@@ -69,7 +69,7 @@ async function load(s: Screen, c: Card, resume = false) {
   // refresh card with full data (poster may be missing in some lists)
   const base = plain(c); // the history row's episode note is display-only
   // AniList: whatever season was opened, everything is stored under the whole show
-  const card: Card = d.card ? { ...d.card } : { ...base, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
+  const card: Card = d.card ? { ...d.card } : { ...base, title: d.title || d.name || c.title, poster: d.poster_path || c.poster, vote: d.vote_average || c.vote };
 
   const genres = (d.genres || []).map((g: any) => g.name).join(', ');
   const meta: string[] = [];

@@ -17,6 +17,7 @@ import {
 import { openDetails } from './details';
 import { playOffer, openTorrent } from './open';
 import { openTorrents } from './torrents';
+import { fetchTitles } from '../titles';
 import { t, locale } from '../i18n';
 
 const offerText = (o: Offer) => [o.authors.join(', ') || t('автор невідомий'), o.quality].filter(Boolean).join(' · ');
@@ -71,6 +72,9 @@ export function updatesScreen(): Screen {
   markReadySeen();
   live(s, render);
   checkFollows(); // only what is due
+  fetchTitles(sortedFollows().map(({ f }) => f.card)).then((asked) => {
+    if (asked && current() === s) render();
+  });
   return s;
 
   function fill() {

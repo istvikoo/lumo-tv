@@ -106,6 +106,8 @@ export interface Row {
   /** holding OK on a card */
   hold?: (c: Card, el: HTMLElement) => void;
   load: (page?: number) => Promise<Card[]>;
+  /** shown at once, until load() answers */
+  kept?: Card[];
   /** «Всі» in a section: false = none (one page only), a function = opens something else */
   all?: false | (() => void);
 }

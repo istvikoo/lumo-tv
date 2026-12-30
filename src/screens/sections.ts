@@ -19,6 +19,7 @@ import { settingsScreen, settingsAt } from './settings';
 import { isLocal, echo } from '../api/torrserver';
 import { openAll } from './all';
 import { keepRow, keptRow, sameCards } from '../homerows';
+import { fetchTitles, localized } from '../titles';
 import { t } from '../i18n';
 
 export type Section = 'home' | 'movies' | 'tv' | 'cartoons' | 'anime' | 'search' | 'updates' | 'favorites' | 'history' | 'settings';
@@ -65,7 +66,7 @@ function make(id: Section): Screen {
     case 'updates':
       return updatesScreen();
     case 'favorites':
-      return libraryScreen(id, t('Закладки'), favorites, t('Тут з’являться фільми, які ти додаси в закладки.'));
+      return libraryScreen(id, t('Закладки'), () => localized(favorites()), t('Тут з’являться фільми, які ти додаси в закладки.'));
     case 'history':
       return libraryScreen(id, t('Історія'), historyCards, t('Тут з’являться фільми й серіали, які ти вмикав.'), true);
     case 'settings':
@@ -77,11 +78,12 @@ function make(id: Section): Screen {
 function updatesRow(): Row | null {
   const list = sortedFollows().filter(({ st }) => st.kind !== 'done');
   if (!list.length) return null;
+  const kept = list.map(({ f, st }) => ({ ...f.card, note: updateNote(st), ...newMark(st) }));
   return {
     title: t('Оновлення'),
+    kept,
     all: () => openSection('updates'),
-    load: async (page = 1) =>
-      page > 1 ? [] : list.map(({ f, st }) => ({ ...f.card, note: updateNote(st), ...newMark(st) })),
+    load: async (page = 1) => (page > 1 ? [] : fetchTitles(kept).then(() => localized(kept))),
   };
 }
 
@@ -112,20 +114,21 @@ function updateNote(st: Status): string {
 
 /** «Історія» on Home (back at the user's request, 0.19.2): holding OK removes a title. */
 function historyRow(): Row | null {
-  const list = historyCards();
-  if (!list.length) return null;
+  const kept = historyCards().slice(0, 40);
+  if (!kept.length) return null;
   return {
     title: t('Історія'),
+    kept,
     all: () => openSection('history'),
     hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
-    load: async (page = 1) => (page > 1 ? [] : list.slice(0, 40)),
+    load: async (page = 1) => (page > 1 ? [] : fetchTitles(kept).then(() => historyCards().slice(0, 40))), // read again: a title may have been removed meanwhile
   };
 }
 
 /** Recently played titles, series with the last episode. */
 function historyCards(): Card[] {
   const prog = new Map(progressList().map((p) => [p.card.type + p.card.id, p]));
-  return history().map((c) => {
+  return localized(history()).map((c) => {
     const p = c.type === 'tv' ? prog.get(c.type + c.id) : undefined;
     const note = p ? [epName(p.label), p.total > 1 ? `${p.watched}/${p.total}` : ''].filter(Boolean).join(' · ') : '';
     return note ? { ...c, note } : c;
@@ -143,11 +146,19 @@ function similarRows(anime: boolean): Row[] {
     seeds.push(c);
   }
   const watched = new Set(progressList().map((p) => p.card.type + p.card.id));
-  return seeds.slice(0, 2).map((seed) => ({
-    title: t('Схожі на: {0}', seed.title),
-    load: async (page = 1) =>
-      (await recommendations(seed, page)).filter((c) => !watched.has(c.type + c.id)),
-  }));
+  return localized(seeds.slice(0, 2)).map((seed) => {
+    const row: Row = {
+      title: t('Схожі на: {0}', seed.title),
+      load: async (page = 1) => {
+        // the name must not hold the row for long
+        const name = Promise.race([fetchTitles([seed]), new Promise((r) => setTimeout(r, 4000))]);
+        const [list] = await Promise.all([recommendations(seed, page), name]);
+        row.title = t('Схожі на: {0}', localized([seed])[0].title);
+        return list.filter((c) => !watched.has(c.type + c.id));
+      },
+    };
+    return row;
+  });
 }
 
 export function noKeyBox() {
@@ -273,7 +284,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
 
   const start = async (i: number) => {
     const r = rows[i];
-    const kept = catalog.includes(r.title) ? keptRow(r.title) : null;
+    const kept = r.kept || (catalog.includes(r.title) ? keptRow(r.title) : null);
     if (kept) lists[i] = kept; // last time's list until the fresh one comes
     pending++;
     try {
@@ -445,5 +456,12 @@ function libraryScreen(active: Section, title: string, src: () => Card[], emptyT
     if (s.lastFocus) focusEl(s.lastFocus);
     else focusFirst(s.el);
   };
+  (async () => {
+    const list = src();
+    for (let i = 0; i < list.length && (!i || s.el.isConnected); i += 40) {
+      await fetchTitles(list.slice(i, i + 40));
+      if (current() === s) s.onShow!();
+    }
+  })();
   return s;
 }

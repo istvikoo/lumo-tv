@@ -17,6 +17,7 @@ import {
   foundEnough, rollAired, searchText, showState,
   type Binding, type Ep, type Offer, type Release, type ShowState,
 } from './releases';
+import { localized } from './titles';
 import { t } from './i18n';
 import { pad } from './core/pad';
 
@@ -410,8 +411,8 @@ async function check(force: boolean) {
   }
 
   const fresh = readyFollows().filter((f) => !had.has(f.card.id + f.target));
-  if (fresh.length === 1) toast(t('🔔 Нова серія: {0} · {1}', fresh[0].card.title, fresh[0].target), 6000);
-  else if (fresh.length) toast(t('🔔 Нові серії: {0}', fresh.map((f) => f.card.title).slice(0, 3).join(', ')), 6000);
+  if (fresh.length === 1) toast(t('🔔 Нова серія: {0} · {1}', localized([fresh[0].card])[0].title, fresh[0].target), 6000);
+  else if (fresh.length) toast(t('🔔 Нові серії: {0}', localized(fresh.map((f) => f.card)).map((c) => c.title).slice(0, 3).join(', ')), 6000);
 }
 
 let soon = 0;
@@ -434,9 +435,12 @@ export function installFollows() {
 /** Sort order on the Updates screen. */
 export const STATUS_ORDER: Status['kind'][] = ['ready', 'alt', 'choose', 'own', 'wait', 'soon', 'sleep', 'done'];
 
+/** For the screens only: the cards have this device's names (titles.ts) and must not be saved back. */
 export function sortedFollows(): { f: Follow; st: Status }[] {
-  return follows()
-    .map((raw) => ({ f: settle(raw), st: statusOf(raw) }))
+  const list = follows();
+  const cards = localized(list.map((f) => f.card));
+  return list
+    .map((raw, i) => ({ f: { ...settle(raw), card: cards[i] }, st: statusOf(raw) }))
     .sort((a, b) => {
       const k = STATUS_ORDER.indexOf(a.st.kind) - STATUS_ORDER.indexOf(b.st.kind);
       if (k) return k;
