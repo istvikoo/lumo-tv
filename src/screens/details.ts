@@ -249,7 +249,8 @@ async function load(s: Screen, c: Card, resume = false) {
   s.el.innerHTML = '';
   // the remote on the posters hides the rest of the page (nav.ts); a mouse brings it back
   const unhide = (e: MouseEvent) => {
-    if (e.type === 'wheel' || e.movementX || e.movementY) (e.currentTarget as HTMLElement).classList.remove('in-rows');
+    const wheel = e instanceof WheelEvent && Math.abs(e.deltaY) > Math.abs(e.deltaX);
+    if (wheel || ((e.movementX || e.movementY) && !(e.target as HTMLElement).closest('.details-rows'))) (e.currentTarget as HTMLElement).classList.remove('in-rows');
   };
   s.el.appendChild(
     h(
