@@ -248,14 +248,14 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); animation: arrive 0.3s ease; }
 .fly { position: absolute; z-index: 1; top: 5rem; left: 5rem; width: 22rem; height: 33rem; border-radius: 1rem; object-fit: cover; transform-origin: 0 0; will-change: transform; }
 .flown > .loader { position: relative; animation: arrive 0.3s ease 0.6s both; }
-.landed .details-info { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* 0.1 s: drawn unseen first */
+.landed .details-info, .landed .details-more { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* 0.1 s: drawn unseen first */
 .landed .backdrop { animation: arrive 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; }
 .details-rows > .arriving { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* then the posters below (details.ts) */
 .screen.details.leaving { animation: leave 0.22s ease forwards; pointer-events: none; }
 /* Back from the player (ui/buffering.ts): the same order out of the dark */
 .emerging .details-poster { animation: arrive 0.6s cubic-bezier(.4,0,.3,1) 0.3s both; }
 .emerging .backdrop { animation: arrive 0.8s cubic-bezier(.4,0,.3,1) 0.6s both; }
-.emerging .details-info { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.8s both; }
+.emerging .details-info, .emerging .details-more { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.8s both; }
 .emerging .details-rows > .row { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 1.4s both; }
 /* …and Back: the page fades, the poster flies to its card. 0.06 s: START in ui/fly.ts */
 .screen.details.returning { animation: none; background: none; pointer-events: none; }
@@ -713,9 +713,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-btn.watched { background: none; border-color: var(--bg3); color: var(--muted); }
 .ep-btn.now { border-color: var(--accent); color: var(--accent); }
 .ep-btn.focused { background: var(--focus); border-color: var(--focus); color: var(--bg); }
-.eps-hint { color: var(--muted); font-size: 1.1rem; }
-.eps-hint { margin-left: 1.6rem; }
-.p-macos .eps-hint { display: none; } /* about the OK of a remote */
+.eps-hint { color: var(--muted); font-size: 1.1rem; margin-left: 1.6rem; }
 .seen-mark { color: var(--good); font-weight: 600; margin-left: 1.2rem; }
 .eps-note { font-size: 1.3rem; margin-bottom: 0.9rem; }
 .eps-note .chip { margin-left: 1.2rem; }
@@ -724,6 +722,25 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-part i { display: block; height: 100%; background: var(--accent); }
 .ep-btn.focused .ep-part i { background: var(--bg); }
 .ep-btn.other:not(.focused) { border: 0.15rem dashed var(--accent); }
+
+/* A series on a TV: seasons | episodes in one row across the whole screen, each part turns like a row of posters (16:9). */
+.details-head.wide { flex-wrap: wrap; padding-bottom: 1rem; }
+.wide .details-info { min-width: 0; }
+.wide .overview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
+.m-remote .wide .buttons { margin-top: 1.1rem; }
+.m-remote .wide .buttons .btn { flex: none; margin-right: 0.5rem; margin-bottom: 0; padding: 0.9rem 1rem; }
+.wide .btn.icon svg { display: block; width: 1.5rem; height: 1.5rem; }
+.wide .btn.icon .words, .wide .eps-info { display: none; } /* behind the button «i» */
+.wide .btn.icon.on:not(.focused) { box-shadow: inset 0 0 0 0.2rem var(--accent); }
+.details-more { flex: 0 0 100%; min-width: 0; margin-top: 2.4rem; }
+.details-more .eps { display: flex; align-items: stretch; margin: 0 -5rem 1rem; } /* to the edges of the screen, like the posters below */
+.details-more .eps-head { display: none; }
+.details-more .eps-strip { flex: 1 1 0; min-width: 0; overflow: hidden; padding: 0 5rem 0 1.6rem; border-left: 0.2rem solid rgba(139,146,163,0.5); }
+.details-more .eps-seasons, .details-more .eps-all { flex: 0 0 auto; max-width: 42rem; padding: 0 0.9rem 0 5rem; border-left: 0; }
+.details-more .eps-all { margin-left: -0.9rem; padding-left: 0; }
+.details-more .eps-strip > * { flex-wrap: nowrap; align-items: center; height: 4.6rem; }
+.details-more .eps-strip > * > * { flex: none; margin-bottom: 0; }
+.details-more .eps-grid::after { content: ''; flex: none; width: 4rem; } /* the edge on the right: the padding is not scrolled to */
 
 .hint { font-size: 1.2rem; margin: -0.6rem 0 0; }
 
@@ -950,6 +967,8 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .set-back { display: none; }
 .modal-choice { max-height: 82vh; overflow-y: auto; }
 .modal-choice .btn.current { color: var(--accent); }
+.info-row { margin-bottom: 1.6rem; font-size: 1.3rem; line-height: 1.5; overflow-wrap: anywhere; }
+.info-row .muted { font-size: 1.1rem; }
 /* phone: the choices come up from the bottom, near the thumb */
 @media (max-width: 700px) {
   .m-touch .modal-overlay:not(.update-prompt) > .modal-choice { width: 100%; max-width: none; margin-top: auto; border-radius: 2rem 2rem 0 0; }

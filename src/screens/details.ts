@@ -16,6 +16,8 @@ import { openTorrents } from './torrents';
 import { playOffer, openRelease, openTorrent, type Torrent } from './open';
 import { isTicked, toggleTick } from '../ticks';
 import { onHold } from '../input';
+import { askChoice } from '../ui/modal';
+import { isRemote } from '../platforms/detect';
 import { readyLabel, openFollowSettings } from './updates';
 import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
@@ -83,10 +85,11 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   const cast = (d.credits?.cast || []).slice(0, 8).map((p: any) => p.name).join(', ');
   const director = (d.credits?.crew || []).find((p: any) => p.job === 'Director')?.name || (d.created_by || [])[0]?.name;
 
-  const favBtn = h('button', { f: true, class: 'btn', 'data-b': 'fav' }, favLabel(card));
+  const favBtn = h('button', { f: true, class: 'btn icon', 'data-b': 'fav' });
+  iconLabel(favBtn, favLabel(card), isFavorite(card));
   favBtn.onclick = () => {
     const on = toggleFavorite(card);
-    favBtn.textContent = favLabel(card);
+    iconLabel(favBtn, favLabel(card), on);
     toast(on ? t('Додано в закладки') : t('Прибрано з закладок'));
   };
 
@@ -106,7 +109,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           'button',
           {
             f: true,
-            class: 'btn',
+            class: 'btn icon',
             'data-b': 'follow',
             onclick: async () => {
               if (getFollow(card)) return openFollowSettings(card);
@@ -123,15 +126,14 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
               } finally {
                 starting = false;
               }
-              followBtn!.textContent = followLabel(card);
+              relabel();
             },
           },
-          followLabel(card),
         )
       : null;
-  const tv = c.type === 'tv' ? tvInfo(d, card, anime, prog?.label) : null;
   // following may start a moment after the player is closed
-  const relabel = () => void (followBtn && (followBtn.textContent = followLabel(card)));
+  const relabel = () => void (followBtn && iconLabel(followBtn, followLabel(card), !!getFollow(card)));
+  relabel();
   if (followBtn) {
     document.addEventListener('lumo:follows', relabel);
     unsubscribe = () => document.removeEventListener('lumo:follows', relabel);
@@ -163,7 +165,35 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   };
   // showInfo is null for anime: only the episodes of the user's own torrent there
   const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
+  // a TV: the episodes are a strip across the whole screen, under the poster and the text
+  const wide = !film && isRemote();
+  // its second list of seasons is needed only for those without episode buttons; else «Інша роздача» opens the season chosen
+  const bySeason = wide && !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
+  const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label, !wide);
+  if (wide) {
+    eps?.el.querySelector('.eps-grid')!.setAttribute('data-enter-active', '');
+  }
   const buttons = h('div', { class: 'buttons' });
+  if (wide) buttons.setAttribute('data-enter-active', '');
+  /** A TV: what is not written on the page itself. */
+  const about = () => {
+    const rel = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : null;
+    const note = eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
+    const next: Next = prog ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
+    const air = airing(d);
+    const row = (label: string, ...lines: (string | false | undefined)[]) =>
+      lines.some(Boolean) && h('div', { class: 'info-row' }, h('div', { class: 'muted' }, label), lines.map((x) => !!x && h('div', null, x)));
+    const from = eps ? eps.el.querySelector('.eps-info')!.textContent! : prog?.rel ? bindingLabel(bindingOf(prog.rel)) : '';
+    askChoice(card.title, [{ id: 'ok', label: t('Закрити') }], undefined,
+      h('div', { class: 'info-rows' },
+        row(
+          eps?.season() ? t('Роздача · сезон {0}', eps.season()) : t('Роздача'),
+          ...(rel ? [rel.title, from, [rel.size && formatSize(rel.size), rel.seeders && t('Сіди') + ': ' + rel.seeders].filter(Boolean).join(' · ')] : [note || t('Ще не вибрано')]),
+        ),
+        row(t('Дивитися далі'), next.label ? epName(next.label) : !air.next && next.note),
+        row(t('Вихід серій'), air.last, air.next || (air.ended && t('Серіал завершено'))),
+      ));
+  };
   const nextNote = h('div', { class: 'next-note' });
   const seenMark = h('span', { class: 'seen-mark' });
   const movieBtn = autoMovie
@@ -190,13 +220,13 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
     const button = (id: string, label: string, onclick: () => void, hold?: string | null) => {
       const el = h(
         'button',
-        { f: true, class: 'btn' + (main === id ? ' primary' : ''), 'data-b': id, 'data-autofocus': main === id ? '' : null, onclick },
+        { f: true, class: 'btn' + (main === id ? ' primary active' : ''), 'data-b': id, 'data-autofocus': main === id ? '' : null, onclick },
         label,
       );
       return hold === undefined ? el : onHold(el, () => tick(hold));
     };
     const list = [
-      ready ? button('ready', readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
+      ready ? button('ready', wide ? '▶ ' + ready.ep : readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
       prog
         ? button(
             'prog',
@@ -211,7 +241,8 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         ? button('again', t('↺ Ще раз · ') + epName(prog.label), () => replay(s, card, prog), prog.label)
         : null,
       movieBtn,
-      button('find', prog ? t('Інша роздача') : t('▶ Торренти'), () => openTorrents(card), film && main === 'find' ? null : undefined),
+      wide ? h('button', { f: true, class: 'btn icon', 'data-b': 'info', 'aria-label': t('Інформація'), onclick: about, html: INFO_ICON }) : null,
+      button('find', prog ? t('Інша роздача') : t('▶ Торренти'), () => openTorrents(card, undefined, bySeason ? { season: eps!.season() } : {}), film && main === 'find' ? null : undefined),
       followBtn,
       favBtn,
     ];
@@ -271,7 +302,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',
-        { class: 'details-head' },
+        { class: 'details-head' + (wide ? ' wide' : '') },
         h(
           'div',
           { class: 'details-poster', style: flown ? `background: center / cover url("${flown}")` : null },
@@ -296,14 +327,15 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
           cast ? h('div', { class: 'credits' }, h('b', null, t('У ролях: ')), cast) : null,
           buttons,
           pickNote,
-          nextNote,
-          eps?.el,
-          tv,
+          wide ? null : nextNote,
+          wide ? null : [eps?.el, tv],
         ),
+        wide ? h('div', { class: 'details-more' }, eps?.el, tv) : null,
       ),
       rows,
     ),
   );
+  if (wide) eps?.reveal();
   contentReady(s);
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
@@ -525,7 +557,7 @@ function episodesBlock(
     })();
   };
 
-  return episodesEl({
+  const block = episodesEl({
     labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
     watched: seen,
     part: (label) => {
@@ -551,6 +583,15 @@ function episodesBlock(
     },
     onFocusLost: () => focusFirst(s.el),
   });
+  return block && {
+    ...block,
+    /** what the open season is played from: by the episode to watch, else by its first one */
+    release: (): Partial<Offer> | null => {
+      const label = (block.el.querySelector('.ep-btn.now') || block.el.querySelector('.ep-btn'))?.getAttribute('data-ep');
+      if (!label) return null;
+      return prog && own.includes(label) ? { ...prog.rel, title: prog.torrent } : found.get(label)?.offer || null;
+    },
+  };
 }
 
 function followLabel(c: Card) {
@@ -561,16 +602,40 @@ function favLabel(c: Card) {
   return isFavorite(c) ? t('★ У закладках') : t('☆ В закладки');
 }
 
-/** Series block: last / next episode and one chip per season → torrent search "Show S03". */
-function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel?: string): HTMLElement | null {
-  const seasons = (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);
-  if (!seasons.length) return null;
+const INFO_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7v.01"/></svg>';
+
+/** «☆ В закладки»: a TV shows only the icon. */
+function iconLabel(btn: HTMLElement, label: string, on: boolean) {
+  const [icon, ...words] = label.split(' ');
+  btn.innerHTML = '';
+  btn.appendChild(document.createTextNode(icon));
+  btn.appendChild(h('span', { class: 'words' }, ' ' + words.join(' ')));
+  btn.setAttribute('aria-label', words.join(' '));
+  btn.classList.toggle('on', on);
+}
+
+const realSeasons = (d: any): any[] => (d.seasons || []).filter((x: any) => x.season_number > 0 && x.episode_count > 0);
+
+/** Without those only announced: there is nothing to search for yet. */
+const airedSeasons = (d: any): number[] =>
+  realSeasons(d).map((x) => x.season_number).filter((n) => n <= (d.last_episode_to_air?.season_number ?? Infinity));
+
+function airing(d: any) {
   const last = d.last_episode_to_air;
   const nx = d.next_episode_to_air;
-  const facts: string[] = [];
-  if (last) facts.push(t('Остання серія: S{0}E{1} · {2}', pad(last.season_number), pad(last.episode_number), ukDate(last.air_date)));
-  if (nx) facts.push(t('Нова: S{0}E{1} · {2}', pad(nx.season_number), pad(nx.episode_number), ukDate(nx.air_date)));
-  else if (d.status === 'Ended' || d.status === 'Canceled') facts.push(t('Серіал завершено'));
+  return {
+    last: last ? t('Остання серія: S{0}E{1} · {2}', pad(last.season_number), pad(last.episode_number), ukDate(last.air_date)) : '',
+    next: nx ? t('Нова: S{0}E{1} · {2}', pad(nx.season_number), pad(nx.episode_number), ukDate(nx.air_date)) : '',
+    ended: !nx && (d.status === 'Ended' || d.status === 'Canceled'),
+  };
+}
+
+/** Series block: last / next episode (`dates`: a TV has them behind the button «i») and one chip per season → torrent search "Show S03". */
+function tvInfo(d: any, card: Card, anime: Anime | null, watchingLabel: string | undefined, dates: boolean): HTMLElement | null {
+  const seasons = realSeasons(d);
+  if (!seasons.length) return null;
+  const { last, next, ended } = airing(d);
+  const facts = dates ? [last, next || (ended && t('Серіал завершено'))].filter(Boolean) : [];
   const current = watchingLabel ? +(/^S(\d+)/.exec(watchingLabel)?.[1] || 0) : 0;
   return h(
     'div',

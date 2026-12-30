@@ -149,6 +149,70 @@ app.whenReady().then(async () => {
     const right = go('right', 13), left = go('left', 13);
     return [right, left, scroll.scrollLeft];
   })()`), [[6, 12], [11, 5], 0]);
+  // A series on a 16:9 TV: seasons | episodes in one row on the first screen, so the page stands still. "Down" gets to the
+  // episode to watch, "left" from the first one to the open season, however far the seasons are scrolled; both turn like the posters do.
+  win.setContentSize(1280, 720);
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    while (innerHeight !== 720) await new Promise(r => setTimeout(r, 20));
+    document.documentElement.className = 'p-android m-remote economy';
+    const many = (n, cls, on) => Array.from({ length: n }, (_, i) => '<div tabindex="0" class="f ' + cls + (i === on ? ' active' : '') + '">' + (cls === 'chip' ? 'Season ' : '') + (i + 1) + '</div>').join('');
+    document.body.innerHTML = '<div class="screen details"><div class="details-scroll"><div class="details-head wide"><div class="details-poster"></div>' +
+      '<div class="details-info"><h1>Show</h1><p class="overview">' + 'word '.repeat(300) + '</p><div class="buttons"><button class="btn f">Play</button></div></div>' +
+      '<div class="details-more"><div class="eps"><div class="eps-head"><b>Episodes</b></div><div class="eps-strip eps-seasons"><div class="chips">' + many(38, 'chip', 19) + '</div></div>' +
+      '<div class="eps-strip"><div class="eps-grid">' + many(24, 'ep-btn', 2) + '</div></div></div></div></div><div style="height:3000px"></div></div></div>';
+    const root = document.querySelector('.details'), scroll = document.querySelector('.details-scroll'), strips = [...document.querySelectorAll('.eps-strip')];
+    const shown = () => {
+      const r = document.activeElement.getBoundingClientRect(), p = document.activeElement.closest('.eps-strip').getBoundingClientRect();
+      return r.left >= p.left - 1 && r.right <= p.right + 1 && r.top >= 0 && r.bottom <= innerHeight;
+    };
+    const at = () => document.activeElement.textContent;
+    let seen = true;
+    const go = (dir, n) => {
+      let turns = 0;
+      for (let i = 0; i < n; i++) {
+        const was = strips.map(x => x.scrollLeft).join();
+        nav.move(root, dir);
+        if (strips.map(x => x.scrollLeft).join() !== was) turns++;
+        seen = seen && shown();
+      }
+      return [at(), turns];
+    };
+    nav.focusFirst(root);
+    const down = go('down', 1), end = go('right', 21), first = go('left', 23)[0], season = go('left', 1)[0], last = go('right', 18)[0], back = go('right', 1)[0];
+    nav.move(root, 'up');
+    const boxes = strips.map(x => x.getBoundingClientRect());
+    return [down[0], end[0], end[1] > 0 && end[1] < 4, first, season, last, back, at(), seen, scroll.scrollTop, boxes[0].top === boxes[1].top && boxes[0].right <= boxes[1].left + 1];
+  })()`), ['3', '24', true, '1', 'Season 20', 'Season 38', '3', 'Play', true, 0, true]);
+  win.setContentSize(1280, 800);
+  // Episodes known at once (searched for before): the row is filled before it is on the page.
+  const episodes = buildSync({
+    entryPoints: ['src/ui/episodes.ts'], bundle: true, globalName: 'episodes', write: false, define: { 'import.meta.env': '{}' },
+  }).outputFiles[0].text;
+  await page.executeJavaScript(episodes + '\nvoid 0');
+  assert.deepEqual(await page.executeJavaScript(`(() => {
+    const got = episodes.episodesEl({ labels: [], watched: () => [], part: () => 0, tick() {}, last: '', info: '', play() {}, onFocusLost() {},
+      more: { seasons: [1, 2], start: 2, load: () => ({ labels: ['S02E01', 'S02E02'], other: [], info: 'Toloka' }) } });
+    return [got.el.querySelectorAll('.ep-btn').length, got.el.querySelector('.eps-info').textContent, got.season(), got.seasons];
+  })()`), [2, 'Toloka', 2, [1, 2]]);
+  // A TV with more than two seasons: the open one, the next one and «>» with the list of all; a season chosen there leads to its episodes.
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    document.documentElement.className = 'p-android m-remote economy';
+    const got = episodes.episodesEl({ labels: [], watched: () => [], part: () => 0, tick() {}, last: '', info: '', play() {}, onFocusLost() {},
+      more: { seasons: [1, 2, 3, 4, 5], start: 5, load: s => ({ labels: ['S0' + s + 'E01', 'S0' + s + 'E02'], other: [], info: '' }) } });
+    document.body.innerHTML = '<div class="screen details"><div class="details-head wide"><div class="details-more"></div></div></div>';
+    const root = document.querySelector('.details');
+    document.querySelector('.details-more').append(got.el);
+    const row = () => [...got.el.querySelectorAll('.chip')].map(x => x.textContent.replace(/\\D*(\\d+)/, '$1') + (x.matches('.active') ? '*' : ''));
+    const before = row();
+    got.el.querySelector('.ep-btn').focus();
+    nav.move(root, 'left');
+    const more = document.activeElement.textContent;
+    document.activeElement.click();
+    const list = [...document.querySelectorAll('.modal-choice .btn')];
+    list[1].click();
+    await new Promise(r => setTimeout(r, 20));
+    return [before, more, list.length, row(), got.season(), document.activeElement.dataset.ep, !document.querySelector('.modal-choice')];
+  })()`), [['4', '5*', '>'], '>', 5, ['2*', '3', '>'], 2, 'S02E01', true]);
   // Opening a title: the poster starts where the card's is and lands where the page has its own; Back brings the card back.
   const flight = buildSync({
     stdin: { contents: "export * from './src/ui/fly'; export * from './src/router';", resolveDir: process.cwd(), loader: 'ts' },

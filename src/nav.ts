@@ -144,6 +144,17 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   }
   const horizontal = dir === 'left' || dir === 'right';
 
+  // a TV: seasons | episodes, two strips side by side. What is scrolled away in one lies under the other, so by order, not by place
+  const strip = horizontal && cur.closest('.wide .eps-strip');
+  if (strip) {
+    const beside = (x: Element) => (dir === 'left' ? x.previousElementSibling : x.nextElementSibling);
+    const next = beside(cur);
+    const other = beside(strip);
+    const to = next?.matches('.f') ? (next as HTMLElement) : other?.querySelector<HTMLElement>('.f.active') || other?.querySelector<HTMLElement>('.f');
+    if (to) focusEl(to, true);
+    return !!to;
+  }
+
   const all = rowAll(cur, dir);
   if (all) {
     focusEl(all, true);
@@ -251,6 +262,9 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   const group = target.closest<HTMLElement>('[data-enter-active]');
   if (group && !group.contains(cur) && (!horizontal || group.dataset.enterActive === 'all'))
     target = group.querySelector<HTMLElement>('.f.active') || target;
+  // from above or below: the episode to watch, the seasons are on its left
+  const eps = target.closest('.wide .eps');
+  if (eps && !eps.contains(cur)) target = eps.querySelector<HTMLElement>('.ep-btn.active') || eps.querySelector<HTMLElement>('.ep-btn') || target;
   focusEl(target, true);
   return true;
 }
@@ -496,7 +510,7 @@ export function stopRowGlide(row: HTMLElement) {
 
 type Span = Pick<DOMRect, 'left' | 'width'>;
 
-/** The remote: a row stands still while the card is on the screen, then a whole screen of cards comes in one go. */
+/** The remote: a row (of episodes too) stands still while the card is on the screen, then a whole screen of cards comes in one go. */
 function turnPage(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, smooth: boolean) {
   const track = el.parentElement!;
   const off = liftOff(track, 'scrollLeft');
@@ -519,7 +533,7 @@ function turnPage(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, smooth: bo
 }
 
 function revealHorizontal(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, smooth: boolean) {
-  if (el.matches('.m-remote .row-track > *')) return turnPage(p, el, r, pr, smooth);
+  if (el.matches('.m-remote .row-track > *, .m-remote .wide .eps-strip > * > .f')) return turnPage(p, el, r, pr, smooth);
   const m = Math.min(pr.width * 0.08, 80);
   const left = r.left - pr.left + p.scrollLeft;
   const from = goal(p, 'scrollLeft');
@@ -577,7 +591,8 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
         lift(p, inner!, 'scrollTop', Math.max(0, Math.min(at + end, at + box.top - pr.top - (pr.height - box.height) / 2)), off);
         continue;
       }
-      const m = Math.min(pr.height * 0.15, 140);
+      // a TV has all the episodes of a season on the first screen: no need to move it for a wide margin
+      const m = el.closest('.wide > .details-more') ? pr.height * 0.03 : Math.min(pr.height * 0.15, 140);
       const top = r.top - off - pr.top + p.scrollTop;
       const from = goal(p, 'scrollTop');
       let to = from;

@@ -17,3 +17,5 @@ export function inputLayout(mode: string, coarse: boolean) {
 
 /** The touch layout is on (platform.ts sets the class). */
 export const isTouch = () => document.documentElement.classList.contains('m-touch');
+/** The layout for a TV remote is on: not touch, not a computer. */
+export const isRemote = () => document.documentElement.classList.contains('m-remote');

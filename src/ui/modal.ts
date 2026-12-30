@@ -60,6 +60,8 @@ export function askChoice<T extends string>(
   items: { id: T; label: string }[],
   /** marked and focused (a setting's current value) */
   current?: T,
+  /** what to read above the buttons */
+  body?: HTMLElement,
 ): Promise<T | null> {
   return new Promise((resolve) => {
     const prev = document.activeElement as HTMLElement | null;
@@ -73,6 +75,7 @@ export function askChoice<T extends string>(
       'div',
       { class: 'modal modal-choice' },
       h('div', { class: 'modal-title' }, title),
+      body,
       items.map((x) =>
         h('button', { f: true, class: 'btn' + (x.id === current ? ' current' : ''), onclick: () => done(x.id) }, (x.id === current ? '✓ ' : '') + x.label),
       ),

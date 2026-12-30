@@ -1,9 +1,10 @@
 // Episode buttons on a series page: what is in the torrent the user watches, plus seasons
 // that are searched only when they are opened (see episodesBlock in screens/details.ts).
-import { isTouch } from '../platforms/detect';
+import { isRemote, isTouch } from '../platforms/detect';
 import { h } from './dom';
 import { chips } from './field';
-import { focusEl } from '../nav';
+import { askChoice } from './modal';
+import { focusEl, scrollRowTo } from '../nav';
 import { onHold } from '../input';
 import { epName } from '../episodes';
 import { epCompare, epLabel, parseEp, type Ep } from '../releases';
@@ -54,7 +55,16 @@ export function episodesEl(opts: {
   more?: { seasons: number[]; start: number; load: (season: number, mode: LoadMode) => Loaded | Promise<Loaded> };
   /** the focused element is gone and there is no other one here */
   onFocusLost: () => void;
-}): { el: HTMLElement; refresh: () => void } | null {
+}): {
+  el: HTMLElement;
+  /** all the seasons there are buttons for */
+  seasons: number[];
+  /** the open one */
+  season: () => number;
+  /** TV, one row each: bring the open season and the episode to watch into view */
+  reveal: () => void;
+  refresh: () => void;
+} | null {
   const eps = toEps(opts.labels);
   const more = opts.more?.seasons.length ? opts.more : null;
   if (!more && eps.length < 2) return null; // a single episode already has its own button
@@ -86,7 +96,7 @@ export function episodesEl(opts: {
     groups.find((g) => g.s === more?.start) ||
     groups[0];
 
-  const info = h('span', { class: 'muted' });
+  const info = h('span', { class: 'muted eps-info' });
   const grid = h('div', { class: 'eps-grid' });
   let tallest = 0;
 
@@ -120,7 +130,7 @@ export function episodesEl(opts: {
         'div',
         {
           f: true,
-          class: 'ep-btn' + (x.s ? '' : ' extra') + (seen(x) ? ' watched' : '') + (x === current ? ' now' : '') + (group.other.includes(ep) ? ' other' : ''),
+          class: 'ep-btn' + (x.s ? '' : ' extra') + (seen(x) ? ' watched' : '') + (x === current ? ' now active' : '') + (group.other.includes(ep) ? ' other' : ''),
           title: epName(ep),
           'data-ep': ep,
           onclick: () => opts.play(ep),
@@ -138,6 +148,19 @@ export function episodesEl(opts: {
     else opts.onFocusLost();
   };
 
+  const reveal = (...rows: (HTMLElement | null)[]) => {
+    for (const row of rows) {
+      const x = row?.querySelector<HTMLElement>('.active') || (row?.firstElementChild as HTMLElement | null);
+      if (row?.parentElement && x) scrollRowTo(row.parentElement, x.offsetLeft - row.offsetLeft - row.clientWidth / 2, false);
+    }
+  };
+
+  /** A TV has the seasons beside the episodes: a season that was chosen leads to them, not past all the other seasons. */
+  const enter = () => {
+    const x = grid.querySelector<HTMLElement>('.ep-btn.active') || grid.querySelector<HTMLElement>('.ep-btn');
+    if (x && isRemote() && document.activeElement?.matches('.chip.active') && seasons?.contains(document.activeElement)) focusEl(x, true);
+  };
+
   /** Searches for a season; the answer is drawn only if that season is still open. */
   function load(g: Group, mode: LoadMode) {
     const done = (r: Loaded) => {
@@ -150,6 +173,7 @@ export function episodesEl(opts: {
     if (!(r instanceof Promise)) {
       done(r);
       if (g === group) fill();
+      reveal(grid);
       return;
     }
     g.state = 'loading';
@@ -162,30 +186,58 @@ export function episodesEl(opts: {
     };
     r.then(done, failed)
       .then(() => {
-        if (g === group) fill();
+        if (g !== group) return;
+        const inside = grid.contains(document.activeElement);
+        fill();
+        if (!inside) reveal(grid);
+        if (mode === 'open') enter();
       });
   }
 
+  const select = (id: string) => {
+    group = groups.find((g) => g.id === id)!;
+    if (group.state === 'idle') load(group, 'open');
+    else {
+      fill();
+      reveal(grid);
+    }
+    Promise.resolve().then(enter); // the chosen season gets the focus first
+  };
+  // a TV shows two seasons, the open one among them; all of them are in a list behind «>»
+  const few = isRemote() && groups.length > 2;
+  const seasonChips = () => {
+    const i = Math.min(groups.indexOf(group), groups.length - 2);
+    const row = chips(few ? groups.slice(i, i + 2) : groups, () => group.id, select);
+    row.setAttribute('data-enter-active', '');
+    return row;
+  };
+  let seasons = groups.length > 1 ? seasonChips() : null;
+  const choose = async () => {
+    const id = await askChoice(t('Усі сезони'), groups, group.id);
+    if (!id) return;
+    select(id);
+    const row = seasonChips();
+    seasons!.replaceWith(row);
+    seasons = row;
+    focusEl(row.querySelector<HTMLElement>('.active')!);
+  };
   if (group.state === 'idle') load(group, 'auto');
   else fill();
-  const seasons =
-    groups.length > 1
-      ? chips(groups, () => group.id, (id) => {
-          group = groups.find((g) => g.id === id)!;
-          if (group.state === 'idle') load(group, 'open');
-          else fill();
-        })
-      : null;
-  seasons?.setAttribute('data-enter-active', '');
   const el = h(
     'div',
     { class: 'eps' },
-    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, h('span', { class: 'eps-hint' }, isTouch() ? t('Утримуй серію — ✓') : t('Утримуй OK — ✓'))),
-    seasons,
-    grid,
+    h('div', { class: 'eps-head' }, h('b', null, t('Серії')), info, isTouch() ? h('span', { class: 'eps-hint' }, t('Утримуй серію — ✓')) : null),
+    seasons
+      ? h('div', { class: 'eps-strip eps-seasons' }, seasons)
+      : isRemote() && h('div', { class: 'eps-strip eps-seasons' }, h('div', { class: 'chips' }, h('div', { class: 'chip active' }, group.label))),
+    few && h('div', { class: 'eps-strip eps-all' }, h('div', { class: 'chips' }, h('div', { f: true, class: 'chip', 'aria-label': t('Усі сезони'), onclick: choose }, '>'))),
+    h('div', { class: 'eps-strip' }, grid),
   );
   return {
     el,
+    seasons: groups.map((g) => g.s),
+    season: () => group.s,
+    reveal: () => reveal(seasons, grid),
     /** The ticks have changed. */
     refresh: () => {
       watched = opts.watched();
