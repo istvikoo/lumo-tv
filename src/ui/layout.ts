@@ -178,25 +178,27 @@ export function withMenu(active: Section, content: HTMLElement): HTMLElement {
   const menu: HTMLElement = h(
     'nav',
     { class: 'menu' },
-    h('div', { class: 'logo' }, 'Lumo'),
-    menuItems().map(([id, label]) => {
-      const item: HTMLElement = h(
-        'div',
-        {
-          f: true,
-          'data-id': id,
-          class: `menu-item m-${id}` + (id === active ? ' active' : '') + (bar.includes(id) ? ' in-bar' : ' in-more'),
-          style: bar.includes(id) ? `--bar-order: ${bar.indexOf(id)}` : null,
-          onclick: () => openSection(id),
-        },
-        icon(id),
-        id === 'updates' ? badge : null,
-        h('span', { class: 'label' }, label),
-      );
-      // moved with ↑ ↓ of a remote: a finger has nothing to do it with
-      return onHold(item, () => isTouch() || moveItem(menu, item));
-    }),
-    more,
+    h('div', { class: 'menu-in' }, // ready at its full width behind the edge of the closed menu (styles.css)
+      h('div', { class: 'logo' }, 'Lumo'),
+      menuItems().map(([id, label]) => {
+        const item: HTMLElement = h(
+          'div',
+          {
+            f: true,
+            'data-id': id,
+            class: `menu-item m-${id}` + (id === active ? ' active' : '') + (bar.includes(id) ? ' in-bar' : ' in-more'),
+            style: bar.includes(id) ? `--bar-order: ${bar.indexOf(id)}` : null,
+            onclick: () => openSection(id),
+          },
+          icon(id),
+          id === 'updates' ? badge : null,
+          h('span', { class: 'label' }, label),
+        );
+        // moved with ↑ ↓ of a remote: a finger has nothing to do it with
+        return onHold(item, () => isTouch() || moveItem(menu, item));
+      }),
+      more,
+    ),
   );
   content.classList.add('content');
   return h('div', { class: 'with-menu' }, menu, content);

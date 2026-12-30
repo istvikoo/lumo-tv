@@ -258,7 +258,7 @@ export function settingsScreen(): Screen {
     out.push(note(t('Позначки 4K, FHD, HD, SD — найкраща знайдена роздача; TC, TS, CAM — запис з кінотеатру. Додаткових запитів немає.')));
     if (!economy() && !isTouch()) {
       out.push(toggleRow(t('Фон у колір постера'), 'posterTint'));
-      out.push(note(t('Зупинись на постері — за секунду фон набуде його кольору.')));
+      out.push(note(t('Зупинись на постері — за дві секунди фон набуде його кольору.')));
     }
     if (!isTouch() || menuMoved()) out.push(sub(t('Меню')));
     if (menuMoved())

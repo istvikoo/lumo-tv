@@ -62,6 +62,7 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
   background-size: 100% 100vh;
   background-position: bottom;
 }
+.menu-in { display: contents; }
 .menu.open { width: 20rem; box-shadow: 1rem 0 3rem rgba(0,0,0,0.6); }
 .logo { font-weight: 800; font-size: 1.6rem; color: var(--accent); padding: 0 0 2rem; width: 18.4rem; text-align: center; white-space: nowrap; overflow: hidden; } /* the width of the open menu: it must not slide while that opens */
 .menu-item {
@@ -801,16 +802,34 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
 .m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
 /* The side menu open: it glides out like the rows and what is behind it is dimmed (rows one by one, they are layers already). */
-.m-remote:not(.economy) .menu { transition: width 0.42s cubic-bezier(.35,0,.1,1); }
-.m-remote:not(.economy) .with-menu > .content:not(.rows), .m-remote:not(.economy) .rows-in > :not(.row) { transition: opacity 0.3s ease; }
-.m-remote:not(.economy) .menu.open ~ .content:not(.rows), .m-remote:not(.economy) .menu.open ~ .rows .rows-in > * { opacity: 0.3; }
+/* Laid out and drawn open from the start, so nothing is drawn or measured on the way: the menu slides from behind the
+   left edge and its inside slides the other way by as much, so only the edge is seen moving. Same time and curve for both. */
+.m-remote:not(.economy) .menu { width: 20rem; transform: translateX(-14rem); box-shadow: none; }
+.m-remote:not(.economy) .menu-in { display: block; height: 100%; transform: translateX(14rem); }
+.m-remote:not(.economy) .menu, .m-remote:not(.economy) .menu-in { transition: transform 0.42s cubic-bezier(.35,0,.1,1); will-change: transform; }
+.m-remote:not(.economy) .menu.open, .m-remote:not(.economy) .menu.open > .menu-in { transform: translateX(0); }
+.m-remote:not(.economy) .menu .label, .m-remote:not(.economy) .menu .logo { opacity: 1; transition: none; }
+/* what covers the posters under the labels goes with the inside */
+html.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu::before { content: none; }
+.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu-in::before {
+  content: ''; position: absolute; z-index: -1; top: -2rem; bottom: -2rem; left: 5.2rem; width: 14rem;
+  background: linear-gradient(rgba(0,0,0,.24), rgba(0,0,0,.24)), var(--menu-backdrop, linear-gradient(var(--bg), var(--bg)));
+  background-size: 100% 100vh; background-position: bottom;
+}
+/* for the remote an item is as wide as its icon (nav.ts measures it), its frame is as wide as the open menu */
+.m-remote:not(.economy) .menu-item { width: 4.4rem; background: none; box-shadow: none; transition: none; }
+.m-remote:not(.economy) .menu-item .icon { margin-right: 2rem; } /* the names begin beyond the edge of the closed menu */
+.m-remote:not(.economy) .menu-item::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 18.4rem; border-radius: 0.8rem; }
+.m-remote:not(.economy) .menu-item.focused::before { background: var(--text); }
+.m-remote:not(.economy) .menu-item.moving::before { background: var(--accent); }
+.m-remote:not(.economy) .with-menu > .content:not(.rows), .m-remote:not(.economy) .rows-in > .no-ts { transition: opacity 0.3s ease; }
+/* by class, never `*`: with it the browser went through every element of the page as the menu opened (35-59 ms on a Mi TV) */
+.m-remote:not(.economy) .menu.open ~ .content:not(.rows), .m-remote:not(.economy) .menu.open ~ .rows .rows-in > .row,
+.m-remote:not(.economy) .menu.open ~ .rows .rows-in > .no-ts { opacity: 0.3; }
 .p-android.m-remote:not(.economy) .with-menu > .content:not(.rows) { will-change: opacity; }
 /* There the whole block is the layer: one more inside it was drawn again as the block began to grow (50 ms on a Mi TV). */
 .details-rows .row-scroll { will-change: auto; }
-/* Only promote the strip during horizontal navigation. Promoting each row
-   on the way down costs frames on Android TV. */
-html:not(.p-windows):not(.m-touch):not(.economy) .card.focused,
-.p-android.m-remote:not(.economy) .row-track.traversing > .card { will-change: transform; }
+html:not(.p-windows):not(.m-touch):not(.economy) .card.focused { will-change: transform; }
 .p-android.m-remote .tint { contain: strict; isolation: isolate; }
 .btn, .chip, .field, .titem, .ep-btn, .key, .menu-item, .upd-card {
   transition: background-color 0.16s, border-color 0.16s, color 0.16s, transform 0.16s var(--ease);

@@ -46,8 +46,6 @@ export function mark(el: HTMLElement | null) {
   const before = marked;
   if (marked && marked !== el) marked.classList.remove('focused');
   marked = el && el.classList.contains('f') ? el : null;
-  if (before?.parentElement && before.parentElement !== marked?.parentElement)
-    before.parentElement.classList.remove('traversing');
   if (marked !== before) tintFocus(marked);
   if (marked && !marked.matches('.menu-item')) fromRows = marked.matches('.m-remote .rows .row-track > .f') ? marked : null;
   if (!finger()) marked?.classList.add('focused');
@@ -82,7 +80,14 @@ export function restEl(el: HTMLElement) {
   mark(el);
 }
 
+/** Keys come faster than a row takes to move: the movement must not fall behind the focus. */
+let quick = false;
+let lastMove = -Infinity;
+
 export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
+  const now = performance.now();
+  quick = now - lastMove < 300;
+  lastMove = now;
   const cur = document.activeElement as HTMLElement | null;
   if (!cur || !root.contains(cur) || !cur.classList.contains('f')) {
     focusFirst(root, dir === 'left' && !repeat);
@@ -103,7 +108,6 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
       const scroller = next.closest<HTMLElement>('.rows .row > .row-scroll');
       if (scroller) {
         revealHorizontal(scroller, next, next.getBoundingClientRect(), scroller.getBoundingClientRect(), true);
-        next.parentElement?.classList.add('traversing');
         next.focus({ preventScroll: true });
         mark(next);
       } else focusEl(next, true);
@@ -441,15 +445,27 @@ function lift(p: HTMLElement, inner: HTMLElement, axis: Axis, to: number, off: n
   const from = p[axis];
   glides[axis].delete(p);
   if (Math.abs(to - from) < 1) return;
-  lifts.get(inner)?.cancel(); // first: a shifted layer would make the scroller longer
+  const run = lifts.get(inner);
+  if (off && run) {
+    // where it is going to be seen when the new movement starts; what is on the screen is ahead of this thread
+    run.currentTime = performance.now() - Number(run.startTime ?? performance.now()) + 30;
+    off = liftOff(inner, axis);
+  }
+  run?.cancel(); // before the scroll: a shifted layer would make the scroller longer
   p[axis] = to;
+  let shift = off + p[axis] - from;
+  if (quick) {
+    const most = (axis === 'scrollTop' ? p.clientHeight : p.clientWidth) * 0.6; // the focus stays on the screen
+    shift = Math.max(-most, Math.min(most, shift));
+  }
   const at = (px: number) => ({ transform: axis === 'scrollTop' ? `translateY(${px}px)` : `translateX(${px}px)` });
   lifts.set(
     inner,
     inner.animate(
-      [at(off + p[axis] - from), at(0)],
-      // on the move already: no gentle start again, so holding a key gives one movement
-      { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
+      [at(shift), at(0)],
+      // in a hurry: at once and shorter, without a gentle start for every row
+      quick ? { duration: 240, easing: 'cubic-bezier(.33,1,.68,1)' }
+        : { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
     ),
   );
 }
@@ -540,7 +556,7 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
         const pad = parseFloat(getComputedStyle(rows).paddingLeft);
         const seen = (rows.parentElement!.clientWidth - pad) / (rows.offsetWidth - pad);
         revealHorizontal(p, el, { left: (r.left - pr.left) / s, width: r.width / s }, { left: 0, width: p.offsetWidth * seen }, smooth);
-      } else if (!p.matches('.details-scroll')) revealHorizontal(p, el, r, pr, smooth);
+      } else if (!p.matches('.details-scroll, .menu')) revealHorizontal(p, el, r, pr, smooth);
     }
     if (overflowY && /(auto|scroll|hidden)/.test(st.overflowY)) {
       // On Back keep the grid where the viewer left it, even if the poster

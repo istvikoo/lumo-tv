@@ -112,15 +112,18 @@ app.whenReady().then(async () => {
     const turn = Math.abs(seen() - way) < 40; // a new target on the way: no jump
     settled();
     const third = [middle(3), lit()];
-    for (let i = 0; i < 9; i++) nav.move(root, 'down');
+    // in a hurry: the focus stays on the screen
+    for (let i = 0; i < 3; i++) nav.move(root, 'down');
+    const r = document.activeElement.getBoundingClientRect(), near = r.bottom > 0 && r.top < innerHeight;
+    for (let i = 0; i < 6; i++) nav.move(root, 'down');
     settled();
     const end = [Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop), lit()];
     nav.focusEl(document.querySelector('.menu-item'));
     rows.forEach(r => r.getAnimations().forEach(a => a.finish()));
     const behind = rows.every(r => getComputedStyle(r).opacity === '0.3');
     nav.move(root, 'right');
-    return [jump, turn, third, end, behind, document.activeElement.matches('.card') && lit()];
-  })()`), [true, true, [true, '3'], [0, '7'], true, '7']);
+    return [jump, turn, near, third, end, behind, document.activeElement.matches('.card') && lit()];
+  })()`), [true, true, true, [true, '3'], [0, '7'], true, '7']);
   // …and sideways: the row stands still while the card is on the screen, then the next (previous) screen of cards comes in one go.
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-android m-remote';
@@ -168,10 +171,8 @@ app.whenReady().then(async () => {
         nav.move(root, 'down');
         nav.move(root, 'right');
         const right = document.activeElement === tracks[0].children[7];
-        const prepared = tracks[0].classList.contains('traversing');
         nav.move(root, 'down');
-        const released = !root.querySelector('.traversing');
-        return { index, downReads, onAll, back, right, prepared, released };
+        return { index, downReads, onAll, back, right };
       } finally {
         Element.prototype.getBoundingClientRect = geom;
       }
@@ -209,7 +210,6 @@ app.whenReady().then(async () => {
       atStart:true, fresh:true, returned:true, rightEdge:false });
     assert.equal(result.index, 2);
     assert.ok(result.onAll && result.back && result.right);
-    assert.ok(result.prepared && result.released);
     assert.ok(result.downReads < 30, 'Down should not scan all 400 posters');
   }
   const screens = buildSync({
