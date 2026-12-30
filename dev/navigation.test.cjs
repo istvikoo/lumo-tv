@@ -288,7 +288,9 @@ app.whenReady().then(async () => {
       const s = { el: Object.assign(document.createElement('div'), { className: 'details' }) };
       const landing = fly.pushFlying(s), poster = s.el.querySelector('.fly');
       const start = !!poster && near(box(poster), from) && list.style.display === '' && getComputedStyle(s.el).opacity === '1' && getComputedStyle(s.el).animationName === 'none';
-      const got = await landing, landed = poster && box(poster);
+      const got = await landing;
+      if (poster) await Promise.all(poster.getAnimations().map(a => a.finished)); // on a busy computer its clock starts later than the timer
+      const landed = poster && box(poster);
       s.el.innerHTML = '<div class="details-head"><div class="details-poster"></div></div>';
       const end = !poster || near(box(s.el.querySelector('.details-poster')), landed);
       await wait(600);
@@ -733,7 +735,8 @@ app.whenReady().then(async () => {
     input('mouseWheel', 0, { deltaX: -90, deltaY: 0, hasPreciseScrollingDeltas: true, canScroll: true });
     await waitFor("strip().scrollLeft > 0 && $('.details-scroll').scrollTop === 0");
     await new Promise(resolve => setTimeout(resolve, 1000)); // Chromium keeps a gesture with the scroller it began in
-    await run("$('.details-rows').style.minHeight = '3000px'");
+    // the wheel is handled by the compositor: it has to be told of the new height first
+    await run("$('.details-rows').style.minHeight = '3000px'; new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50))))");
     const left = await run('strip().scrollLeft');
     input('mouseWheel', 0, { deltaX: 0, deltaY: -90, hasPreciseScrollingDeltas: true, canScroll: true });
     await waitFor("$('.details-scroll').scrollTop > 0");
