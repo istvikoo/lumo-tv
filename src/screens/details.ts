@@ -7,7 +7,7 @@ import { fixLabel, isAnime, withAnime, type Anime } from '../anime';
 import { aniIdOf, animeOf, isAni } from '../api/anilist';
 import { epName } from '../episodes';
 import { focusEl, focusFirst } from '../nav';
-import { img, cards } from '../api/tmdb';
+import { img, cards, related as relatedTitles } from '../api/tmdb';
 import { details } from '../api/title';
 import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
 import { push, contentReady, current, type Screen } from '../router';
@@ -89,7 +89,6 @@ async function load(s: Screen, c: Card, resume = false) {
 
   let starting = false;
   const recs: Card[] = d.recs || cards(d.recommendations?.results, c.type);
-  const related: Card[] = d.related || [];
   // labels saved by TMDB's numbers: "S01E29" is S02E01 on AniList
   const fix = (label: string) => fixLabel(anime, label);
   const stored = getProgress(card);
@@ -226,6 +225,27 @@ async function load(s: Screen, c: Card, resume = false) {
   const subtitle = anime && !isAni(card) ? anime.names[0] : card.original;
   const active = document.activeElement;
   const keep = active && s.el.contains(active) ? active.getAttribute('data-ep') : null;
+  const rows = h('div', { class: 'details-rows' });
+  const drawRows = (related: Card[]) => {
+    const ids = related.map((x) => x.id);
+    const rest = recs.filter((x) => !ids.includes(x.id));
+    if (!related.length && !rest.length) return;
+    const title = [related.length && t('Пов’язане'), rest.length && t('Рекомендації')].filter(Boolean).join(' · ');
+    const row = rowEl(title, [...related, ...rest]);
+    if (related.length && rest.length) {
+      const track = row.querySelector('.row-track')!;
+      track.insertBefore(h('div', { class: 'row-split' }), track.children[new Set(ids).size]);
+    }
+    rows.appendChild(row);
+  };
+  if (!isAni(c)) {
+    // the row appears whole, so nothing moves under the focus; a slow answer must not hold the recommendations
+    Promise.race([relatedTitles(d), new Promise<Card[]>((r) => setTimeout(() => r([]), 4000))])
+      .catch(() => [])
+      .then((list) => {
+        if (!closed) drawRows(list);
+      });
+  } else drawRows(d.related || []);
   s.el.innerHTML = '';
   s.el.appendChild(
     h(
@@ -264,14 +284,7 @@ async function load(s: Screen, c: Card, resume = false) {
           tv,
         ),
       ),
-      related.length || recs.length
-        ? h(
-            'div',
-            { class: 'details-rows' },
-            related.length ? rowEl(t('Пов’язане'), related) : null,
-            recs.length ? rowEl(t('Рекомендації'), recs) : null,
-          )
-        : null,
+      rows,
     ),
   );
   contentReady(s);

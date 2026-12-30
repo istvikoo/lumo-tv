@@ -5,7 +5,7 @@ import { searchOne, testSource, type Source } from '../src/api/parser';
 import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
 import { settings } from '../src/store';
-import { cards, tmdb, searchRow } from '../src/api/tmdb';
+import { cards, related, tmdb, searchRow } from '../src/api/tmdb';
 
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -225,7 +225,84 @@ async function animeListCache() {
     Date.now = now;
   }
 }
-requests().then(animeListCache).then(() => {
+/** TMDB's real answers about "Dune" and "Crash", shortened. */
+async function relatedFilms() {
+  const f = (id: number, original_title: string, release_date: string, col = 0, writer = 1) => ({
+    id, title: original_title, original_title, release_date,
+    belongs_to_collection: col ? { id: col } : null,
+    credits: { crew: [{ id: writer, department: 'Writing' }, { id: 99, department: 'Production' }] },
+  });
+  const dune = f(438631, 'Dune', '2021-09-15', 726871);
+  const old = f(841, 'Dune', '1984-12-14');
+  const two = f(693134, 'Dune: Part Two', '2024-02-27', 726871);
+  const three = f(1170608, 'Dune: Part Three', day(5), 726871);
+  const crash = f(1640, 'Crash', '2005-05-06', 0, 2);
+  const films = [three, two, dune, old, crash, f(884, 'Crash', '1996-07-17', 0, 3)];
+  let broken = '';
+  (globalThis as any).window = { lumo: { fetch: async (url: string) => {
+    if (broken && url.includes(broken)) return { status: 404, text: '{}' };
+    const { pathname, searchParams } = new URL(url);
+    const id = +pathname.split('/').pop()!;
+    const body = pathname.startsWith('/collection/') ? { parts: films.filter((x) => x.belongs_to_collection?.id === id) }
+      : pathname === '/search/movie' ? { results: films.filter((x) => x.original_title.includes(searchParams.get('query')!)) }
+      : films.find((x) => x.id === id);
+    return { status: 200, text: JSON.stringify(body) };
+  } } };
+  let n = 0;
+  const ids = async (d: any) => {
+    settings().tmdbApi = 'https://related' + n++ + '.invalid'; // past the cache
+    return (await related(d)).map((c) => c.id);
+  };
+  eq('related: the franchise and the 1984 version, by year, without itself and what is not out', await ids(dune), [841, 693134]);
+  eq('related: from the 1984 version — the whole franchise', await ids(old), [438631, 693134]);
+  eq('related: from a sequel — the old version too', await ids(two), [841, 438631]);
+  eq('related: a namesake by other writers is left out', await ids(crash), []);
+  eq('related: no data', await ids({}), []);
+  broken = '/collection/';
+  eq('related: without the collection — still the other version', await ids(dune), [841]);
+  broken = '/search/';
+  eq('related: without the search — still the franchise', await ids(dune), [693134]);
+}
+
+/** The same for shows: TMDB's real cases, shortened. */
+async function relatedShows() {
+  const f = (id: number, original_name: string, first_air_date: string, author: number, keyword = '', more = {}) => ({
+    id, name: original_name, original_name, first_air_date, vote_count: 500, genre_ids: [18],
+    created_by: [{ id: author }], credits: { crew: [] }, keywords: { results: keyword ? [{ name: keyword }] : [] }, ...more,
+  });
+  const shows: any[] = [
+    f(1, 'NCIS', '2003-09-23', 1), f(2, 'NCIS: Sydney', '2023-11-10', 2), f(3, 'NCISters', '2010-01-01', 1),
+    f(4, 'NCIS: The Podcast', '2024-01-01', 1, '', { genre_ids: [10767] }), f(5, 'NCIS: Fan Cut', '2024-01-01', 1, '', { vote_count: 1 }),
+    f(10, 'Breaking Bad', '2008-01-20', 3), f(11, 'Better Call Saul', '2015-02-08', 3, 'spin off'),
+    f(12, 'Pluribus', '2025-11-07', 3), f(13, 'Dune: Prophecy', '2024-11-17', 4, 'prequel'),
+    f(20, 'The Office', '2005-03-24', 5, 'remake'), f(21, 'The Office', '2001-07-09', 5), f(22, 'The Office', '1995-01-01', 6),
+    f(23, 'Parks and Recreation', '2009-04-09', 5),
+  ];
+  const plainOnes = shows.map(({ created_by, credits, keywords, ...r }) => r); // lists have no authors
+  let broken = '';
+  (globalThis as any).window = { lumo: { fetch: async (url: string) => {
+    if (broken && url.includes(broken)) return { status: 404, text: '{}' };
+    const { pathname, searchParams } = new URL(url);
+    const body = pathname === '/search/tv' ? { results: plainOnes.filter((x) => x.original_name.includes(searchParams.get('query')!)) }
+      : shows.find((x) => x.id === +pathname.split('/').pop()!);
+    return { status: 200, text: JSON.stringify(body) };
+  } } };
+  let n = 0;
+  const ids = async (id: number) => {
+    settings().tmdbApi = 'https://shows' + n++ + '.invalid'; // past the cache
+    const d = { ...shows.find((x) => x.id === id), recommendations: { results: plainOnes } };
+    return (await related(d)).map((c) => c.type + c.id);
+  };
+  eq('related shows: by the title, without podcasts, unknown ones and other words', await ids(1), ['tv2']);
+  eq('related shows: from a spin-off to the main one', await ids(2), ['tv1']);
+  eq('related shows: a tagged spin-off with a common author', await ids(10), ['tv11']);
+  eq('related shows: from it to the older one only, not to the author\'s next show', await ids(11), ['tv10']);
+  eq('related shows: the same title needs a common author; an author alone is not enough', await ids(20), ['tv21']);
+  broken = '/search/';
+  eq('related shows: without the search — still the spin-off', await ids(10), ['tv11']);
+}
+
+requests().then(animeListCache).then(relatedFilms).then(relatedShows).then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 });

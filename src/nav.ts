@@ -80,7 +80,9 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   }
   // The track is a single flex row. A neighbour needs no screen-wide geometry scan.
   if ((dir === 'left' || dir === 'right') && cur.matches('.row-track > .card')) {
-    const next = dir === 'left' ? cur.previousElementSibling : cur.nextElementSibling;
+    const beside = (el: Element) => (dir === 'left' ? el.previousElementSibling : el.nextElementSibling);
+    let next = beside(cur);
+    if (next?.matches('.row-split')) next = beside(next);
     if (next instanceof HTMLElement && next.matches('.card.f:not(:disabled)') && next.offsetParent !== null) {
       // Horizontal moves in catalog rows cannot change the vertical target.
       const scroller = next.closest<HTMLElement>('.rows > .row > .row-scroll');

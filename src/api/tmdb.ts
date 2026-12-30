@@ -303,7 +303,82 @@ export async function recommendations(type: 'movie' | 'tv', id: number, page = 1
 }
 
 export function details(type: 'movie' | 'tv', id: number) {
-  return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' });
+  return tmdb(`/${type}/${id}`, { append_to_response: 'credits,recommendations,external_ids' + (type === 'tv' ? ',keywords' : '') });
+}
+
+const writers = (d: any): number[] =>
+  [...(d.created_by || []), ...(d.credits?.crew || []).filter((p: any) => p.department === 'Writing')].map((p: any) => p.id);
+const outOn = (r: any): string => r.release_date || r.first_air_date || '9';
+const byDate = (a: any, b: any) => outOn(a).localeCompare(outOn(b));
+
+/** documentary, news, reality, talk: podcasts and "best of" specials about a show */
+const ABOUT = [99, 10763, 10764, 10767];
+const SPIN_OFF = /spin.?off|prequel|sequel/i;
+
+/**
+ * Shows have no collections in TMDB. Related are:
+ * - "NCIS" ↔ "NCIS: Sydney" by the title; the very same title needs a common author ("The Office" UK and US);
+ * - a recommended one with a common author, if the newer of the two is tagged as a spin-off, prequel or sequel
+ *   ("Better Call Saul"). An author alone is not enough: "Parks and Recreation" is no relative of "The Office".
+ */
+async function relatedShows(d: any): Promise<Card[]> {
+  const mine = writers(d);
+  const base = d.original_name.split(':')[0];
+  const found = await tmdb('/search/tv', { query: base }).catch(() => null);
+  const titled = (found?.results || []).filter(
+    (r: any) =>
+      r.id !== d.id &&
+      (r.original_name + ':').startsWith(base + ':') &&
+      r.vote_count >= 10 && // almost unknown namesakes
+      !(r.genre_ids || []).some((g: number) => ABOUT.includes(g)),
+  );
+  const same = (r: any) => r.original_name === d.original_name;
+  const sure = titled.filter((r: any) => !same(r));
+  const known = [d.id, ...titled.map((r: any) => r.id)];
+  const recs = (d.recommendations?.results || []).filter((r: any) => !known.includes(r.id)).slice(0, 10);
+  const checked = await Promise.all(
+    (mine.length ? [...titled.filter(same).slice(0, 5), ...recs] : []).map(async (r: any) => {
+      const x = await details('tv', r.id).catch(() => null);
+      if (!x || !writers(x).some((id) => mine.includes(id))) return null;
+      const newer = byDate(x, d) > 0 ? x : d;
+      return same(r) || (newer.keywords?.results || []).some((k: any) => SPIN_OFF.test(k.name)) ? r : null;
+    }),
+  );
+  return cards([...sure, ...checked.filter(Boolean)].sort(byDate), 'tv');
+}
+
+/**
+ * A film's franchise and its other screen versions, oldest first, without the film itself (shows: above).
+ * TMDB doesn't link remakes: they have the same original title and a writer in common
+ * ("Dune" 1984 and 2021 — Frank Herbert), unlike namesakes ("Crash" 1996 and 2005).
+ * `d` — the title's details. A failed request only makes the list shorter.
+ */
+export async function related(d: any): Promise<Card[]> {
+  if (d.original_name) return relatedShows(d);
+  if (!d.original_title) return [];
+  const parts = async (x: any): Promise<any[]> => {
+    if (!x.belongs_to_collection) return [];
+    return (await tmdb(`/collection/${x.belongs_to_collection.id}`).catch(() => null))?.parts || [];
+  };
+  const own = (await parts(d)).sort(byDate);
+  const known = new Set<number>([d.id, ...own.map((r) => r.id)]);
+  const mine = writers(d);
+  // from "Dune: Part Two" the 1984 film is found by the title of the first part
+  const names = [...new Set<string>([d.original_title, own[0]?.original_title || d.original_title])];
+  const versions = async (name: string): Promise<any[]> => {
+    const found = await tmdb('/search/movie', { query: name }).catch(() => null);
+    const same = (found?.results || []).filter((r: any) => r.original_title === name && !known.has(r.id)).slice(0, 5);
+    const lists = await Promise.all(
+      same.map(async (r: any) => {
+        const x = await details('movie', r.id).catch(() => null);
+        return x && writers(x).some((id) => mine.includes(id)) ? [r, ...(await parts(x))] : [];
+      }),
+    );
+    return lists.flat();
+  };
+  const all = [...own, ...(mine.length ? (await Promise.all(names.map(versions))).flat() : [])];
+  const unique = new Map(all.filter((r) => r.id !== d.id).map((r) => [r.id, r]));
+  return cards([...unique.values()].sort(byDate), 'movie');
 }
 
 /** Anime among TMDB's search results: only its Japanese name, to find it on AniList. */

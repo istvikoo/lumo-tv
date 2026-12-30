@@ -90,6 +90,8 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .row-scroll { overflow: hidden; padding: 0.8rem 3rem 1rem; }
 .row-track { display: flex; white-space: nowrap; }
 .row-track .card { margin-right: 1.4rem; }
+/* between related titles and recommendations */
+.row-split { flex: none; width: 0.2rem; margin: 0 1.8rem 0 0.4rem; border-radius: 0.1rem; background: var(--muted); opacity: 0.5; }
 /* with the last card's margin: the same edge as on the left (the scroller's own padding is not scrolled to) */
 .row-track::after { content: ''; flex: none; width: 1.6rem; }
 .card { width: 13rem; flex: none; white-space: normal; transition: transform 170ms cubic-bezier(.22,.7,.32,1); }
