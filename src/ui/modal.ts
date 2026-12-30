@@ -73,7 +73,7 @@ export function askChoice<T extends string>(
     };
     const box = h(
       'div',
-      { class: 'modal modal-choice' },
+      { class: 'modal modal-choice' + (body ? ' modal-info' : '') },
       h('div', { class: 'modal-title' }, title),
       body,
       items.map((x) =>

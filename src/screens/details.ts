@@ -23,7 +23,7 @@ import { cannotFollow, getFollow, startFollowing, statusOf } from '../follows';
 import { bindingLabel, bindingOf, parseEp, type Ep, type Offer } from '../releases';
 import { cachedSiblings, findSiblings, siblingBinding, type Sibling } from '../siblings';
 import { mainOffer, offerLabel, type Picked } from '../autopick';
-import { episodeToPlay, ukDate, type Next } from '../next';
+import { episodeToPlay, longDate, ukDate, type Next } from '../next';
 import { autoPickOn, findMovie, findSeason, prefs, skipCount, skipPick, until } from '../picks';
 import { clock } from '../resume';
 import { canResume } from '../platform';
@@ -175,31 +175,52 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   }
   const buttons = h('div', { class: 'buttons' });
   if (wide) buttons.setAttribute('data-enter-active', '');
+  let offered: Offer | null = null; // found for a film
   /** A TV and a phone: what is not written on the page itself. */
   const about = () => {
-    const rel = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : pickNote.title ? { title: pickNote.title } : null;
-    const note = film ? pickNote.textContent : eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
+    const rel: Partial<Offer> | null = eps ? eps.release() : prog ? { ...prog.rel, title: prog.torrent } : offered;
+    const b = rel?.title && rel.trackers ? bindingOf(rel as Offer) : null; // a title played long ago has only the torrent's name
+    const found = (eps ? eps.el.querySelector('.eps-info') : pickNote)!.textContent!;
+    const note = film ? found : eps?.el.querySelector('.eps-note')?.firstChild?.textContent;
     const next: Next = prog && !film ? episodeToPlay(prog.label, seen(), prog.eps || [], d) : { label: null };
-    const air = airing(d);
-    const row = (label: string, ...lines: (string | false | undefined)[]) =>
-      lines.some(Boolean) && h('div', { class: 'info-row' }, h('div', { class: 'muted' }, label), lines.map((x) => !!x && h('div', null, x)));
-    const from = eps ? eps.el.querySelector('.eps-info')!.textContent! : prog?.rel ? bindingLabel(bindingOf(prog.rel)) : pickNote.textContent!;
+    const last = d.last_episode_to_air;
+    const coming = d.next_episode_to_air;
+    const ended = !coming && (d.status === 'Ended' || d.status === 'Canceled');
+    const block = (label: string, ...rows: any[]) =>
+      rows.some(Boolean) && h('div', { class: 'info-block' }, h('div', { class: 'info-label' }, label), rows);
+    const row = (label: string, value?: string) => !!value && h('div', { class: 'info-row' }, h('span', null, label), h('div', null, value));
+    const tag = (text?: string | false, cls = '') => !!text && h('span', { class: 'info-tag ' + cls }, text);
+    const out = (x: any) => x && [epName(`S${pad(x.season_number)}E${pad(x.episode_number)}`), longDate(x.air_date)].filter(Boolean).join(' · ');
+    const seeds = rel?.seeders;
     askChoice(card.title, [{ id: 'ok', label: t('Закрити') }], undefined,
-      h('div', { class: 'info-rows' },
-        row(
+      h('div', { class: 'info-body' },
+        next.label
+          ? block(t('Дивитися далі'), h('div', { class: 'info-next' }, epName(next.label)))
+          : !coming && next.note && block(t('Дивитися далі'), h('div', null, next.note)),
+        block(
           eps?.season() ? t('Роздача · сезон {0}', eps.season()) : t('Роздача'),
-          ...(rel ? [rel.title, from, [rel.size && formatSize(rel.size), rel.seeders && t('Сіди') + ': ' + rel.seeders].filter(Boolean).join(' · ')] : [note || t('Ще не вибрано')]),
+          rel
+            ? h('div', { class: 'info-tags' },
+                tag(rel.quality),
+                tag(formatSize(rel.size || 0)),
+                // the colour is a hint of how well it will play: under 3 is «low» on the torrents page too
+                tag(seeds !== undefined && t('Сіди') + ': ' + seeds, 'info-seeds' + (seeds! < 3 ? ' low' : seeds! < 10 ? ' some' : '')),
+              )
+            : h('div', null, note || t('Ще не вибрано')),
+          row(t('Автор'), b?.authors.join(', ')),
+          row(t('Трекери'), b ? b.trackers.slice(0, 3).join(', ') + (b.trackers.length > 3 ? ` +${b.trackers.length - 3}` : '') : ''),
+          rel && row(t('Не відповіло'), found.split(t(' · не відповіло: '))[1]),
         ),
-        row(t('Дивитися далі'), next.label ? epName(next.label) : !air.next && next.note),
-        row(t('Вихід серій'), air.last, air.next || (air.ended && t('Серіал завершено'))),
-        row(t('Прем’єра'), film && d.release_date && ukDate(d.release_date)),
-        isTouch() && eps && h('div', { class: 'info-row muted' }, t('Утримуй серію — ✓')),
+        !film && block(t('Вихід серій'), row(t('Остання'), out(last)), row(t('Наступна'), out(coming)), ended && h('div', { class: 'muted' }, t('Серіал завершено'))),
+        film && d.release_date && block(t('Прем’єра'), h('div', null, longDate(d.release_date))),
+        rel?.title && h('div', { class: 'info-raw' }, rel.title),
+        isTouch() && eps && h('div', { class: 'info-raw' }, t('Утримуй серію — ✓')),
       ));
   };
   const nextNote = h('div', { class: 'next-note' });
   const seenMark = h('span', { class: 'seen-mark' });
   const movieBtn = autoMovie
-    ? onHold(movieButton(s, card, { class: 'btn primary active', 'data-autofocus': '', 'data-b': 'auto' }, pickNote), () => tick(null))
+    ? onHold(movieButton(s, card, { class: 'btn primary active', 'data-autofocus': '', 'data-b': 'auto' }, pickNote, (o) => (offered = o)), () => tick(null))
     : null;
 
   let continuePlay: (() => void) | undefined;
@@ -455,19 +476,20 @@ function settled(s: Screen, ready = () => true): Promise<void> {
 const noAnswer = (failed: string[]) => (failed.length ? t(' · не відповіло: ') + failed.join(', ') : '');
 
 /** Film: one button that is there from the start, so nothing takes the focus away later. */
-function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HTMLElement): HTMLElement {
+function movieButton(s: Screen, card: Card, attrs: Record<string, any>, note: HTMLElement, onOffer: (o: Offer | null) => void): HTMLElement {
   let state: 'search' | 'found' | 'none' | 'failed' = 'search';
   let offer: Offer | null = null;
   const btn = h('button', { f: true, ...attrs }, t('Шукаю роздачу…'));
   const search = async (again: boolean) => {
     state = 'search';
     btn.textContent = t('Шукаю роздачу…');
-    note.textContent = note.title = '';
+    note.textContent = '';
+    onOffer(null);
     try {
       const r = await findMovie(card, again, again ? undefined : (ready) => settled(s, ready));
       offer = r.offer;
       state = offer ? 'found' : 'none';
-      note.title = offer?.title || '';
+      onOffer(offer);
       btn.textContent = offer ? t('▶ Дивитися') : t('Підходящої роздачі немає');
       note.textContent = (offer ? `${offerLabel(offer, prefs())} · ${formatSize(offer.size)}` : '') + noAnswer(r.failed);
     } catch (e) {

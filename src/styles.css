@@ -994,11 +994,27 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .set-back { display: none; }
 .modal-choice { max-height: 82vh; overflow-y: auto; }
 .modal-choice .btn.current { color: var(--accent); }
-.info-row { margin-bottom: 1.6rem; font-size: 1.3rem; line-height: 1.5; overflow-wrap: anywhere; }
-.info-row .muted { font-size: 1.1rem; }
+/* what is behind the button «i» */
+.modal-info { width: 60rem; padding: 2.4rem 2.8rem; }
+.m-remote .modal-info { margin-top: -10vh; max-height: 88vh; } /* all of it at once: a remote cannot scroll it */
+.modal-info .modal-title { font-size: 2.1rem; }
+.modal-info .btn { display: inline-block; width: auto; padding: 0.9rem 2.4rem; }
+.info-body { font-size: 1.4rem; line-height: 1.45; overflow-wrap: anywhere; }
+.info-block { margin-bottom: 1.8rem; }
+.info-label { margin-bottom: 0.5rem; color: var(--muted); font-size: 1.05rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.info-next { color: var(--accent); font-size: 2.4rem; font-weight: 700; line-height: 1.2; }
+.info-tag { display: inline-block; margin: 0 0.7rem 0.6rem 0; padding: 0.4rem 1rem; border-radius: 0.7rem; background: rgba(139,146,163,0.18); font-weight: 600; }
+.info-seeds::before { content: ''; display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 0.6rem; border-radius: 50%; background: var(--good); }
+.info-seeds.some::before { background: var(--accent); }
+.info-seeds.low::before { background: var(--bad); }
+.info-row { display: flex; margin-top: 0.2rem; }
+.info-row > span { flex: none; width: 11rem; color: var(--muted); }
+.info-row > div { flex: 1; min-width: 0; }
+.info-raw { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-bottom: 1.8rem; color: var(--muted); font-size: 1.1rem; }
 /* phone: the choices come up from the bottom, near the thumb */
 @media (max-width: 700px) {
   .m-touch .modal-overlay:not(.update-prompt) > .modal-choice { width: 100%; max-width: none; margin-top: auto; border-radius: 2rem 2rem 0 0; }
+  .modal-info .btn { display: block; width: 100%; }
 }
 
 /* phone: the list of sections, a section opens on its own */

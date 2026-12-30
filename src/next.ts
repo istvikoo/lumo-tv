@@ -6,6 +6,9 @@ import { t, locale } from './i18n';
 import { pad } from './core/pad';
 
 export const ukDate = (iso?: string) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString(locale()) : '');
+/** "20 березня 2025" */
+export const longDate = (iso?: string) =>
+  iso ? new Date(iso + 'T12:00:00').toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).replace(/\s*[рг]\.$/, '') : '';
 
 export interface Next {
   /** null: nothing to play now, `note` says why */
