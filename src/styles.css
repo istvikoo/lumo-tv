@@ -792,6 +792,11 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .row { contain: layout style paint; }
 .card { contain: layout style; }
 .rows, .row-scroll { will-change: scroll-position; }
+/* The remote: the rows move as one ready layer (nav.ts), those the focus is not in are dimmed. */
+.p-android.m-remote:not(.economy) .rows-in { will-change: transform; }
+.p-android.m-remote:not(.economy) .rows-in > .row { will-change: opacity; }
+.m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
+.m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
 /* There the whole block is the layer: one more inside it was drawn again as the block began to grow (50 ms on a Mi TV). */
 .details-rows .row-scroll { will-change: auto; }
 /* Only promote the strip during horizontal navigation. Promoting each row
@@ -847,8 +852,8 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .card-all.focused .all-label { color: var(--text); }
 .all-page .grid { margin-top: 1rem; }
 .all-more { min-height: 4rem; }
-.rows > .all-more { min-height: 0; }
-.rows > .all-more .loader { padding: 1.5rem 0; }
+.rows .all-more { min-height: 0; }
+.rows .all-more .loader { padding: 1.5rem 0; }
 .row-failed .btn { margin: 0.4rem 0 1.6rem 3rem; }
 .m-touch .row-failed .btn { margin-left: 1.6rem; }
 .m-touch .all-page, .p-desktop .all-page { overflow-y: auto; }

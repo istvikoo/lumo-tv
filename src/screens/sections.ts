@@ -184,7 +184,8 @@ function noTsBox() {
 }
 
 function rowsScreen(active: Section, rows: Row[]): Screen {
-  const content = h('div', { class: 'rows' });
+  const inner = h('div', { class: 'rows-in' }); // moved as one layer by nav.ts
+  const content = h('div', { class: 'rows' }, inner);
   const s: Screen = { el: withMenu(active, content) };
   if (active === 'home') {
     // rebuild personal rows when coming back after watching something
@@ -201,14 +202,14 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     };
   }
   if (!tmdbReady() && active !== 'anime') {
-    content.appendChild(noKeyBox());
+    inner.appendChild(noKeyBox());
     return s;
   }
   // the public build has no TorrServer: say what is needed to watch (the catalog works anyway)
   // no TorrServer answers (the public build's default 127.0.0.1:8090 with nothing there): say what is needed to watch
   if (active === 'home' && !isLocal()) {
     const slot = h('div');
-    content.appendChild(slot);
+    inner.appendChild(slot);
     const answers = settings().tsUrl.trim()
       ? Promise.race([echo().then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]).catch(() => false)
       : Promise.resolve(false);
@@ -222,7 +223,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
         h('div', { class: 'card' }, h('div', { class: 'poster pending' })))))));
   const tail = h('div', { class: 'all-more' }); // the rows below are still loading
   const slots: HTMLElement[] = rows.map(() => h('div')); // what stands in each row's place
-  append(content, [spin, ...slots, tail]);
+  append(inner, [spin, ...slots, tail]);
 
   // AniList answers up to 6 rows in one request and allows few requests: take whole batches there
   const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV

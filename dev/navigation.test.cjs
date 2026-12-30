@@ -87,6 +87,37 @@ app.whenReady().then(async () => {
     nav.move(root, 'up');
     return [start, down, state()];
   })()`), [[false, '1', 13, 'Play'], [true, '0', 16.25, ''], [false, '1', 13, 'Play']]);
+  // Rows with the remote: scrollTop is at the new place at once and the block of rows catches up from where it was seen;
+  // the row with the focus is in the middle, the others are dimmed, the menu lights them all.
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    document.documentElement.className = 'p-android m-remote';
+    const card = '<div tabindex="0" class="card f"><div class="poster"></div><div style="height:5rem"></div></div>';
+    const row = '<section class="row"><h2>Row</h2><div class="row-scroll"><div class="row-track">' + card.repeat(9) + '</div></div></section>';
+    document.body.innerHTML = '<div class="screen with-menu"><div class="menu"><button class="menu-item f active">Home</button></div><div class="rows"><div class="rows-in">' + row.repeat(8) + '</div></div></div>';
+    const root = document.querySelector('.screen'), scroll = document.querySelector('.rows'), inner = document.querySelector('.rows-in');
+    const rows = [...document.querySelectorAll('.row')];
+    const seen = () => rows[0].getBoundingClientRect().top;
+    const settled = () => inner.getAnimations().forEach(a => a.finish());
+    const middle = i => { const r = rows[i].getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2; };
+    const lit = () => rows.map((r, i) => r.matches('.dim > .lit') ? i : '').join('');
+    nav.focusFirst(root);
+    nav.move(root, 'down');
+    settled();
+    const at = seen(), top = scroll.scrollTop;
+    nav.move(root, 'down');
+    const jump = Math.abs(seen() - at) < 2 && scroll.scrollTop > top; // nothing has moved yet for the eye
+    await new Promise(r => setTimeout(r, 150));
+    const way = seen();
+    nav.move(root, 'down');
+    const turn = Math.abs(seen() - way) < 40; // a new target on the way: no jump
+    settled();
+    const third = [middle(3), lit()];
+    for (let i = 0; i < 9; i++) nav.move(root, 'down');
+    settled();
+    const end = [Math.round(scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop), lit()];
+    nav.focusEl(document.querySelector('.menu-item'));
+    return [jump, turn, third, end, lit(), inner.classList.contains('dim')];
+  })()`), [true, true, [true, '3'], [0, '7'], '', false]);
   for (const mode of ['p-desktop', 'p-android m-remote']) {
     const result = await page.executeJavaScript(`(() => {
       document.documentElement.className = '${mode}';

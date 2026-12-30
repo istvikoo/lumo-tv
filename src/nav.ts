@@ -48,9 +48,21 @@ export function mark(el: HTMLElement | null) {
     before.parentElement.classList.remove('traversing');
   if (marked !== before) tintFocus(marked);
   if (!finger()) marked?.classList.add('focused');
+  if (marked && before?.parentElement !== marked.parentElement) light(marked);
   if (before?.matches('.card') && marked?.matches('.card')) return;
   if (isTouch()) return; // the menu does not open there
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
+}
+
+let lit: Element | null = null;
+/** The row with the focus: the others are dimmed (styles.css). A dialog over them changes nothing, the menu lights them all. */
+function light(el: HTMLElement) {
+  if (!el.closest('.rows, .menu')) return;
+  const row = el.closest('.rows-in > .row');
+  if (row !== lit) lit?.classList.remove('lit');
+  (row || lit)?.parentElement?.classList.toggle('dim', !!row);
+  row?.classList.add('lit');
+  lit = row;
 }
 
 /** `smooth`: glide to the element (moving with the remote); otherwise it is there at once. */
@@ -85,7 +97,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
     if (next?.matches('.row-split')) next = beside(next);
     if (next instanceof HTMLElement && next.matches('.card.f:not(:disabled)') && next.offsetParent !== null) {
       // Horizontal moves in catalog rows cannot change the vertical target.
-      const scroller = next.closest<HTMLElement>('.rows > .row > .row-scroll');
+      const scroller = next.closest<HTMLElement>('.rows .row > .row-scroll');
       if (scroller) {
         revealHorizontal(scroller, next.getBoundingClientRect(), scroller.getBoundingClientRect(), true);
         next.parentElement?.classList.add('traversing');
@@ -95,7 +107,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
       return true;
     }
   }
-  if (dir === 'down' && cur.matches('.rows > .row .row-track > .card')) {
+  if (dir === 'down' && cur.matches('.rows .row .row-track > .card')) {
     const next = cur.closest('.row')?.nextElementSibling;
     // Leave retry buttons and non-catalog layouts to spatial navigation.
     if (next?.matches('.row:not(.row-failed)')) {
@@ -411,6 +423,31 @@ function step(now: number) {
   frame = moving ? requestAnimationFrame(step) : 0;
 }
 
+/* Rows of a section with the remote: the page is at its new place at once, and the block of rows, a ready layer,
+   catches up. Everything that reads scrollTop sees where it is going to be. */
+let lifting: { inner: HTMLElement; run: Animation } | null = null;
+
+/** How far the block still is from its place. */
+function liftOff(inner: HTMLElement | null): number {
+  if (!inner || lifting?.inner !== inner || lifting.run.playState !== 'running') return 0;
+  const m = /matrix\(([^)]*)\)/.exec(getComputedStyle(inner).transform);
+  return m ? parseFloat(m[1].split(',')[5]) : 0;
+}
+
+function lift(p: HTMLElement, inner: HTMLElement, to: number, off: number) {
+  const from = p.scrollTop;
+  glides.scrollTop.delete(p);
+  if (Math.abs(to - from) < 1) return;
+  if (lifting?.inner === inner) lifting.run.cancel(); // first: a shifted block would make the page longer
+  p.scrollTop = to;
+  const run = inner.animate(
+    [{ transform: `translateY(${off + p.scrollTop - from}px)` }, { transform: 'translateY(0)' }],
+    // on the move already: no gentle start again, so holding a key gives one movement
+    { duration: 450, easing: off ? 'cubic-bezier(.15,.6,.2,1)' : 'cubic-bezier(.35,0,.1,1)' },
+  );
+  lifting = { inner, run };
+}
+
 /** Is there anything to focus above? Usually the very first element answers that. */
 function anyAbove(p: HTMLElement, el: HTMLElement, top: number): boolean {
   const list = p.getElementsByClassName('f');
@@ -478,8 +515,18 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
       // On Back keep the grid where the viewer left it, even if the poster
       // now falls inside the extra margin used for directional navigation.
       if (restoring && el.matches('.p-desktop .grid > .card') && r.top >= pr.top && r.bottom <= pr.bottom) continue;
+      const inner = p.matches('.m-remote .rows') ? p.querySelector<HTMLElement>(':scope > .rows-in') : null;
+      const off = liftOff(inner);
+      const row = inner && smooth && !still() ? el.closest('.rows-in > .row') : null;
+      if (row) {
+        const box = row.getBoundingClientRect();
+        const end = inner!.getBoundingClientRect().bottom + parseFloat(st.paddingBottom) - pr.bottom; // how far it is to the end
+        const at = p.scrollTop - off;
+        lift(p, inner!, Math.max(0, Math.min(at + end, at + box.top - pr.top - (pr.height - box.height) / 2)), off);
+        continue;
+      }
       const m = Math.min(pr.height * 0.15, 140);
-      const top = r.top - pr.top + p.scrollTop;
+      const top = r.top - off - pr.top + p.scrollTop;
       const from = goal(p, 'scrollTop');
       let to = from;
       if (top - to < m) to = top - m;
