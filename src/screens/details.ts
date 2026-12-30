@@ -226,7 +226,9 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       );
       return hold === undefined ? el : onHold(el, () => tick(hold));
     };
+    const info = wide ? h('button', { f: true, class: 'btn icon', 'data-b': 'info', 'aria-label': t('Інформація'), onclick: about, html: INFO_ICON }) : null;
     const list = [
+      isRemote() ? info : null, // a phone has «Continue» on a line of its own, «i» starts the next one
       ready ? button('ready', isRemote() ? '▶ ' + ready.ep : readyLabel(ready), () => playOffer(s, card, ready.ep, ready.offer), ready.ep) : null,
       prog
         ? button(
@@ -242,7 +244,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
         ? button('again', t('↺ Ще раз · ') + epName(prog.label), () => replay(s, card, prog), prog.label)
         : null,
       movieBtn,
-      wide ? h('button', { f: true, class: 'btn icon', 'data-b': 'info', 'aria-label': t('Інформація'), onclick: about, html: INFO_ICON }) : null,
+      isRemote() ? null : info,
       button('find', prog ? t('Інша роздача') : t('▶ Торренти'), () => openTorrents(card, undefined, bySeason ? { season: eps!.season() } : {}), film && main === 'find' ? null : undefined),
       followBtn,
       favBtn,
