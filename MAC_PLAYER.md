@@ -7,7 +7,7 @@
 - `npm run mac:player` збирає універсальну `release/hdr/mac-universal/Lumo.app`. Закрий попередню копію Lumo, відкрий нову й вибери «Налаштування → Плеєр → Lumo Player (Beta)».
 - `scripts/mac-player.sh` компілює модуль Node-API для arm64 та x86_64 і копіює libmpv та залежності з `/Applications/IINA.app`. IINA потрібна для збірки. У застосунок їх додає `mac.extraResources` у `package.json`. Локальну збірку з приватними налаштуваннями не публікуй.
 - Бібліотеки під GPL, тому кожен реліз із плеєром містить їхній вихідний код (`Lumo-mac-player-sources.tar`), а застосунок — тексти ліцензій. Версії має описувати `scripts/player-sources.sh`. Після оновлення IINA зміни там версію й коміт `iina/deps-buildscripts`, запусти скрипт і закоміть `licenses/player`. Релізний скрипт звіряє версію IINA.
-- Швидка перевірка з кореня за наявності FFmpeg — `bash scripts/mac-player.sh && node_modules/.bin/electron dev/mac-player.test.cjs`. Також запускай `npm run build`, `npm run test:resume`, `npm run test:persistence`, `npm run test:i18n`. Smoke-тест перевіряє фокус вікна, тому не запускай паралельно інші вікна Electron.
+- Швидка перевірка з кореня за наявності FFmpeg — `bash scripts/mac-player.sh && node_modules/.bin/electron dev/mac-player.test.cjs`. Також запускай `npm run build`, `npm run test:resume`, `npm run test:persistence`, `npm run test:i18n`. Smoke-тест перевіряє фокус вікна, тому не запускай паралельно інші вікна Electron і перші 10 с не чіпай комп’ютер, інакше повернення фокуса лишиться неперевіреним (`NOT CHECKED` наприкінці). Далі вікно тесту не приймає клавіш і миші.
 
 ## Як працює
 

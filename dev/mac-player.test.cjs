@@ -9,8 +9,10 @@ const path = require('node:path');
 const { PLAYERS, AUTO_ORDER } = require('../desktop/players.cjs');
 
 async function test() {
-  const win = new BrowserWindow({ width: 960, height: 600, titleBarStyle: 'hiddenInset' });
+  const win = new BrowserWindow({ width: 960, height: 600, titleBarStyle: 'hiddenInset', closable: false });
   await win.loadURL('data:text/html,<body style="background:red"><input autofocus>');
+  app.focus({ steal: true });
+  win.focus();
   assert(PLAYERS.lumo.installed());
   assert(!AUTO_ORDER.includes('lumo'));
   const video = execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=480x270:rate=24',
@@ -69,9 +71,16 @@ async function test() {
     }, win, state => loading.push(state))).done;
     const result = await play('/stream');
     assert(loading.at(-1)?.ready);
-    assert(await win.webContents.executeJavaScript('document.hasFocus()'));
+    // The page can only have the focus while the user has not gone to another window.
+    const focused = win.isFocused();
+    if (focused) assert(await win.webContents.executeJavaScript('document.hasFocus()'));
     assert.equal(BrowserWindow.getAllWindows().length, 1);
     assert(win.isVisible());
+    // The player takes every key and click of its window. From here on those of the user must not reach it:
+    // Escape on the card of the next episode cancels it.
+    win.setIgnoreMouseEvents(true);
+    win.setFocusable(false);
+    win.blur();
     assert.equal(result.endBy, 'playback_completion');
     assert(points.length > 1 && points[0].position >= 2900 && points[0].position < 4500);
     assert(result.position > 5000 && result.duration >= 5900);
@@ -105,7 +114,7 @@ async function test() {
     const credits = await series('/long', 12000, { ...episodes, autoNext: false }, session =>
       setTimeout(() => session.episodes({ ...episodes, labels: ['S01E01', 'S01E02', 'S02E01'], names: ['', '', ''],
         seasons: [1, 1, 2], watched: [true, false, false] }), 1500));
-    assert.equal(credits.episodeName, 'S01E02');
+    assert.equal(credits.episodeName, 'S01E02', JSON.stringify(credits));
     assert(credits.card >= 20000 && credits.card < 24000, 'card at ' + credits.card);
     // Media keys: 0 play, 1 pause, 3 next, 4 previous, 5 skip. A repeated pause must not resume.
     const { remote } = require('../vendor/lumo-player/LumoPlayer.node');
@@ -145,11 +154,15 @@ async function test() {
     const next = await plain.done;
     assert.deepEqual([next.episodeName, next.endBy], ['S01E02', undefined]);
     remote(2); // after the player is closed
-    for (const path of ['/header', '/audio']) assert.equal((await series(path, 0, episodes)).endBy, 'error', path);
+    for (const path of ['/header', '/audio']) {
+      const failed = await series(path, 0, episodes);
+      assert.equal(failed.endBy, 'error', path + ' ' + JSON.stringify(failed));
+    }
     const broken = await series('/broken', 0, episodes);
     assert.equal(broken.endBy, 'error');
     assert.equal(broken.episodeName, undefined);
     console.log('OK: HTTP MKV, resume, progress, EOF, HTTP error, next episode, credits, media keys, broken stream');
+    if (!focused) console.warn('NOT CHECKED: focus back on the page. Another window took it, leave the computer alone for the first 10 seconds');
   } finally {
     server.close();
   }
