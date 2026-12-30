@@ -238,20 +238,25 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
       const track = row.querySelector('.row-track')!;
       track.insertBefore(h('div', { class: 'row-split' }), track.children[new Set(ids).size]);
     }
+    if (flown) row.classList.add('arriving');
     rows.appendChild(row);
   };
+  // after the flight the text comes first: the row is not even built until that is there
+  const calm = new Promise<void>((r) => (flown ? setTimeout(r, 750) : r()));
   if (!isAni(c)) {
     // the row appears whole, so nothing moves under the focus; a slow answer must not hold the recommendations
     Promise.race([relatedTitles(d), new Promise<Card[]>((r) => setTimeout(() => r([]), 4000))])
       .catch(() => [])
-      .then((list) => {
+      .then(async (list) => {
+        await calm;
         if (!closed) drawRows(list);
       });
-  } else drawRows(d.related || []);
+  } else if (flown) calm.then(() => closed || drawRows(d.related || []));
+  else drawRows(d.related || []);
   s.el.innerHTML = '';
   if (flown) {
     s.el.classList.add('landed'); // the rest of the page appears around it, once
-    setTimeout(() => s.el.classList.remove('landed'), 500);
+    setTimeout(() => s.el.classList.remove('landed'), 800);
   }
   // the remote on the posters hides the rest of the page (nav.ts); a mouse brings it back
   const unhide = (e: MouseEvent) => {

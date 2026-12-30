@@ -248,8 +248,11 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); animation: arrive 0.3s ease; }
 .fly { position: absolute; z-index: 1; top: 5rem; left: 5rem; width: 22rem; height: 33rem; border-radius: 1rem; object-fit: cover; transform-origin: 0 0; will-change: transform; }
 .flown > .loader { position: relative; animation: arrive 0.3s ease 0.6s both; }
-.landed .details-info, .landed .backdrop, .landed .details-rows { animation: arrive 0.35s ease 0.1s both; } /* drawn unseen first */
+.landed .details-info { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* 0.1 s: drawn unseen first */
+.landed .backdrop { animation: arrive 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; }
+.details-rows > .arriving { animation: rise 0.6s cubic-bezier(.4,0,.3,1) 0.1s both; } /* then the posters below (details.ts) */
 .screen.details.leaving { animation: leave 0.22s ease forwards; pointer-events: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(1.6rem); } }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes leave { to { opacity: 0; } }
 /* A title's posters are laid out (and drawn) large and shown at 0.8, their usual size. When the remote gets to
