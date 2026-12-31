@@ -6,7 +6,7 @@ import { showInfo, type ShowInfo } from '../seasons';
 import { fixLabel, isAnime, withAnime, type Anime } from '../anime';
 import { aniIdOf, animeOf, isAni } from '../api/anilist';
 import { epName } from '../episodes';
-import { focusEl, focusFirst, move } from '../nav';
+import { focusEl, focusFirst, lowerRows, move, raiseRows } from '../nav';
 import { img, cards, related as relatedTitles } from '../api/tmdb';
 import { details } from '../api/title';
 import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
@@ -312,15 +312,49 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
     s.el.classList.add('landed'); // the rest of the page appears around it, once
     setTimeout(() => s.el.classList.remove('landed'), 800);
   }
-  // the remote on the posters hides the rest of the page (nav.ts); a mouse brings it back
-  const unhide = (e: MouseEvent) => {
-    const wheel = e instanceof WheelEvent && Math.abs(e.deltaY) > Math.abs(e.deltaX);
-    if (wheel || ((e.movementX || e.movementY) && !(e.target as HTMLElement).closest('.details-rows'))) (e.currentTarget as HTMLElement).classList.remove('in-rows');
+  // The posters rise and hide the rest of the page (nav.ts) for the keys and for a mouse on them; a mouse above
+  // them or the wheel brings it back. Below them nothing happens: the pointer may be there when they rise.
+  // `resting`: the poster that was already under the mouse when the page came (back): only the next one counts.
+  let resting: Element | null | undefined;
+  // They wait until the hand has stopped: rising at the first touch of a poster they would leave the pointer below them.
+  let over: { card: HTMLElement; x: number; y: number } | null = null;
+  let rising = 0;
+  const stay = () => {
+    clearTimeout(rising);
+    rising = 0;
+    over = null;
+  };
+  const onWheel = (e: WheelEvent) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    stay();
+    lowerRows(e.currentTarget as HTMLElement);
+    resting = undefined;
+  };
+  const onMouse = (e: MouseEvent) => {
+    if (e.buttons) return stay(); // a row being dragged
+    if (!e.movementX && !e.movementY) return; // a page moving under the mouse
+    const page = e.currentTarget as HTMLElement;
+    if (page.classList.contains('in-rows')) {
+      resting = undefined;
+      if (e.clientY >= rows.getBoundingClientRect().top) return;
+      lowerRows(page);
+    }
+    const poster = (e.target as HTMLElement).closest<HTMLElement>('.details-rows .card');
+    if (resting === undefined) resting = poster;
+    if (!poster || poster === resting) stay();
+    if (poster === resting) return;
+    resting = null;
+    if (!poster || !isDesktop) return;
+    over = { card: poster, x: e.clientX, y: e.clientY };
+    rising ||= window.setTimeout(() => {
+      if (over?.card.isConnected && current() === s && !page.classList.contains('in-rows')) raiseRows(page, rows, over);
+      stay();
+    }, 120);
   };
   s.el.appendChild(
     h(
       'div',
-      { class: 'details-scroll', onwheel: unhide, onmousemove: unhide },
+      { class: 'details-scroll', onwheel: onWheel, onmousemove: onMouse, onmousedown: stay },
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',

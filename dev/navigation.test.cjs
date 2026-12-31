@@ -771,6 +771,65 @@ app.whenReady().then(async () => {
     await waitFor("!!current().el.querySelector('.buttons')");
     assert.deepEqual(await run("[...current().el.querySelectorAll('.buttons .btn')].map(x => x.dataset.b).concat(at())"), ['info', 'find', 'fav', 'find'], os + ' film');
     await resize(1280, 800);
+    // the mouse on the posters below: they rise, the poster stays under the pointer wherever it is; above them they go back
+    await run(`(() => {
+      lumo.fetch = async () => ({ status: 200, text: JSON.stringify({ title: 'Film', release_date: '2000-05-01', overview: 'word '.repeat(60),
+        recommendations: { results: Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, media_type: 'movie', title: 'Other ' + i, release_date: '2001-01-01' })) } }) });
+      openDetails({ type: 'movie', id: 9, title: 'Film', year: '2000', vote: 0, poster: null });
+      window.$$ = x => current().el.querySelector(x);
+      window.raised = () => !!$$('.in-rows');
+      window.under = (x, y) => document.elementFromPoint(x, y)?.closest('.card')?.querySelector('.card-title').textContent;
+      window.rest = () => new Promise(done => { let last, same = 0; const look = () => { const r = $$('.details-rows .card').getBoundingClientRect(), now = r.left + ' ' + r.top;
+        same = now === last ? same + 1 : 0; last = now; same > 5 ? done() : requestAnimationFrame(look); }; look(); });
+    })()`);
+    await waitFor("!!$$('.details-rows .card') && !$$('.landed')");
+    await run('rest()');
+    const point2 = (n, dy) => run(`(r => ({ x: Math.round(r.left + r.width / 2), y: Math.round(Math.min(innerHeight - 4, r.top + r.height * ${dy})) }))(document.querySelectorAll('.details-rows')[document.querySelectorAll('.details-rows').length - 1].querySelectorAll('.card')[${n}].getBoundingClientRect())`);
+    const go = async (p) => { page.sendInputEvent({ type: 'mouseMove', globalX: p.x, globalY: p.y, ...p }); await new Promise(r => setTimeout(r, 60)); };
+    const home = await run("[$$('.row-scroll').scrollLeft, Math.round($$('.details-rows').getBoundingClientRect().top)]");
+    await go({ x: 640, y: 40 }); // the first one has nothing to be counted from: no movement
+    await go({ x: 640, y: 50 });
+    for (const [n, dy] of [[0, 0.1], [2, 0.5], [5, 0.3], [4, 0.95]]) {
+      const p = await point2(n, dy), what = `${os} poster ${n} at ${dy}`;
+      await go(p);
+      await waitFor('raised()');
+      await run('rest()');
+      assert.equal(await run(`under(${p.x}, ${p.y})`), 'Other ' + n, what);
+      assert.deepEqual(await run("[getComputedStyle($$('.details-head')).opacity, Math.abs($$('.details-rows').getBoundingClientRect().width - innerWidth * 1.25) < 12]"), ['0', true], what);
+      assert.ok(await run("(r => r.right <= innerWidth + 1 && r.right > innerWidth - 20)($$('.details-rows .win-row-next').getBoundingClientRect())"), what + ': the arrow is in the window');
+      await go({ x: p.x + 3, y: p.y });
+      assert.ok(await run('raised()'), what + ' stays');
+      await go({ x: p.x, y: 40 }); // below the title bar of a Mac
+      assert.ok(!(await run('raised()')), what + ': above');
+      await run('rest()');
+      assert.deepEqual(await run("[$$('.row-scroll').scrollLeft, Math.round($$('.details-rows').getBoundingClientRect().top)]"), home, what + ': as it was');
+    }
+    // the wheel brings the page back too, and the poster that is under a resting mouse then does not raise the row again
+    const spot = await point2(2, 0.5);
+    await go(spot);
+    await waitFor('raised()');
+    await run("$$('.details-scroll').dispatchEvent(new WheelEvent('wheel', { deltaY: 1 })); rest()");
+    await go({ x: spot.x + 2, y: spot.y });
+    await new Promise(r => setTimeout(r, 200));
+    assert.ok(!(await run('raised()')), os + ' resting');
+    await go(await point2(3, 0.5));
+    await waitFor('raised()');
+    await go({ x: 640, y: 40 });
+    await run('rest()');
+    // a hand that goes on down after the first touch still ends on a poster; one that only passes by raises nothing
+    const [edge, deep] = [await point2(3, 0.03), await point2(3, 0.9)];
+    await go(edge);
+    await go(deep);
+    await waitFor('raised()');
+    await run('rest()');
+    assert.equal(await run(`under(${deep.x}, ${deep.y})`), 'Other 3', os + ' going on down');
+    await go({ x: 640, y: 40 });
+    await run('rest()');
+    await go(edge);
+    await go({ x: 640, y: 40 });
+    await new Promise(r => setTimeout(r, 200));
+    assert.ok(!(await run('raised()')), os + ' passing by');
+    await go({ x: 640, y: 40 });
   }
   app.quit();
 }).catch(error => { console.error(error); app.exit(1); });

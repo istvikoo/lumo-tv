@@ -53,7 +53,10 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
       onmousedown: (e: MouseEvent) => e.preventDefault(),
       onclick: () => {
         const step = stride();
-        const available = scroller.clientWidth - parseFloat(getComputedStyle(scroller).paddingLeft);
+        // the raised posters of a title's page (nav.ts) go on beyond the edge of the window
+        const box = scroller.getBoundingClientRect();
+        const seen = Math.min(1, (innerWidth - box.left) / box.width);
+        const available = scroller.clientWidth * seen - parseFloat(getComputedStyle(scroller).paddingLeft);
         const count = Math.max(1, Math.floor(available / step) - 1);
         snap(scroller.scrollLeft + direction * count * step);
       },

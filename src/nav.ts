@@ -579,21 +579,60 @@ function revealHorizontal(p: HTMLElement, el: HTMLElement, r: Span, pr: Span, sm
 /** What was in focus on a title's page before its posters: "up" goes back there. */
 let leftHead: HTMLElement | null = null;
 
+/** Where the mouse has moved a raised row to keep the poster under it, and from where. */
+let nudged: { row: HTMLElement; from: number; to: number } | null = null;
+
+/** A title's page: its posters rise to the middle and grow, the rest fades out. Only a class and an offset
+    change here, the movement is the compositor's (styles.css); the page itself is not scrolled.
+    With the mouse the poster under it stays under it: otherwise the row would run away from the pointer. */
+export function raiseRows(page: HTMLElement, rows: HTMLElement, mouse?: { card: HTMLElement; x: number; y: number }) {
+  const top = goal(page, 'scrollTop');
+  let y = top + (page.clientHeight - rows.offsetHeight) / 2 - rows.offsetTop;
+  if (mouse) {
+    const box = page.getBoundingClientRect();
+    const now = rows.getBoundingClientRect();
+    const card = mouse.card.getBoundingClientRect();
+    const scale = now.width / rows.offsetWidth; // it may be moving right now
+    const full = (px: number) => px / scale;
+    // vertically: as near to the middle as the pointer on the poster allows, with room to move on without leaving it
+    const at = mouse.y - box.top + top - rows.offsetTop;
+    const room = (px: number) => Math.min(full(px), full(card.height) / 4);
+    y = Math.max(at - full(card.bottom - now.top) + room(card.bottom - mouse.y), Math.min(at - full(card.top - now.top) - room(mouse.y - card.top), y));
+    // sideways the row itself is scrolled, so that its beginning can still be reached
+    const row = mouse.card.closest<HTMLElement>('.row-scroll');
+    if (row) {
+      const shift = box.left + full(mouse.x - now.left) - mouse.x;
+      const from = goal(row, 'scrollLeft');
+      scrollRowTo(row, row.scrollLeft + shift / (full(row.getBoundingClientRect().width) / row.offsetWidth), true);
+      nudged = { row, from, to: goal(row, 'scrollLeft') };
+    }
+  }
+  rows.style.setProperty('--rise', y + 'px');
+  const active = document.activeElement as HTMLElement | null;
+  if (!page.classList.contains('in-rows') && !rows.contains(active)) leftHead = active;
+  page.classList.add('in-rows');
+}
+
+/** …and back down. A row that has not been scrolled since then returns to where it was. */
+export function lowerRows(page: HTMLElement) {
+  if (!page.classList.contains('in-rows')) return;
+  page.classList.remove('in-rows');
+  if (nudged && page.contains(nudged.row) && Math.abs(goal(nudged.row, 'scrollLeft') - nudged.to) < 2) scrollRowTo(nudged.row, nudged.from, true);
+  nudged = null;
+}
+
 /** Scroll every scrollable ancestor so the element is fully visible (with margin). */
 export function ensureVisible(el: HTMLElement, smooth = false, restoring = false) {
   const r = el.getBoundingClientRect();
   const rows = isTouch() ? null : el.closest<HTMLElement>('.details-scroll > .details-rows');
+  if (restoring && el.closest('.p-desktop .in-rows > .details-rows')) return; // Back: the posters are where the mouse left them
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     if (p.matches('.details-scroll') && !isTouch()) {
-      // A title's page: its posters rise to the middle and grow, the rest fades out. Only a class and an offset
-      // change here, the movement is the compositor's (styles.css); the page itself is not scrolled.
       if (rows) {
-        const y = goal(p, 'scrollTop') + (p.clientHeight - rows.offsetHeight) / 2 - rows.offsetTop;
-        rows.style.setProperty('--rise', y + 'px');
-        if (!p.classList.contains('in-rows')) leftHead = document.activeElement as HTMLElement | null;
+        raiseRows(p, rows);
+        continue;
       }
-      p.classList.toggle('in-rows', !!rows);
-      if (rows) continue;
+      lowerRows(p);
     }
     const overflowX = p.scrollWidth > p.clientWidth;
     const overflowY = p.scrollHeight > p.clientHeight;

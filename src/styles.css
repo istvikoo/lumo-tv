@@ -274,7 +274,7 @@ html:not(.m-touch) .details-rows {
 html:not(.m-touch) .details-rows > .row { zoom: 1.25; }
 html:not(.m-touch) .details-rows .row-track::after { width: calc(1.6rem + 20vw); } /* what is beyond the edge in full size */
 html:not(.m-touch) .in-rows > .details-rows { transform: translateY(var(--rise)); }
-html:not(.m-touch) .in-rows > .details-head { opacity: 0; transform: translateY(-5rem); }
+html:not(.m-touch) .in-rows > .details-head { opacity: 0; transform: translateY(-5rem); pointer-events: none; }
 html:not(.m-touch) .in-rows > .backdrop { opacity: 0; }
 html:not(.m-touch):not(.economy) .details-rows { transition: transform 0.55s cubic-bezier(.35,0,.1,1); }
 html:not(.m-touch):not(.economy) .details-head { transition: transform 0.55s cubic-bezier(.35,0,.1,1), opacity 0.3s ease; }
@@ -436,6 +436,7 @@ html:not(.m-touch):not(.economy) .backdrop { transition: opacity 0.4s ease; }
 }
 .win-row-prev { left: 0; }
 .win-row-next { right: 0; }
+html:not(.m-touch) .in-rows > .details-rows .win-row-next { right: 20vw; } /* at the edge of the window, as .row-track::after */
 .win-row-arrow::before {
   content: '';
   display: inline-block;
