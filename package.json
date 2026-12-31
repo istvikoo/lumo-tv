@@ -83,6 +83,8 @@
     "files": [
       "dist/**",
       "desktop/**",
+      "!node_modules/@capacitor/android/**",
+      "!node_modules/@capacitor/app/android/**",
       "package.json"
     ],
     "afterPack": "desktop/adhoc-sign.cjs",
@@ -163,6 +165,7 @@
       "icon": "build/icon.png"
     },
     "nsis": {
+      "include": "build/installer.nsh",
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
