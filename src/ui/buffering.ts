@@ -10,14 +10,14 @@ import { get, type TsTorrent } from '../api/torrserver';
 import { type Card } from '../store';
 import type { Screen } from '../router';
 import { isTouch } from '../platforms/detect';
-import { isAndroid, isDesktop } from '../platform';
+import { isAndroid, isDesktop, isWindows } from '../platform';
 
 export const embeddedPlayer = player.embedded;
 
 let playing = false;
 let closedAt = -Infinity;
-/** The Mac's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. */
-const darkWindow = () => isDesktop && flying();
+/** The Mac's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. Not on Windows. */
+const darkWindow = () => isDesktop && !isWindows && flying();
 /** The page waits for the end of the video under a dark curtain. */
 const curtained = () => darkWindow() || (isAndroid && flying());
 const DARK = 220;

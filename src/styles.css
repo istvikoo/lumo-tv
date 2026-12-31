@@ -241,9 +241,9 @@ html:not(.m-touch):not(.economy) .tint:not(:empty) ~ #app .menu::before {
 .credits { font-size: 1.2rem; color: var(--muted); margin-top: 0.4rem; }
 .credits b { color: var(--text); font-weight: 600; }
 .details-rows { position: relative; padding: 0 2rem 4rem; }
-/* A title opened with the remote, a finger or on a Mac (ui/fly.ts): its poster flies from the card to its place, the rest appears after it. */
+/* A title opened with the remote, a finger or on a computer (ui/fly.ts): its poster flies from the card to its place, the rest appears after it. */
 .screen.details.flown { animation: none; }
-.m-remote .screen.with-menu, .m-touch .screen.with-menu, .p-macos .screen.with-menu { isolation: isolate; } /* its menu is not over the page opened from it */
+.m-remote .screen.with-menu, .m-touch .screen.with-menu, .p-desktop .screen.with-menu { isolation: isolate; } /* its menu is not over the page opened from it */
 .details.opening { background: none; }
 .veil { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--bg); animation: arrive 0.3s ease; }
 .fly { position: absolute; z-index: 1; top: 5rem; left: 5rem; width: 22rem; height: 33rem; border-radius: 1rem; object-fit: cover; transform-origin: 0 0; will-change: transform; }
@@ -468,7 +468,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 /* The film's picture runs up behind the traffic lights too; the text stays where it was. */
 .p-macos:not(.m-touch) .details { top: calc(-1 * var(--titlebar-height)); }
 .p-macos:not(.m-touch) .details-head { padding-top: calc(5rem + var(--titlebar-height)); }
-.p-macos .fly { top: calc(5rem + var(--titlebar-height)); left: 7rem; } /* the place of .details-poster here */
+.p-desktop .fly { top: calc(5rem + var(--titlebar-height, 0px)); left: 7rem; } /* the place of .details-poster here */
 .tracker { color: var(--text); font-weight: 600; }
 .trackers .chip, .seasons-filter .chip { font-size: 1.1rem; padding: 0.5rem 1.1rem; }
 

@@ -307,8 +307,8 @@ app.whenReady().then(async () => {
       return [start, got === src, end, hidden, returns, home, list.style.display + img.style.visibility, !!document.querySelector('.details')];
     };
     window.flight = open;
-    return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop'), await open('p-desktop p-macos')];
-  })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false]]);
+    return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop p-windows'), await open('p-desktop p-windows economy'), await open('p-desktop p-macos')];
+  })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false]]);
   // …with a finger: the poster has another place on a phone, on its side and on a tablet.
   const flies = [true, true, true, 'none', true, true, '', false];
   const resize = async (width, height) => {

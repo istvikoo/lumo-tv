@@ -1,4 +1,4 @@
-// Opening a title (not on Windows): its poster flies from the card to its place on the title's page while the page
+// Opening a title: its poster flies from the card to its place on the title's page while the page
 // under it goes dark; the rest of the page is built only when the poster is there, so nothing disturbs the flight.
 import { push, type Screen } from '../router';
 import { flying } from '../nav';

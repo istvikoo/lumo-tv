@@ -431,8 +431,8 @@ const still = () => isTouch() || noMotion();
 
 /** Screens and rows move for the eye: the remote, not the economy mode. */
 export const gliding = () => document.documentElement.classList.contains('m-remote') && !still();
-/** Opening a title and Back (ui/fly.ts): on a Mac too, with a mouse as well, and on a phone. */
-export const flying = () => document.documentElement.matches('.m-remote, .m-touch, .p-macos') && !noMotion();
+/** Opening a title and Back (ui/fly.ts): on a computer too, with a mouse as well, and on a phone. */
+export const flying = () => document.documentElement.matches('.m-remote, .m-touch, .p-desktop') && !noMotion();
 
 function scrollTo(p: HTMLElement, axis: Axis, to: number, smooth: boolean) {
   const max = axis === 'scrollTop' ? p.scrollHeight - p.clientHeight : p.scrollWidth - p.clientWidth;
