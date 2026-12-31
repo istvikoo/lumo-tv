@@ -14,7 +14,7 @@ import { updatesScreen } from './updates';
 import { sortedFollows, type Status } from '../follows';
 import { layout, catalogIds } from '../homeconfig';
 import { toast } from '../ui/dom';
-import { ensureVisible, focusEl, focusFirst } from '../nav';
+import { ensureVisible, focusEl, focusFirst, relight } from '../nav';
 import { settingsScreen, settingsAt } from './settings';
 import { isLocal, echo } from '../api/torrserver';
 import { openAll } from './all';
@@ -414,20 +414,22 @@ function askRemove(c: Card, el: HTMLElement, last: () => void) {
   if (near) focusEl(near);
   else last();
   el.remove();
+  relight();
   if (!near && screen) focusFirst(screen);
 }
 
 function libraryScreen(active: Section, title: string, src: () => Card[], emptyText: string, removable = false): Screen {
-  const content = h('div', { class: 'page' });
+  const inner = h('div', { class: 'grid-in' }); // moved as one layer by nav.ts
+  const content = h('div', { class: 'page grid-page' }, inner);
   if (active === 'favorites') content.classList.add('favorites-grid');
   const s: Screen = { el: withMenu(active, content) };
   let shown: Card[] = [];
   const render = (list: Card[]) => {
     shown = list;
-    content.innerHTML = '';
-    content.appendChild(h('h1', null, title));
-    if (removable && list.length) content.appendChild(h('p', { class: 'muted hint' }, isTouch() ? t('Утримуй постер, щоб видалити його з історії.') : t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
-    content.appendChild(
+    inner.innerHTML = '';
+    inner.appendChild(h('h1', null, title));
+    if (removable && list.length) inner.appendChild(h('p', { class: 'muted hint' }, isTouch() ? t('Утримуй постер, щоб видалити його з історії.') : t('Утримуй OK на тайтлі, щоб видалити його з історії.')));
+    inner.appendChild(
       list.length
         ? gridEl(list, removable ? (c, el) => {
             shown.splice(shown.indexOf(c), 1);
@@ -435,6 +437,7 @@ function libraryScreen(active: Section, title: string, src: () => Card[], emptyT
           } : undefined)
         : h('p', { class: 'muted' }, emptyText),
     );
+    relight();
   };
   render(src());
   s.onShow = () => {

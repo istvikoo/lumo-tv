@@ -2,6 +2,7 @@ import { h, loader, errorBox } from '../ui/dom';
 import { cardEl } from '../ui/card';
 import { isDesktop } from '../platforms';
 import { isAni } from '../api/anilist';
+import { relight } from '../nav';
 import { push, contentReady, current, type Screen } from '../router';
 import type { Row } from '../api/tmdb';
 import type { Card } from '../store';
@@ -15,7 +16,8 @@ const MAX_PAGES = 50;
 export function openAll(row: Row, first: Card[] = []) {
   const grid = h('div', { class: 'grid' });
   const more = h('div', { class: 'all-more' });
-  const content = h('div', { class: 'page all-page' }, h('h1', null, row.title), grid, more);
+  const content = h('div', { class: 'page all-page grid-page' },
+    h('div', { class: 'grid-in' }, h('h1', null, row.title), grid, more)); // moved as one layer by nav.ts
   // screens left below: a fast trackpad flick outruns the network (not anime: few requests allowed)
   const edge = isDesktop && !first.some(isAni) ? 3 : 1;
   let closed = false;
@@ -34,6 +36,7 @@ export function openAll(row: Row, first: Card[] = []) {
       grid.appendChild(cardEl(c, row.hold));
       n++;
     }
+    if (n) relight();
     return n;
   };
 

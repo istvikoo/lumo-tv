@@ -870,6 +870,15 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .p-android.m-remote:not(.economy) .rows-in > .row { will-change: opacity; }
 .m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
 .m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
+/* A page of posters («Всі», Закладки, Історія) the same way. Its rows are not elements: each poster is dimmed itself, and only
+   those near the focus (nav.ts) are layers. They become ones beyond the edge of the screen, and hundreds of others never do. */
+.p-android.m-remote .grid-page { will-change: scroll-position; }
+.p-android.m-remote:not(.economy) .grid-in { will-change: transform; }
+.m-remote:not(.economy) .grid-in > .grid.dim > .card:not(.lit) { opacity: 0.3; }
+.m-remote:not(.economy) .grid-in > .grid > .near { transition: transform 170ms cubic-bezier(.22,.7,.32,1), opacity 0.3s ease; }
+.m-remote:not(.economy) .grid-in > .grid > .near.focused { transition-duration: 220ms, 0.3s; transition-timing-function: cubic-bezier(.2,.8,.25,1.08), ease; }
+.p-android.m-remote:not(.economy) .grid-in > .grid > .near { will-change: opacity; }
+.p-android.m-remote:not(.economy) .grid-in > .grid > .near.focused { will-change: transform, opacity; }
 /* The side menu open: it glides out like the rows and what is behind it is dimmed (rows one by one, they are layers already). */
 /* Laid out and drawn open from the start, so nothing is drawn or measured on the way: the menu slides from behind the
    left edge and its inside slides the other way by as much, so only the edge is seen moving. Same time and curve for both. */
@@ -891,11 +900,14 @@ html.m-remote:not(.economy) .tint:not(:empty) ~ #app .menu::before { content: no
 .m-remote:not(.economy) .menu-item::before { content: ''; position: absolute; z-index: -1; top: 0; bottom: 0; left: 0; width: 18.4rem; border-radius: 0.8rem; }
 .m-remote:not(.economy) .menu-item.focused::before { background: var(--text); }
 .m-remote:not(.economy) .menu-item.moving::before { background: var(--accent); }
-.m-remote:not(.economy) .with-menu > .content:not(.rows), .m-remote:not(.economy) .rows-in > .no-ts { transition: opacity 0.3s ease; }
+.m-remote:not(.economy) .with-menu > .content:not(.rows):not(.grid-page), .m-remote:not(.economy) .rows-in > .no-ts,
+.m-remote:not(.economy) .grid-in > h1, .m-remote:not(.economy) .grid-in > .muted { transition: opacity 0.3s ease; }
 /* by class, never `*`: with it the browser went through every element of the page as the menu opened (35-59 ms on a Mi TV) */
-.m-remote:not(.economy) .menu.open ~ .content:not(.rows), .m-remote:not(.economy) .menu.open ~ .rows .rows-in > .row,
+.m-remote:not(.economy) .menu.open ~ .content:not(.rows):not(.grid-page), .m-remote:not(.economy) .menu.open ~ .rows .rows-in > .row,
+.m-remote:not(.economy) .menu.open ~ .grid-page h1, .m-remote:not(.economy) .menu.open ~ .grid-page .muted, /* the posters are .dim there */
 .m-remote:not(.economy) .menu.open ~ .rows .rows-in > .no-ts { opacity: 0.3; }
-.p-android.m-remote:not(.economy) .with-menu > .content:not(.rows) { will-change: opacity; }
+.p-android.m-remote:not(.economy) .with-menu > .content:not(.rows):not(.grid-page),
+.p-android.m-remote:not(.economy) .grid-in > h1, .p-android.m-remote:not(.economy) .grid-in > .muted { will-change: opacity; }
 /* There the whole block is the layer: one more inside it was drawn again as the block began to grow (50 ms on a Mi TV). */
 .details-rows .row-scroll { will-change: auto; }
 html:not(.p-windows):not(.m-touch):not(.economy) .card.focused { will-change: transform; }

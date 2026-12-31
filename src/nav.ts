@@ -47,10 +47,11 @@ export function mark(el: HTMLElement | null) {
   if (marked && marked !== el) marked.classList.remove('focused');
   marked = el && el.classList.contains('f') ? el : null;
   if (marked !== before) tintFocus(marked);
-  if (marked && !marked.matches('.menu-item')) fromRows = marked.matches('.m-remote .rows .row-track > .f') ? marked : null;
+  if (marked && !marked.matches('.menu-item')) fromRows = marked.matches('.m-remote .rows .row-track > .f, .m-remote .grid-in > .grid > .f') ? marked : null;
   if (!finger()) marked?.classList.add('focused');
   if (marked && before?.matches('.card-lead') && before.closest('.screen')?.contains(marked)) dropLead(before);
   if (marked && before?.parentElement !== marked.parentElement) light(marked);
+  if (marked) lightGrid(marked);
   if (before?.matches('.card') && marked?.matches('.card')) return;
   if (isTouch()) return; // the menu does not open there
   document.querySelectorAll('.menu').forEach((m) => m.classList.toggle('open', !!el && m.contains(el)));
@@ -65,6 +66,47 @@ function light(el: HTMLElement) {
   (row || lit)?.parentElement?.classList.toggle('dim', !!row);
   row?.classList.add('lit');
   lit = row;
+}
+
+/** Posters of a page's grid that are layers of their own now: the row with the focus and two on either side. */
+const near = new WeakMap<Element, HTMLElement[]>();
+
+/** The same for a page of posters («Всі», Закладки, Історія). Its rows are not elements, so by the place of each poster. */
+function lightGrid(el: HTMLElement) {
+  if (!document.documentElement.matches('.m-remote:not(.economy)')) return;
+  const page = el.closest('.grid-page') || el.closest('.menu')?.parentElement?.querySelector('.grid-page');
+  const grid = page?.querySelector('.grid-in > .grid');
+  if (!grid) return;
+  const row: HTMLElement[] = [];
+  const all: HTMLElement[] = [];
+  if (el.parentElement === grid) {
+    row.push(el);
+    for (const side of ['previousElementSibling', 'nextElementSibling'] as const) {
+      let top = el.offsetTop;
+      let away = 0;
+      for (let x = el[side] as HTMLElement | null; x; x = x[side] as HTMLElement | null) {
+        if (x.offsetTop !== top) {
+          if (++away > 2) break;
+          top = x.offsetTop;
+        }
+        (away ? all : row).push(x);
+      }
+    }
+    all.push(...row);
+  } else all.push(...(near.get(grid) || [])); // the menu, a button below: no row has the focus, the layers stay
+  const keep = new Set(all);
+  near.get(grid)?.forEach((x) => { if (!keep.has(x)) x.classList.remove('near', 'lit'); });
+  all.forEach((x) => {
+    x.classList.add('near');
+    x.classList.toggle('lit', row.includes(x));
+  });
+  grid.classList.add('dim');
+  near.set(grid, all);
+}
+
+/** Posters came to the grid or left it, or it was drawn anew: the row with the focus may have others now. */
+export function relight() {
+  if (marked) lightGrid(marked);
 }
 
 /** `smooth`: glide to the element (moving with the remote); otherwise it is there at once. */
@@ -474,7 +516,7 @@ function step(now: number) {
   frame = moving ? requestAnimationFrame(step) : 0;
 }
 
-/* Rows with the remote: the scroller is at its new place at once, and what is inside it, a ready layer, catches up.
+/* Rows and pages of posters with the remote: the scroller is at its new place at once, and what is inside it, a ready layer, catches up.
    Everything that reads scrollTop / scrollLeft sees where it is going to be. */
 const lifts = new WeakMap<HTMLElement, Animation>();
 
@@ -653,9 +695,9 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
       // On Back keep the grid where the viewer left it, even if the poster
       // now falls inside the extra margin used for directional navigation.
       if (restoring && el.matches('.p-desktop .grid > .card') && r.top >= pr.top && r.bottom <= pr.bottom) continue;
-      const inner = p.matches('.m-remote .rows') ? p.querySelector<HTMLElement>(':scope > .rows-in') : null;
+      const inner = p.matches('.m-remote .rows, .m-remote .grid-page') ? p.querySelector<HTMLElement>(':scope > .rows-in, :scope > .grid-in') : null;
       const off = liftOff(inner, 'scrollTop');
-      const row = inner && smooth && !still() ? el.closest('.rows-in > .row') : null;
+      const row = inner && smooth && !still() ? el.closest('.rows-in > .row, .grid-in > .grid > .f') : null; // in a grid any poster stands for its row
       if (row) {
         const box = row.getBoundingClientRect();
         const end = inner!.getBoundingClientRect().bottom + parseFloat(st.paddingBottom) - pr.bottom; // how far it is to the end

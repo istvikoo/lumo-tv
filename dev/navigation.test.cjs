@@ -127,6 +127,55 @@ app.whenReady().then(async () => {
     nav.move(root, 'right');
     return [jump, turn, near, third, end, behind, document.activeElement.matches('.card') && lit()];
   })()`), [true, true, true, [true, '3'], [0, '7'], true, '7']);
+  // A page of posters («Всі», Закладки, Історія) moves the same way: a row in the middle, the others dimmed, layers only around it.
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    document.documentElement.className = 'p-android m-remote';
+    const card = '<div tabindex="0" class="card f"><div class="poster"></div><div style="height:5rem"></div></div>';
+    document.body.innerHTML = '<div class="screen with-menu"><div class="menu"><button class="menu-item f active">Home</button></div>' +
+      '<div class="page content grid-page"><div class="grid-in"><h1>All</h1><div class="grid">' + card.repeat(61) + '</div></div></div></div>';
+    const root = document.querySelector('.screen'), scroll = document.querySelector('.grid-page'), inner = document.querySelector('.grid-in');
+    const grid = document.querySelector('.grid'), cards = [...grid.children];
+    const per = cards.findIndex(c => c.offsetTop !== cards[0].offsetTop);
+    const seen = () => cards[0].getBoundingClientRect().top;
+    const settled = () => { inner.getAnimations().forEach(a => a.finish()); cards.forEach(c => c.getAnimations().forEach(a => a.finish())); };
+    const is = i => cards.indexOf(document.activeElement) === i;
+    const row = cls => { const n = cards.flatMap((c, i) => c.matches(cls) ? [Math.floor(i / per)] : []); return n.length + ':' + [...new Set(n)]; };
+    const middle = () => { const r = document.activeElement.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2; };
+    const clear = () => cards.filter(c => getComputedStyle(c).opacity === '1').length;
+    nav.focusFirst(root);
+    nav.move(root, 'right');
+    const top = [scroll.scrollTop, is(1), row('.lit') === per + ':0'];
+    nav.move(root, 'down');
+    settled();
+    const at = seen(), was = scroll.scrollTop;
+    nav.move(root, 'down');
+    const jump = Math.abs(seen() - at) < 2 && scroll.scrollTop > was; // there at once, nothing has moved yet for the eye
+    settled();
+    const third = [is(2 * per + 1), middle(), row('.lit') === per + ':2', row('.near') === 5 * per + ':0,1,2,3,4', clear() === per];
+    const stand = scroll.scrollTop;
+    nav.move(root, 'right');
+    const sideways = scroll.scrollTop === stand && !inner.getAnimations().length && row('.lit') === per + ':2';
+    nav.move(root, 'left'); nav.move(root, 'left'); nav.move(root, 'left');
+    settled();
+    const menu = [document.activeElement.matches('.menu-item'), clear()];
+    nav.move(root, 'right');
+    settled();
+    const back = [is(2 * per), scroll.scrollTop === stand, clear() === per];
+    // a poster is gone: the first one of the next row takes the last place in this one
+    cards[2 * per + 1].remove();
+    nav.relight();
+    const gone = grid.children[3 * per - 1].matches('.lit') && !grid.children[3 * per].matches('.lit');
+    // in a hurry: the focus stays on the screen
+    let near = true;
+    for (let i = 0; i < 12; i++) {
+      nav.move(root, 'down');
+      const r = document.activeElement.getBoundingClientRect();
+      if (i < 6) near = near && r.bottom > 0 && r.top < innerHeight; // the last row is below the middle
+    }
+    settled();
+    const r = document.activeElement.getBoundingClientRect();
+    return [top, jump, third, sideways, menu, back, gone, near, r.top >= 0 && r.bottom <= innerHeight, document.activeElement.offsetTop === grid.lastElementChild.offsetTop];
+  })()`), [[0, true, true], true, [true, true, true, true, true], true, [true, 0], [true, true, true], true, true, true, true]);
   // …and sideways: the row stands still while the card is on the screen, then the next (previous) screen of cards comes in one go.
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-android m-remote';
