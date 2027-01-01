@@ -871,7 +871,7 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
 .m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
 /* A page of posters («Всі», Закладки, Історія) the same way. Its rows are not elements: each poster is dimmed itself, and only
-   those near the focus (nav.ts) are layers. They become ones beyond the edge of the screen, and hundreds of others never do. */
+   those near the focus are layers, made and dropped while nothing moves (nav.ts). Hundreds of others never are. */
 .p-android.m-remote .grid-page { will-change: scroll-position; }
 .p-android.m-remote:not(.economy) .grid-in { will-change: transform; }
 .m-remote:not(.economy) .grid-in > .grid.dim > .card:not(.lit) { opacity: 0.3; }

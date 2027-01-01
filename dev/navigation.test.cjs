@@ -142,6 +142,17 @@ app.whenReady().then(async () => {
     const row = cls => { const n = cards.flatMap((c, i) => c.matches(cls) ? [Math.floor(i / per)] : []); return n.length + ':' + [...new Set(n)]; };
     const middle = () => { const r = document.activeElement.getBoundingClientRect(); return Math.abs(r.top + r.height / 2 - innerHeight / 2) < 2; };
     const clear = () => cards.filter(c => getComputedStyle(c).opacity === '1').length;
+    // the last row is shorter: "down" gets to its last poster, "up" from there to the one above it, "right" stops
+    const short = () => {
+      while ((grid.children.length - 1) % per !== 1) grid.lastElementChild.remove();
+      const all = [...grid.children], n = all.length;
+      nav.focusEl(all[n - 3]);
+      nav.move(root, 'down');
+      const down = document.activeElement === all[n - 1];
+      const stop = !nav.move(root, 'right') && document.activeElement === all[n - 1];
+      nav.move(root, 'up');
+      return [down, stop, document.activeElement === all[n - 1 - per], nav.move(root, 'up') && document.activeElement === all[n - 1]];
+    };
     nav.focusFirst(root);
     nav.move(root, 'right');
     const top = [scroll.scrollTop, is(1), row('.lit') === per + ':0'];
@@ -153,6 +164,8 @@ app.whenReady().then(async () => {
     settled();
     const third = [is(2 * per + 1), middle(), row('.lit') === per + ':2', row('.near') === 5 * per + ':0,1,2,3,4', clear() === per];
     const stand = scroll.scrollTop;
+    await new Promise(r => setTimeout(r, 900));
+    third.push(row('.near') === 8 * per + ':0,1,2,3,4,5,6,7'); // …and more of them when nothing moves
     nav.move(root, 'right');
     const sideways = scroll.scrollTop === stand && !inner.getAnimations().length && row('.lit') === per + ':2';
     nav.move(root, 'left'); nav.move(root, 'left'); nav.move(root, 'left');
@@ -174,8 +187,8 @@ app.whenReady().then(async () => {
     }
     settled();
     const r = document.activeElement.getBoundingClientRect();
-    return [top, jump, third, sideways, menu, back, gone, near, r.top >= 0 && r.bottom <= innerHeight, document.activeElement.offsetTop === grid.lastElementChild.offsetTop];
-  })()`), [[0, true, true], true, [true, true, true, true, true], true, [true, 0], [true, true, true], true, true, true, true]);
+    return [top, jump, third, sideways, menu, back, gone, near, r.top >= 0 && r.bottom <= innerHeight, document.activeElement.offsetTop === grid.lastElementChild.offsetTop, short()];
+  })()`), [[0, true, true], true, [true, true, true, true, true, true], true, [true, 0], [true, true, true], true, true, true, true, [true, true, true, false]]);
   // …and sideways: the row stands still while the card is on the screen, then the next (previous) screen of cards comes in one go.
   assert.deepEqual(await page.executeJavaScript(`(() => {
     document.documentElement.className = 'p-android m-remote';

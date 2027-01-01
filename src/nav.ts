@@ -68,8 +68,27 @@ function light(el: HTMLElement) {
   lit = row;
 }
 
-/** Posters of a page's grid that are layers of their own now: the row with the focus and two on either side. */
-const near = new WeakMap<Element, HTMLElement[]>();
+/** The posters in the row of this one and in up to `most` rows on either side. */
+function around(el: HTMLElement, most: number): HTMLElement[] {
+  const list = [el];
+  for (const side of ['previousElementSibling', 'nextElementSibling'] as const) {
+    let top = el.offsetTop;
+    let away = 0;
+    for (let x = el[side] as HTMLElement | null; x; x = x[side] as HTMLElement | null) {
+      if (x.offsetTop !== top) {
+        if (++away > most) break;
+        top = x.offsetTop;
+      }
+      list.push(x);
+    }
+  }
+  return list;
+}
+
+const litIn = new WeakMap<Element, HTMLElement[]>();
+/** Posters of a grid that are layers of their own now. */
+const nearIn = new WeakMap<Element, Set<HTMLElement>>();
+let later = 0;
 
 /** The same for a page of posters («Всі», Закладки, Історія). Its rows are not elements, so by the place of each poster. */
 function lightGrid(el: HTMLElement) {
@@ -77,31 +96,54 @@ function lightGrid(el: HTMLElement) {
   const page = el.closest('.grid-page') || el.closest('.menu')?.parentElement?.querySelector('.grid-page');
   const grid = page?.querySelector('.grid-in > .grid');
   if (!grid) return;
-  const row: HTMLElement[] = [];
-  const all: HTMLElement[] = [];
-  if (el.parentElement === grid) {
-    row.push(el);
-    for (const side of ['previousElementSibling', 'nextElementSibling'] as const) {
-      let top = el.offsetTop;
-      let away = 0;
-      for (let x = el[side] as HTMLElement | null; x; x = x[side] as HTMLElement | null) {
-        if (x.offsetTop !== top) {
-          if (++away > 2) break;
-          top = x.offsetTop;
-        }
-        (away ? all : row).push(x);
-      }
-    }
-    all.push(...row);
-  } else all.push(...(near.get(grid) || [])); // the menu, a button below: no row has the focus, the layers stay
-  const keep = new Set(all);
-  near.get(grid)?.forEach((x) => { if (!keep.has(x)) x.classList.remove('near', 'lit'); });
-  all.forEach((x) => {
-    x.classList.add('near');
-    x.classList.toggle('lit', row.includes(x));
-  });
+  const inside = el.parentElement === grid; // otherwise the menu or a button below: no row has the focus, the layers stay
+  const row = inside ? around(el, 0) : [];
+  litIn.get(grid)?.forEach((x) => { if (!row.includes(x)) x.classList.remove('lit'); });
+  row.forEach((x) => x.classList.add('lit'));
+  litIn.set(grid, row);
   grid.classList.add('dim');
-  near.set(grid, all);
+  if (!inside) return;
+  // Layers made in the middle of a movement cost frames on a Mi TV. So then only what is missing
+  // right beside the focus, and when nothing moves a reserve for quick presses, row by row; those far away are dropped last.
+  clearTimeout(later);
+  const has = nearIn.get(grid) || new Set<HTMLElement>();
+  nearIn.set(grid, has);
+  const make = (most: number) => around(el, most).forEach((x) => {
+    if (has.has(x)) return;
+    has.add(x);
+    x.classList.add('near');
+  });
+  make(2);
+  let most = 3;
+  const more = () => {
+    if (marked !== el) return;
+    if (most <= 5) {
+      make(most++);
+      later = window.setTimeout(more, 60);
+      return;
+    }
+    const keep = new Set(around(el, 7));
+    has.forEach((x) => {
+      if (keep.has(x)) return;
+      has.delete(x);
+      x.classList.remove('near');
+    });
+  };
+  later = window.setTimeout(more, 500);
+}
+
+/** Inside a grid the next poster is among the neighbours: no need to measure all of them (there may be a thousand). */
+function besideInGrid(cur: HTMLElement, dir: Dir): HTMLElement | null {
+  const side = dir === 'left' || dir === 'up' ? 'previousElementSibling' : 'nextElementSibling';
+  const top = cur.offsetTop;
+  let x = cur[side] as HTMLElement | null;
+  if (dir === 'left' || dir === 'right') return x && x.offsetTop === top ? x : null;
+  while (x && x.offsetTop === top) x = x[side] as HTMLElement | null;
+  if (!x) return null;
+  const away = (c: HTMLElement) => Math.abs(c.offsetLeft - cur.offsetLeft);
+  let best = x;
+  for (const at = x.offsetTop; x && x.offsetTop === at; x = x[side] as HTMLElement | null) if (away(x) < away(best)) best = x;
+  return best;
 }
 
 /** Posters came to the grid or left it, or it was drawn anew: the row with the focus may have others now. */
@@ -140,6 +182,13 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
     scrollTo(looked.p, 'scrollTop', looked.top, true); // back to where "down" scrolled from
     looked = null;
     return true;
+  }
+  if (cur.matches('.grid-in > .grid > .card')) {
+    const next = besideInGrid(cur, dir);
+    if (next) {
+      focusEl(next, true);
+      return true;
+    }
   }
   // The track is a single flex row. A neighbour needs no screen-wide geometry scan.
   if ((dir === 'left' || dir === 'right') && cur.matches('.row-track > .card')) {
