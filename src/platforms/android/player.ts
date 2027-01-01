@@ -8,7 +8,7 @@ import type { Place, PlayerLoading, EpisodeMenu, PlayExternal, RecoverPlayer } f
 import { isAndroid } from '..';
 
 interface ExternalPlayerPlugin {
-  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
+  open(opts: { url: string; title: string; package: string; position?: number; series?: number; locale?: string; trackLanguage?: string; session?: string; artwork?: string; fileBytes?: number; heading?: string; subtitle?: string; loadingStats?: string; episodes?: PlayerLoading['episodes'] }): Promise<PlayResult>;
   prepareArtwork(opts: { url: string }): Promise<void>;
   landscape(opts: { on: boolean }): Promise<void>;
   warmIndex(opts: { url: string; fileBytes: number; start?: boolean }): Promise<void>;
@@ -89,9 +89,11 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
       if (Number.isFinite(p.position) && Number.isFinite(p.duration))
         progress?.({ position: Math.max(0, p.position), duration: Math.max(0, p.duration) });
     });
+    const { pickLang } = settings(); // the language of releases is the language of their tracks too
     try {
       if (loading?.signal.aborted) return { player: pkg, started: false, code: 0 };
       return await ExternalPlayer.open({ ...opts, series, locale: locale(), session,
+        trackLanguage: pickLang === 'any' ? '' : pickLang,
         episodes: loading?.episodes, artwork: loading?.artwork?.(), fileBytes: loading?.fileBytes,
         heading: loading?.heading, subtitle: loading?.subtitle, loadingStats: loading?.stats?.() });
     } finally {

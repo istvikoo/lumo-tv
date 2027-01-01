@@ -65,7 +65,7 @@ const skipped = (at: string) => {
 };
 const outside = [...raw(path.join('desktop', 'download.cjs')), ...raw(path.join('desktop', 'release-check.cjs')), ...raw(path.join('desktop', 'release-signature.cjs')), ...raw(path.join('desktop', 'main.cjs')).filter((x) => !skipped(x.at)), ...raw(path.join('desktop', 'players.cjs')).filter((x) => !/\) або /.test(x.text))]; // «{0} або {1}»
 for (const f of files('android/app/src/main/java', '.java'))
-  if (!f.endsWith('Chapters.java')) // recognises chapter names
+  if (!/(?:Chapters|TrackNames)\.java$/.test(f)) // recognise names of chapters and tracks
   for (const line of fs.readFileSync(f, 'utf8').split('\n'))
     if (!/^\s*(\/\/|\*|\/\*)/.test(line))
       for (const m of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) if (CYR.test(m[1])) outside.push({ at: f, text: m[1] });

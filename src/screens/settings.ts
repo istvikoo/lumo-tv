@@ -12,7 +12,7 @@ import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { playerSettings } from '../ui/playerSettings';
-import { isDesktop, applyInputMode, canLocalTs, localTs, type LocalTsStatus } from '../platform';
+import { isAndroid, isDesktop, applyInputMode, canLocalTs, localTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
@@ -292,6 +292,17 @@ export function settingsScreen(): Screen {
       ),
     );
     out.push(sub(t('Автопідбір роздачі')));
+    // on a computer the player does not use it
+    if (isAndroid || settings().autoPick === '1') out.push(
+      choiceRow(isAndroid ? t('Мова роздачі й озвучки') : t('Мова (обов’язково)'), 'pickLang', [
+        { id: 'any', label: t('Будь-який') },
+        { id: 'uk', label: t('Українська') },
+        { id: 'en', label: t('Англійська') },
+        { id: 'ru', label: t('Російська') },
+        { id: 'hu', label: t('Угорська') },
+      ]),
+    );
+    if (isAndroid) out.push(note(t('Lumo Player вмикає озвучку цією мовою, а з субтитрів — лише форсовані (написи й фрази іншою мовою). Вибір у плеєрі для серіалу важливіший.')));
     out.push(toggleRow(t('Шукати роздачу одразу'), 'autoPick'));
     if (settings().autoPick === '1') {
       out.push(
@@ -300,15 +311,6 @@ export function settingsScreen(): Screen {
           { id: '4K', label: '4K' },
           { id: '720p', label: '720p' },
           { id: 'any', label: t('Будь-яка') },
-        ]),
-      );
-      out.push(
-        choiceRow(t('Мова (обов’язково)'), 'pickLang', [
-          { id: 'any', label: t('Будь-який') },
-          { id: 'uk', label: t('Українська') },
-          { id: 'en', label: t('Англійська') },
-          { id: 'ru', label: t('Російська') },
-          { id: 'hu', label: t('Угорська') },
         ]),
       );
       out.push(trackerRow());

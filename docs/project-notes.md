@@ -250,6 +250,7 @@ Setting `posterQuality`, films only (like in Lampa, which takes `release_quality
 Settings `autoPick`, `pickQuality`, `pickLang`, `pickTracker`, `pickCodec` (default: on, 1080p, any language, any tracker, any codec — 0.28.1, at the user's request for a first start; before: nCore, hevc). Anime too; it is searched by name alone (`searchText`).
 - **Opening a title only searches; nothing is added to TorrServer before a button is pressed** (nCore: ratio, hit'n'run).
   Episodes come from release titles + TMDB, so a file may be missing → toast, that release is skipped for that episode.
+- `pickLang` also picks the audio and forced subtitles in Lumo Player on Android (`ANDROID_PLAYER.md`), so there its row in Settings is shown with `autoPick` off too.
 - The language is required (`pickLang`: `uk` / `en` / `ru` / `hu` / `any`). The quality is required only with any language; with a chosen one it is a preference
   (wanted → 1080p → 720p → 4K → the rest), at the user's request: Allegiant had seeded Ukrainian releases only in 4K, so nothing was offered.
   It is told by `flags()` (`src/autopick.ts`) like the flags in the torrent list, but Ukrainian subtitles alone don't count (`noSubs`);

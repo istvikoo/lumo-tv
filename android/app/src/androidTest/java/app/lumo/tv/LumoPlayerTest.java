@@ -657,6 +657,65 @@ public class LumoPlayerTest {
         }
     }
 
+    // Pass -e tracksUrl with a Matroska file over 30 s: English (default) and Ukrainian audio, then subtitles —
+    // full Ukrainian (default), forced English, forced Ukrainian.
+    @Test public void tracksFollowTheLanguageOfSettings() throws Exception {
+        String url = InstrumentationRegistry.getArguments().getString("tracksUrl");
+        org.junit.Assume.assumeNotNull(url);
+        var instrumentation = InstrumentationRegistry.getInstrumentation();
+        Activity home = instrumentation.startActivitySync(new Intent(instrumentation.getTargetContext(),
+            MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        var preferences = instrumentation.getTargetContext().getSharedPreferences("player_audio", 0);
+        int series = 2000000001;
+        try {
+            // Wanted language, audio, subtitles ("" = off). The last two are one series: switched off, then opened again.
+            for (String[] expected : new String[][]{{"uk", "uk", "uk"}, {"", "en", "en"}, {"hu", "en", ""},
+                    {"uk", "uk", "uk", "switch off"}, {"uk", "uk", "", "again"}}) {
+                var ready = new LinkedBlockingQueue<Bundle>();
+                try (ActivityScenario<LumoPlayerActivity> scenario = ActivityScenario.launchActivityForResult(
+                        new Intent(instrumentation.getTargetContext(), LumoPlayerActivity.class).setData(Uri.parse(url))
+                            .putExtra("trackLanguage", expected[0]).putExtra("series", expected.length > 3 ? series : 0)
+                            .putExtra("receiver", new ResultReceiver(new Handler(Looper.getMainLooper())) {
+                                @Override protected void onReceiveResult(int code, Bundle data) { ready.add(data); }
+                            }))) {
+                    assertNotNull(ready.poll(20, TimeUnit.SECONDS));
+                    Thread.sleep(1000);
+                    scenario.onActivity(activity -> {
+                        String audio = "", text = "";
+                        for (var group : player(activity).getCurrentTracks().getGroups()) {
+                            if (!group.isSelected()) continue;
+                            var format = group.getTrackFormat(0);
+                            if (group.getType() == androidx.media3.common.C.TRACK_TYPE_AUDIO) audio = format.language;
+                            if (group.getType() != androidx.media3.common.C.TRACK_TYPE_TEXT) continue;
+                            text = format.language;
+                            assertTrue("Only forced", (format.selectionFlags & androidx.media3.common.C.SELECTION_FLAG_FORCED) != 0);
+                        }
+                        assertEquals(expected[0], expected[1], audio);
+                        assertEquals(expected[0], expected[2], text);
+                        if (expected.length > 3 && expected[3].equals("switch off")) menuOfSubtitles(activity);
+                    });
+                    if (expected.length < 4 || !expected[3].equals("switch off")) continue;
+                    Thread.sleep(1000);
+                    for (int i = 0; i < 3; i++) instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+                    instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_CENTER);
+                    Thread.sleep(500);
+                    scenario.onActivity(activity -> assertFalse("Switched off", player(activity).getCurrentTracks()
+                        .isTypeSelected(androidx.media3.common.C.TRACK_TYPE_TEXT)));
+                }
+            }
+        } finally {
+            var clean = preferences.edit();
+            for (String key : preferences.getAll().keySet()) if (key.startsWith("series_" + series)) clean.remove(key);
+            clean.commit();
+            instrumentation.runOnMainSync(home::finish);
+        }
+    }
+
+    private static void menuOfSubtitles(LumoPlayerActivity activity) {
+        key(activity, KeyEvent.KEYCODE_DPAD_CENTER);
+        action(activity, R.string.playback_subs).performClick();
+    }
+
     // Pass -e audioUrl with a file that has no video track.
     @Test public void missingVideoEndsWithError() throws Exception {
         String url = InstrumentationRegistry.getArguments().getString("audioUrl");

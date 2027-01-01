@@ -440,7 +440,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         http.setTransferListener(stats.transfer);
         torrent = new TorrentStats(localized, client, stream, auth);
         menus = new PlayerMenus(localized, player, getIntent().getIntExtra("series", 0),
-            localized.getResources().getConfiguration().locale.toLanguageTag());
+            localized.getResources().getConfiguration().locale.toLanguageTag(),
+            getIntent().getStringExtra("trackLanguage"));
         connectEpisodes();
         video.setPlayer(player);
         tone = new ToneMapper(localized, player, video, stats);
@@ -450,9 +451,12 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         var source = new DefaultMediaSourceFactory(http, VideoCueExtractor.factory(chapters)).setLoadErrorHandlingPolicy(new StreamRetryPolicy(torrent::alive))
             .createMediaSource(MediaItem.fromUri(stream.toString()));
         player.setMediaSource(new AdaptiveBufferSource(source, load), position);
+        if (keptSpeed != null) player.setPlaybackParameters(keptSpeed);
         if (keptTracks != null) {
-            player.setPlaybackParameters(keptSpeed);
             player.setTrackSelectionParameters(keptTracks);
+            menus.keepTracks();
+        } else {
+            menus.prepareTracks();
         }
         player.setPlayWhenReady(autoplay);
         rendered = false;
@@ -480,7 +484,8 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
         autoplay = player.getPlayWhenReady();
         journal.end(SystemClock.elapsedRealtime());
         keptSpeed = player.getPlaybackParameters();
-        keptTracks = player.getTrackSelectionParameters();
+        // Closed before the tracks were known: choose them next time.
+        keptTracks = menus.tracksChosen() ? player.getTrackSelectionParameters() : null;
         handler.removeCallbacksAndMessages(null);
         cancelPreview();
         if (seekOnly) hide.run();
@@ -679,7 +684,7 @@ public final class LumoPlayerActivity extends Activity implements Player.Listene
             complete(false, true);
             return;
         }
-        menus.restoreAudio();
+        menus.chooseTracks();
         tone.update(tracks);
     }
     @Override public void onIsPlayingChanged(boolean playing) {

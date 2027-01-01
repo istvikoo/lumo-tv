@@ -46,7 +46,8 @@ final class PlayerMenus {
     private final SharedPreferences preferences;
     private final String audioKey;
     private final Locale locale;
-    private boolean restoredAudio;
+    private final String wanted;
+    private boolean chosen;
     private static final int COUNTDOWN_MS = 10000;
     private static final int PANEL = 0xf20f1115;
     private static final int ACCENT = 0xffffb400;
@@ -68,12 +69,13 @@ final class PlayerMenus {
         active = null;
     }
 
-    PlayerMenus(Context activity, ExoPlayer player, int series, String locale) {
+    PlayerMenus(Context activity, ExoPlayer player, int series, String locale, String wanted) {
         this.activity = activity;
         this.player = player;
         this.preferences = activity.getSharedPreferences("player_audio", Context.MODE_PRIVATE);
         this.audioKey = series > 0 ? "series_" + series : null;
         this.locale = Locale.forLanguageTag(locale == null ? "uk" : locale);
+        this.wanted = wanted == null ? "" : wanted;
     }
 
     private static final class Track {
@@ -94,6 +96,12 @@ final class PlayerMenus {
 
         String label() {
             return format.label == null ? "" : format.label;
+        }
+
+        String spoken() { return TrackNames.language(format.language, format.label); }
+
+        boolean forced() {
+            return (format.selectionFlags & C.SELECTION_FLAG_FORCED) != 0 || TrackNames.forced(format.label);
         }
     }
 
@@ -703,9 +711,7 @@ final class PlayerMenus {
         showMenu(title, items, checked, selected -> {
             Track track = selected < offset ? null : tracks.get(selected - offset);
             selectTrack(type, track);
-            if (!subtitles && track != null && audioKey != null) {
-                rememberAudio(tracks, selected);
-            }
+            if (audioKey != null) remember(type, tracks, track);
         }, supported + offset);
     }
 
@@ -719,38 +725,96 @@ final class PlayerMenus {
         player.setTrackSelectionParameters(parameters.build());
     }
 
-    private void rememberAudio(List<Track> tracks, int selected) {
-        Track track = tracks.get(selected);
-        int ordinal = 0;
-        for (int i = 0; i < selected; i++) {
-            if (tracks.get(i).language().equals(track.language())) ordinal++;
-        }
-        preferences.edit()
-                .putString(audioKey + "_language", track.language())
-                .putString(audioKey + "_label", track.label())
-                .putInt(audioKey + "_index", ordinal)
-                .apply();
-        restoredAudio = true;
+    private String key(int type, String name) {
+        return audioKey + (type == C.TRACK_TYPE_TEXT ? "_subs" : "") + name;
     }
 
-    void restoreAudio() {
-        if (restoredAudio || audioKey == null || !preferences.contains(audioKey + "_language")) return;
-        List<Track> tracks = tracks(C.TRACK_TYPE_AUDIO);
-        if (tracks.isEmpty()) return;
-        restoredAudio = true;
-        String language = preferences.getString(audioKey + "_language", "");
-        String label = preferences.getString(audioKey + "_label", "");
-        int ordinal = preferences.getInt(audioKey + "_index", 0);
+    /** Track IDs belong to one file. Remember the language and studio instead; null = switched off. */
+    private void remember(int type, List<Track> tracks, Track track) {
+        int ordinal = 0;
+        for (Track other : tracks) {
+            if (other == track) break;
+            if (track != null && sameKind(type, other, track.language(), track.forced())) ordinal++;
+        }
+        preferences.edit()
+                .putBoolean(key(type, "_off"), track == null)
+                .putString(key(type, "_language"), track == null ? "" : track.language())
+                .putString(key(type, "_label"), track == null ? "" : track.label())
+                .putBoolean(key(type, "_forced"), track != null && track.forced())
+                .putInt(key(type, "_index"), ordinal)
+                .apply();
+    }
+
+    private static boolean sameKind(int type, Track track, String language, boolean forced) {
+        return track.language().equals(language) && (type != C.TRACK_TYPE_TEXT || track.forced() == forced);
+    }
+
+    private boolean remembered(int type) {
+        return audioKey != null && preferences.contains(key(type, "_language"));
+    }
+
+    private Track savedTrack(int type, List<Track> tracks) {
+        if (!remembered(type)) return null;
+        String language = preferences.getString(key(type, "_language"), "");
+        String label = preferences.getString(key(type, "_label"), "");
+        boolean forced = preferences.getBoolean(key(type, "_forced"), false);
+        int ordinal = preferences.getInt(key(type, "_index"), 0);
         Track fallback = null;
         for (Track track : tracks) {
-            if (!track.language().equals(language)) continue;
-            if (!label.isEmpty() && track.label().equals(label)) {
-                selectTrack(C.TRACK_TYPE_AUDIO, track);
-                return;
-            }
+            if (!sameKind(type, track, language, forced)) continue;
+            if (!label.isEmpty() && track.label().equals(label)) return track;
             if (ordinal-- == 0) fallback = track;
         }
-        if (fallback != null) selectTrack(C.TRACK_TYPE_AUDIO, fallback);
+        return fallback;
+    }
+
+    /** Before the file is read: no subtitles show up on their own, and the first audio track is already the wanted one. */
+    void prepareTracks() {
+        TrackSelectionParameters.Builder parameters = player.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
+        if (!wanted.isEmpty()) parameters.setPreferredAudioLanguage(wanted);
+        player.setTrackSelectionParameters(parameters.build());
+    }
+
+    /** The player was opened again with the tracks it had. */
+    void keepTracks() { chosen = true; }
+    boolean tracksChosen() { return chosen; }
+
+    /** Once per file: the choice made for this series, then the language of Settings, then Media3's own choice. */
+    void chooseTracks() {
+        if (chosen || player.getCurrentTracks().isEmpty()) return;
+        chosen = true;
+        List<Track> tracks = tracks(C.TRACK_TYPE_AUDIO);
+        Track audio = savedTrack(C.TRACK_TYPE_AUDIO, tracks);
+        if (audio == null) {
+            Track current = null;
+            for (Track track : tracks) if (track.group.isTrackSelected(track.index)) current = track;
+            // Media3 knows only the language tag. A track without one may still name its language.
+            if (!wanted.isEmpty() && (current == null || !current.spoken().equals(wanted))) {
+                for (Track track : tracks) {
+                    if (!track.spoken().equals(wanted)) continue;
+                    audio = track;
+                    break;
+                }
+            }
+            if (audio == null) audio = current;
+            else selectTrack(C.TRACK_TYPE_AUDIO, audio);
+        } else {
+            selectTrack(C.TRACK_TYPE_AUDIO, audio);
+        }
+
+        if (remembered(C.TRACK_TYPE_TEXT) && preferences.getBoolean(key(C.TRACK_TYPE_TEXT, "_off"), false)) return;
+        List<Track> texts = tracks(C.TRACK_TYPE_TEXT);
+        Track text = savedTrack(C.TRACK_TYPE_TEXT, texts);
+        String language = !wanted.isEmpty() ? wanted : audio == null ? "" : audio.spoken();
+        if (text == null && !language.isEmpty()) {
+            for (Track track : texts) {
+                if (!track.forced() || !track.spoken().equals(language)) continue;
+                text = track;
+                break;
+            }
+        }
+        if (text != null) selectTrack(C.TRACK_TYPE_TEXT, text);
     }
 
     void speed() {

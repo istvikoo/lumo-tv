@@ -221,6 +221,7 @@ public class ExternalPlayerPlugin extends Plugin {
         Bundle episodes = episodeData(call);
         if (episodes != null) intent.putExtras(episodes);
         intent.putExtra("locale", call.getString("locale", "uk-UA"));
+        intent.putExtra("trackLanguage", call.getString("trackLanguage", ""));
         call.getData().put("player", LUMO);
         String session = call.getString("session", "");
         intent.putExtra("fileBytes", call.getData().optLong("fileBytes", 0));
