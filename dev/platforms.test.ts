@@ -159,6 +159,7 @@ async function session(os: string) {
     bridge.updateEpisodes = (id, episodes) => calls.push([id, episodes]);
     bridge.openPlayer = async (_url, _title, _player, _from, tracks) => {
       assert.equal(tracks?.episodes, menu);
+      assert.equal(tracks?.trackLanguage, 'hu'); // the language of Settings reaches the player
       setTimeout(() => {
         const state = { menuOpened: true, playing: false, prepareNext: true };
         onPlay({ id: 2, progress: { position: 1, duration: 2 }, state });
@@ -167,6 +168,7 @@ async function session(os: string) {
       });
       return { ok: true, embedded: true, watch: 2 };
     };
+    settings().pickLang = 'hu';
     const picked = await player.play('stream', 'title', 0, undefined, {
       signal: new AbortController().signal, episodes: menu, update() {},
       scanEpisodes(opened, playing, send) { calls.push([opened, playing]); send(menu); },

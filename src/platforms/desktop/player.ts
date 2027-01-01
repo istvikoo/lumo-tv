@@ -58,7 +58,8 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     slowTorrent: t('Повільна роздача'), slowRead: t('Повільне читання'),
     seeks: t('Перемотки · остання'), seconds: t('с'), speedUnit: t('МБ/с'),
     rateUnit: t('Мбіт/с'), mb: t('МБ'),
-    series, locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
+    series, trackLanguage: settings().pickLang === 'any' ? '' : settings().pickLang, // the language of releases is the language of their tracks too
+    locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
     empty: t('Немає доріжок'), delay: t('Затримка'), ms: t('{0} мс', '').trim(), size: t('Розмір'),
     color: t('Колір'), background: t('Фон'), white: t('Білий'), yellow: t('Жовтий'),
   } : undefined;

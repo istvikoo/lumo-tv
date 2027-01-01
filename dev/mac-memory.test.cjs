@@ -22,6 +22,17 @@ async function test() {
     '-map', '0', '-map', '1', '-map', '1', '-t', '20', '-c:v', 'libx264', '-c:s', 'srt',
     ...subs.flatMap((lang, i) => ['-metadata:s:s:' + i, 'language=' + lang]), '-f', 'matroska', '-'], { maxBuffer: 20000000 });
   const films = { '/1': film('eng', 'ukr'), '/2': film('ukr', 'eng') };
+  // Each track: [language, title, disposition].
+  const tracks = (audio, subs) => execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24',
+    '-f', 'lavfi', '-i', 'sine', '-i', srt, '-map', '0', ...audio.flatMap(() => ['-map', '1']), ...subs.flatMap(() => ['-map', '2']),
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', '-c:s', 'srt',
+    ...[['a', audio], ['s', subs]].flatMap(([type, list]) => list.flatMap(([language, title, disposition], i) =>
+      [`-metadata:s:${type}:${i}`, 'language=' + language, `-metadata:s:${type}:${i}`, 'title=' + title, `-disposition:${type}:${i}`, disposition || '0'])),
+    '-f', 'matroska', '-'], { maxBuffer: 20000000 });
+  films['/tags'] = tracks([['rus', 'Дубляж', 'default'], ['hun', ''], ['ukr', ''], ['eng', 'Original']],
+    [['ukr', 'Повні', 'default'], ['rus', '', 'forced'], ['ukr', '', 'forced'], ['hun', 'Forced'], ['eng', 'Full']]);
+  films['/names'] = tracks([['eng', 'Original', 'default'], ['eng', 'Ukr / Rus'], ['eng', 'Українська (студія)'], ['eng', 'Hunter']],
+    [['eng', 'Українські повні'], ['eng', 'Укр. форсовані']]);
   fs.rmSync(dir, { recursive: true });
   const server = http.createServer((req, res) => {
     const data = films[req.url], at = Number(/=(\d+)/.exec(req.headers.range)?.[1] || 0);
@@ -32,14 +43,15 @@ async function test() {
   win.showInactive();
   await win.loadURL('about:blank');
   const episodes = { labels: ['S01E01', 'S01E02'], names: ['', ''], seasons: [1, 1], watched: [false, false], index: 0, autoNext: true };
-  async function open(file, series) {
+  async function open(file, series, trackLanguage) {
     let on;
     const session = await player.open(`http://127.0.0.1:${server.address().port}${file}`, 'T', 0, (p, state) => { on = state.playing; },
-      win, () => {}, { series, episodes });
+      win, () => {}, { series, trackLanguage, episodes });
     while (!on) await wait(50);
     await wait(300);
     // -1 = only read
-    return { state: () => remote(-1).split(' '), end: async how => { how ? remote(how) : session.stop(); return session.done; } };
+    const read = () => remote(-1).split(' ');
+    return { state: () => read().slice(0, 4), tracks: () => [read()[4], read()[0]], end: async how => { how ? remote(how) : session.stop(); return session.done; } };
   }
   const before = Object.entries(keys).map(([key, type]) => [key, type, prefs.getUserDefault(key, type)]);
   try {
@@ -71,9 +83,32 @@ async function test() {
     assert.equal(s.state()[0], 'no', 'a film');
     await s.end();
     assert.equal(prefs.getUserDefault('Lumo.Volume', 'double'), 40);
-    console.log('OK: subtitles, style, speed, volume');
+
+    // [audio, subtitles] of a file, with the language of Settings. Ordinary subtitles never start on their own.
+    const picked = async (file, language, series = 0) => {
+      const s = await open(file, series, language), result = s.tracks();
+      await s.end();
+      return result;
+    };
+    assert.deepEqual(await picked('/tags', 'uk'), ['3', '3'], 'uk');
+    assert.deepEqual(await picked('/tags', 'hu'), ['2', '4'], 'hu: three letters in the file, forced by name');
+    assert.deepEqual(await picked('/tags', 'en'), ['4', 'no'], 'en: no forced subtitles');
+    assert.deepEqual(await picked('/tags', ''), ['3', '3'], 'any language: forced ones follow the audio');
+    assert.deepEqual(await picked('/names', 'uk'), ['3', '2'], 'no language tags: by names');
+    assert.deepEqual(await picked('/names', 'hu'), ['1', 'no'], 'no such language');
+    // A choice made for the series comes first, "off" too. An old one does not say whether it was forced.
+    prefs.setUserDefault('Lumo.Audio.' + SERIES, 'dictionary', { lang: 'ru', name: 'Дубляж', index: 0 });
+    prefs.setUserDefault('Lumo.Subs.' + SERIES, 'dictionary', { lang: 'en', name: '', index: 0 });
+    assert.deepEqual(await picked('/tags', 'uk', SERIES), ['1', '5'], 'the choice for the series');
+    for (const [row, sid] of [[2, '3'], [0, '1'], [-1, 'no']]) {
+      s = await open('/tags', SERIES, 'uk');
+      remote(SUBS, row);
+      await s.end();
+      assert.deepEqual(await picked('/tags', 'uk', SERIES), ['1', sid], 'subtitles chosen in row ' + row);
+    }
+    console.log('OK: subtitles, style, speed, volume, tracks');
   } finally {
-    prefs.removeUserDefault('Lumo.Subs.' + SERIES);
+    for (const kind of ['Subs', 'Audio']) prefs.removeUserDefault(`Lumo.${kind}.${SERIES}`);
     for (const [key, type, value] of before) {
       if (type === 'double' ? value : Object.keys(value || {}).length) prefs.setUserDefault(key, type, value);
       else prefs.removeUserDefault(key);

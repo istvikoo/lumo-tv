@@ -565,8 +565,7 @@ static int pollPlayer(void) {
                 mpv_set_property_string(player, "aid", keptAudio.UTF8String);
                 mpv_set_property_string(player, "sid", keptSubs.UTF8String);
             } else {
-                restoreTrack(controls.config, NO);
-                restoreTrack(controls.config, YES);
+                chooseTracks(controls.config);
             }
             readChapters(controls.config);
             [controls arrange];
@@ -702,7 +701,9 @@ static BOOL start(NSView *host, const char *url, double from, NSDictionary *conf
     // Hold the last frame under the countdown, and go on playing after a rewind from it.
     mpv_set_option_string(player, "keep-open", "yes");
     mpv_set_option_string(player, "keep-open-pause", "no");
-    mpv_set_option_string(player, "alang", "ukr,uk");
+    // The first track read is then already the one of Settings (chooseTracks).
+    NSString *languages = @{@"en":@"eng,en,ukr,uk", @"ru":@"rus,ru,ukr,uk", @"hu":@"hun,hu,ukr,uk"}[config[@"trackLanguage"] ?: @""];
+    mpv_set_option_string(player, "alang", (languages ?: @"ukr,uk").UTF8String);
     mpv_set_option_string(player, "sid", "no");
     mpv_set_option_string(player, "vo", "libmpv");
     mpv_set_option_string(player, "target-prim", "bt.709");
@@ -906,7 +907,7 @@ static napi_value updateEpisodes(napi_env env, napi_callback_info info) {
     return NULL;
 }
 
-// The same path as a media key, for the tests: (command, value). Returns "sid speed volume sub-scale".
+// The same path as a media key, for the tests: (command, value). Returns "sid speed volume sub-scale aid".
 static napi_value sendRemote(napi_env env, napi_callback_info info) {
     size_t count = 2;
     napi_value args[2];
@@ -916,7 +917,7 @@ static napi_value sendRemote(napi_env env, napi_callback_info info) {
     remote(fields[0], fields[1]);
     if (!player) return NULL;
     napi_value state;
-    NSString *text = [NSString stringWithFormat:@"%@ %g %g %g", mpvText(@"sid"), metric("speed"), metric("volume"), metric("sub-scale")];
+    NSString *text = [NSString stringWithFormat:@"%@ %g %g %g %@", mpvText(@"sid"), metric("speed"), metric("volume"), metric("sub-scale"), mpvText(@"aid")];
     napi_create_string_utf8(env, text.UTF8String, NAPI_AUTO_LENGTH, &state);
     return state;
 }

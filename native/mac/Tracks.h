@@ -7,6 +7,36 @@ static NSString *mpvText(NSString *key) {
     return result ?: @"";
 }
 
+// mpv gives "hun", "hu" or "pt-BR".
+static NSString *languageCode(NSString *tag) {
+    if (!tag.length) return @"";
+    NSString *code = [NSLocale componentsFromLocaleIdentifier:[NSLocale canonicalLanguageIdentifierFromString:tag]][NSLocaleLanguageCode];
+    return !code || [code isEqual:@"und"] ? @"" : code;
+}
+
+static BOOL nameHas(NSString *name, NSString *pattern) {
+    return [name rangeOfString:pattern options:NSRegularExpressionSearch | NSCaseInsensitiveSearch].location != NSNotFound;
+}
+
+// The same rules as TrackNames.java. "English" is also what a Matroska track without a language means,
+// so a name with another language wins over it. A name with several languages says nothing.
+static NSString *spokenLanguage(NSString *tag, NSString *name) {
+    NSString *language = languageCode(tag);
+    if (language.length && ![language isEqual:@"en"]) return language;
+    NSDictionary *names = @{
+        @"uk":@"ukr(?:ainian)?|укр(?:а[їи]нс\\p{L}*)?",
+        @"ru":@"rus(?:sian)?|рус(?:ск\\p{L}*)?|рос(?:ійс\\p{L}*)?",
+        @"hu":@"hun(?:garian)?|magyar",
+        @"en":@"eng(?:lish)?|англ(?:[іи]йс\\p{L}*)?"};
+    NSString *named = nil;
+    for (NSString *code in names) {
+        if (!nameHas(name, [NSString stringWithFormat:@"(?<!\\p{L})(?:%@)(?!\\p{L})", names[code]])) continue;
+        if (named) return language;
+        named = code;
+    }
+    return named ?: language;
+}
+
 static NSArray<NSDictionary *> *tracksFor(BOOL subs) {
     NSMutableArray *tracks = [NSMutableArray array];
     NSInteger count = mpvText(@"track-list/count").integerValue;
@@ -29,13 +59,16 @@ static NSArray<NSDictionary *> *tracksFor(BOOL subs) {
         }
         if ([channels isEqualToString:@"stereo"]) channels = @"2.0";
         if ([channels isEqualToString:@"mono"]) channels = @"1.0";
-        [tracks addObject:@{@"id":field(@"id"), @"lang":lang, @"name":field(@"title"),
+        NSString *name = field(@"title");
+        BOOL forced = [field(@"forced") isEqual:@"yes"] || nameHas(name, @"forced|форсов|форсир");
+        [tracks addObject:@{@"id":field(@"id"), @"lang":lang, @"name":name, @"forced":@(forced),
+                            @"spoken":spokenLanguage(lang, name),
                             @"codec":field(@"codec").uppercaseString, @"channels":channels}];
     }
     return tracks;
 }
 
-// mpv gives "hun", "hu" or "pt-BR". A region in the tag wins over the usual country of the language.
+// A region in the tag wins over the usual country of the language.
 static NSString *trackFlag(NSString *lang) {
     if (!lang.length) return @"";
     static NSDictionary *countries;
@@ -61,25 +94,53 @@ static NSString *trackKey(NSDictionary *config, BOOL subs) {
     return series ? [NSString stringWithFormat:subs ? @"Lumo.Subs.%ld" : @"Lumo.Audio.%ld", (long)series] : nil;
 }
 
-// Subtitles start switched off, so only a chosen track needs restoring.
-static void restoreTrack(NSDictionary *config, BOOL subs) {
-    NSString *key = trackKey(config, subs);
-    if (!key) return;
-    NSDictionary *saved = [NSUserDefaults.standardUserDefaults dictionaryForKey:key];
-    if (!saved) return;
-    const char *property = subs ? "sid" : "aid";
-    NSArray *tracks = tracksFor(subs);
+// A choice saved before 2027 does not say whether the subtitles were forced.
+static BOOL sameKind(NSDictionary *track, NSDictionary *saved) {
+    return [track[@"lang"] isEqual:saved[@"lang"]] && (!saved[@"forced"] || [track[@"forced"] isEqual:saved[@"forced"]]);
+}
+
+static NSDictionary *savedTrack(NSDictionary *saved, NSArray<NSDictionary *> *tracks) {
     NSDictionary *fallback = nil;
     NSInteger index = 0;
     for (NSDictionary *track in tracks) {
-        if (![track[@"lang"] isEqual:saved[@"lang"]]) continue;
-        if ([saved[@"name"] length] && [track[@"name"] isEqual:saved[@"name"]]) {
-            mpv_set_property_string(player, property, [track[@"id"] UTF8String]);
-            return;
-        }
+        if (!saved || !sameKind(track, saved)) continue;
+        if ([saved[@"name"] length] && [track[@"name"] isEqual:saved[@"name"]]) return track;
         if (index++ == [saved[@"index"] integerValue]) fallback = track;
     }
-    if (fallback) mpv_set_property_string(player, property, [fallback[@"id"] UTF8String]);
+    return fallback;
+}
+
+static NSDictionary *savedChoice(NSDictionary *config, BOOL subs) {
+    NSString *key = trackKey(config, subs);
+    return key ? [NSUserDefaults.standardUserDefaults dictionaryForKey:key] : nil;
+}
+
+static NSDictionary *firstTrack(NSArray<NSDictionary *> *tracks, NSString *key, NSString *value) {
+    for (NSDictionary *track in tracks) if ([track[key] isEqual:value]) return track;
+    return nil;
+}
+
+// Once per file: the choice made for this series, then the language of Settings, then libmpv's own choice.
+// Of the subtitles only forced ones start on their own.
+static void chooseTracks(NSDictionary *config) {
+    NSString *wanted = config[@"trackLanguage"] ?: @"", *active = mpvText(@"aid");
+    NSArray *tracks = tracksFor(NO);
+    NSDictionary *audio = savedTrack(savedChoice(config, NO), tracks);
+    if (!audio) {
+        audio = firstTrack(tracks, @"id", active);
+        // libmpv knows only the language tag. A track without one may still name its language.
+        if (wanted.length && ![audio[@"spoken"] isEqual:wanted]) audio = firstTrack(tracks, @"spoken", wanted) ?: audio;
+    }
+    if (audio && ![audio[@"id"] isEqual:active]) mpv_set_property_string(player, "aid", [audio[@"id"] UTF8String]);
+
+    NSDictionary *saved = savedChoice(config, YES);
+    if ([saved[@"off"] boolValue]) return;
+    tracks = tracksFor(YES);
+    NSDictionary *text = savedTrack(saved, tracks);
+    NSString *language = wanted.length ? wanted : audio[@"spoken"];
+    if (!text && language.length)
+        text = firstTrack([tracks filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"forced == YES"]], @"spoken", language);
+    if (text) mpv_set_property_string(player, "sid", [text[@"id"] UTF8String]);
 }
 
 // The look of subtitles is the same for every film. The delay belongs to one file.
@@ -174,14 +235,15 @@ static void restoreSubStyle(void) {
     NSString *value = track ? track[@"id"] : @"no";
     if (mpv_set_property_string(player, _subs ? "sid" : "aid", value.UTF8String) < 0) return;
     NSString *key = trackKey(_config, _subs);
-    if (!track) {
-        if (key) [NSUserDefaults.standardUserDefaults removeObjectForKey:key];
-    } else if (key) {
-        NSInteger index = 0;
-        for (NSInteger i = 0; i < row; i++)
-            if ([_tracks[i][@"lang"] isEqual:track[@"lang"]]) index++;
-        [NSUserDefaults.standardUserDefaults setObject:@{@"name":track[@"name"], @"lang":track[@"lang"], @"index":@(index)}
-                                               forKey:key];
+    if (key) {
+        NSMutableDictionary *saved = [NSMutableDictionary dictionaryWithObject:@(!track) forKey:@"off"];
+        if (track) {
+            for (NSString *field in @[@"name", @"lang", @"forced"]) saved[field] = track[field];
+            NSInteger index = 0;
+            for (NSInteger i = 0; i < row; i++) index += sameKind(_tracks[i], saved);
+            saved[@"index"] = @(index);
+        }
+        [NSUserDefaults.standardUserDefaults setObject:saved forKey:key];
     }
     [self refresh];
 }
