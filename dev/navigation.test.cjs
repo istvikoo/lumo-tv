@@ -833,7 +833,7 @@ app.whenReady().then(async () => {
     await waitFor("!!current().el.querySelector('.buttons')");
     assert.deepEqual(await run("[...current().el.querySelectorAll('.buttons .btn')].map(x => x.dataset.b).concat(at())"), ['info', 'find', 'fav', 'find'], os + ' film');
     await resize(1280, 800);
-    // the mouse on the posters below: they rise, the poster stays under the pointer wherever it is; above them they go back
+    // the mouse on the posters below: they rise to the middle, the poster stays at the pointer sideways; above them they go back
     await run(`(() => {
       lumo.fetch = async () => ({ status: 200, text: JSON.stringify({ title: 'Film', release_date: '2000-05-01', overview: 'word '.repeat(60),
         recommendations: { results: Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, media_type: 'movie', title: 'Other ' + i, release_date: '2001-01-01' })) } }) });
@@ -841,6 +841,7 @@ app.whenReady().then(async () => {
       window.$$ = x => current().el.querySelector(x);
       window.raised = () => !!$$('.in-rows');
       window.under = (x, y) => document.elementFromPoint(x, y)?.closest('.card')?.querySelector('.card-title').textContent;
+      window.centred = () => (r => Math.abs(r.top + r.bottom - innerHeight) < 4)($$('.details-rows').getBoundingClientRect());
       window.rest = () => new Promise(done => { let last, same = 0; const look = () => { const r = $$('.details-rows .card').getBoundingClientRect(), now = r.left + ' ' + r.top;
         same = now === last ? same + 1 : 0; last = now; same > 5 ? done() : requestAnimationFrame(look); }; look(); });
     })()`);
@@ -851,12 +852,21 @@ app.whenReady().then(async () => {
     const home = await run("[$$('.row-scroll').scrollLeft, Math.round($$('.details-rows').getBoundingClientRect().top)]");
     await go({ x: 640, y: 40 }); // the first one has nothing to be counted from: no movement
     await go({ x: 640, y: 50 });
+    // Back after the mouse goes to the main button, not to the last one (the focus follows the mouse: main.ts)
+    await run("$$('.details-rows .card').focus({ preventScroll: true })");
+    await go(await point2(0, 0.5));
+    await waitFor('raised()');
+    await run('rest().then(() => current().onBack())');
+    assert.deepEqual(await run('[raised(), at()]'), [false, 'find'], os + ' back after the mouse');
+    await go({ x: 640, y: 40 });
+    await run('rest()');
     for (const [n, dy] of [[0, 0.1], [2, 0.5], [5, 0.3], [4, 0.95]]) {
       const p = await point2(n, dy), what = `${os} poster ${n} at ${dy}`;
       await go(p);
       await waitFor('raised()');
       await run('rest()');
-      assert.equal(await run(`under(${p.x}, ${p.y})`), 'Other ' + n, what);
+      assert.ok(await run('centred()'), what + ': in the middle');
+      assert.equal(await run(`under(${p.x}, innerHeight / 2)`), 'Other ' + n, what);
       assert.deepEqual(await run("[getComputedStyle($$('.details-head')).opacity, Math.abs($$('.details-rows').getBoundingClientRect().width - innerWidth * 1.25) < 12]"), ['0', true], what);
       assert.ok(await run("(r => r.right <= innerWidth + 1 && r.right > innerWidth - 20)($$('.details-rows .win-row-next').getBoundingClientRect())"), what + ': the arrow is in the window');
       await go({ x: p.x + 3, y: p.y });
@@ -866,6 +876,36 @@ app.whenReady().then(async () => {
       await run('rest()');
       assert.deepEqual(await run("[$$('.row-scroll').scrollLeft, Math.round($$('.details-rows').getBoundingClientRect().top)]"), home, what + ': as it was');
     }
+    // a low window cuts the posters off: raised they fit
+    await resize(1280, 600);
+    await run('rest()');
+    await go(await point2(2, 0.95));
+    await waitFor('raised()');
+    await run('rest()');
+    assert.ok(await run("$$('.details-rows .card:nth-child(3)').lastElementChild.getBoundingClientRect().bottom <= innerHeight + 1"), os + ' caption in the window');
+    await go({ x: 640, y: 40 });
+    await resize(1280, 800);
+    await run('rest()');
+    // in the middle the row has left the pointer: a click and a sideways swipe below it are still for the poster above the pointer
+    await run(`(() => { window.opened = []; $$('.details-rows').addEventListener('click', e => { opened.push(e.target.closest('.card').querySelector('.card-title').textContent); e.stopPropagation(); }, true);
+      document.querySelectorAll('.card').forEach(x => x.classList.remove('focused')); $$('.details-rows .card:nth-child(3)').classList.add('focused'); $$('.details-rows .card:nth-child(3)').focus({ preventScroll: true }); })()`); // as main.ts does for a mouse
+    const low = { ...await point2(2, 0.5), y: 796 };
+    const tap = async (p) => { await go(p); for (const type of ['mouseDown', 'mouseUp']) page.sendInputEvent({ type, button: 'left', clickCount: 1, ...p }); await new Promise(r => setTimeout(r, 60)); };
+    await go(await point2(2, 0.5));
+    await waitFor('raised()');
+    await run('rest()');
+    assert.ok(await run("$$('.details-rows').getBoundingClientRect().bottom < 796"), os + ' the pointer is below the row');
+    await tap({ x: low.x + 400, y: 796 });
+    assert.deepEqual(await run('opened'), [], os + ' a click beside the poster');
+    await tap(low);
+    assert.deepEqual(await run('opened'), ['Other 2'], os + ' a click below the poster');
+    assert.ok(await run("document.activeElement === $$('.details-rows .card:nth-child(3)')"), os + ' the poster keeps the focus');
+    const was = await run("$$('.row-scroll').scrollLeft");
+    await run("$$('.details-scroll').dispatchEvent(new WheelEvent('wheel', { deltaX: 120, deltaY: 1, clientX: 640, clientY: 796 }))");
+    assert.deepEqual(await run("[raised(), Math.round($$('.row-scroll').scrollLeft)]"), [true, Math.round(was + 120)], os + ' a swipe below the row');
+    await run("$$('.row-scroll').scrollLeft = 0");
+    await go({ x: 640, y: 40 });
+    await run('rest()');
     // the wheel brings the page back too, and the poster that is under a resting mouse then does not raise the row again
     const spot = await point2(2, 0.5);
     await go(spot);
@@ -884,7 +924,7 @@ app.whenReady().then(async () => {
     await go(deep);
     await waitFor('raised()');
     await run('rest()');
-    assert.equal(await run(`under(${deep.x}, ${deep.y})`), 'Other 3', os + ' going on down');
+    assert.equal(await run(`under(${deep.x}, innerHeight / 2)`), 'Other 3', os + ' going on down');
     await go({ x: 640, y: 40 });
     await run('rest()');
     await go(edge);

@@ -6,7 +6,7 @@ import { showInfo, type ShowInfo } from '../seasons';
 import { fixLabel, isAnime, withAnime, type Anime } from '../anime';
 import { aniIdOf, animeOf, isAni } from '../api/anilist';
 import { epName } from '../episodes';
-import { focusEl, focusFirst, lowerRows, move, raiseRows } from '../nav';
+import { focusEl, focusFirst, lowerRows, move, raiseRows, scrollRowTo } from '../nav';
 import { img, cards, related as relatedTitles } from '../api/tmdb';
 import { details } from '../api/title';
 import { isFavorite, toggleFavorite, getPosition, getProgress, moveTitle, plain, watchedEpisodes, watchKey, type Card, type Progress } from '../store';
@@ -316,16 +316,31 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   // them or the wheel brings it back. Below them nothing happens: the pointer may be there when they rise.
   // `resting`: the poster that was already under the mouse when the page came (back): only the next one counts.
   let resting: Element | null | undefined;
-  // They wait until the hand has stopped: rising at the first touch of a poster they would leave the pointer below them.
-  let over: { card: HTMLElement; x: number; y: number } | null = null;
+  // They wait a moment: a mouse that only passes by raises nothing.
+  let over: { card: HTMLElement; x: number } | null = null;
   let rising = 0;
   const stay = () => {
     clearTimeout(rising);
     rising = 0;
     over = null;
   };
+  // In the middle of the window the posters have left the pointer: what is done below them is meant for them.
+  const below = (e: MouseEvent) => !!(e.currentTarget as HTMLElement).closest('.in-rows') && !rows.contains(e.target as Node) && e.clientY > rows.getBoundingClientRect().top;
+  const onPress = (e: MouseEvent) => {
+    stay();
+    if (below(e)) e.preventDefault(); // the poster keeps the focus: Back returns to it
+  };
+  const onClick = (e: MouseEvent) => {
+    const card = below(e) && rows.querySelector<HTMLElement>('.card.focused');
+    const box = card && card.getBoundingClientRect();
+    if (box && e.clientX >= box.left && e.clientX <= box.right) card.click();
+  };
   const onWheel = (e: WheelEvent) => {
-    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) {
+      const row = below(e) && rows.querySelector<HTMLElement>('.row-scroll');
+      if (row) scrollRowTo(row, row.scrollLeft + e.deltaX, false);
+      return;
+    }
     stay();
     lowerRows(e.currentTarget as HTMLElement);
     resting = undefined;
@@ -345,7 +360,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
     if (poster === resting) return;
     resting = null;
     if (!poster || !isDesktop) return;
-    over = { card: poster, x: e.clientX, y: e.clientY };
+    over = { card: poster, x: e.clientX };
     rising ||= window.setTimeout(() => {
       if (over?.card.isConnected && current() === s && !page.classList.contains('in-rows')) raiseRows(page, rows, over);
       stay();
@@ -354,7 +369,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   s.el.appendChild(
     h(
       'div',
-      { class: 'details-scroll', onwheel: onWheel, onmousemove: onMouse, onmousedown: stay },
+      { class: 'details-scroll', onwheel: onWheel, onmousemove: onMouse, onmousedown: onPress, onclick: onClick },
       backdrop(img(d.backdrop_path, 'w1280')),
       h(
         'div',

@@ -222,7 +222,7 @@ export function move(root: HTMLElement, dir: Dir, repeat = false): boolean {
   if (raised) {
     const head = root.querySelector<HTMLElement>('.details-head');
     if (dir !== 'up' || !head) return false;
-    const to = leftHead?.isConnected && head.contains(leftHead) ? leftHead : focusables(head).pop();
+    const to = leftHead?.isConnected && head.contains(leftHead) ? leftHead : head.querySelector<HTMLElement>('[data-autofocus].f') || focusables(head).pop(); // none: a mouse raised them
     if (to) focusEl(to, true);
     return !!to;
   }
@@ -675,20 +675,15 @@ let nudged: { row: HTMLElement; from: number; to: number } | null = null;
 
 /** A title's page: its posters rise to the middle and grow, the rest fades out. Only a class and an offset
     change here, the movement is the compositor's (styles.css); the page itself is not scrolled.
-    With the mouse the poster under it stays under it: otherwise the row would run away from the pointer. */
-export function raiseRows(page: HTMLElement, rows: HTMLElement, mouse?: { card: HTMLElement; x: number; y: number }) {
+    With the mouse the poster stays at the pointer sideways only: in height the middle matters more. */
+export function raiseRows(page: HTMLElement, rows: HTMLElement, mouse?: { card: HTMLElement; x: number }) {
   const top = goal(page, 'scrollTop');
-  let y = top + (page.clientHeight - rows.offsetHeight) / 2 - rows.offsetTop;
+  const y = top + (page.clientHeight - rows.offsetHeight) / 2 - rows.offsetTop;
   if (mouse) {
     const box = page.getBoundingClientRect();
     const now = rows.getBoundingClientRect();
-    const card = mouse.card.getBoundingClientRect();
     const scale = now.width / rows.offsetWidth; // it may be moving right now
     const full = (px: number) => px / scale;
-    // vertically: as near to the middle as the pointer on the poster allows, with room to move on without leaving it
-    const at = mouse.y - box.top + top - rows.offsetTop;
-    const room = (px: number) => Math.min(full(px), full(card.height) / 4);
-    y = Math.max(at - full(card.bottom - now.top) + room(card.bottom - mouse.y), Math.min(at - full(card.top - now.top) - room(mouse.y - card.top), y));
     // sideways the row itself is scrolled, so that its beginning can still be reached
     const row = mouse.card.closest<HTMLElement>('.row-scroll');
     if (row) {
