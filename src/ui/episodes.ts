@@ -153,6 +153,22 @@ export function episodesEl(opts: {
     }
   };
 
+  /** The episodes that were found appear one after another, only those on the screen: a season may have hundreds. */
+  const arrive = () => {
+    const strip = grid.parentElement?.getBoundingClientRect();
+    if (!strip) return;
+    let delay = 0;
+    for (const x of Array.from(grid.querySelectorAll<HTMLElement>('.ep-btn'))) {
+      const r = x.getBoundingClientRect();
+      if (r.right <= strip.left || r.left >= strip.right) continue;
+      x.classList.add('found');
+      x.style.animationDelay = delay + 's';
+      delay += 0.05;
+      // a page that was hidden would play it again
+      x.addEventListener('animationend', () => x.classList.remove('found'), { once: true });
+    }
+  };
+
   /** A TV has the seasons beside the episodes: a season that was chosen leads to them, not past all the other seasons. */
   const enter = () => {
     const x = grid.querySelector<HTMLElement>('.ep-btn.active') || grid.querySelector<HTMLElement>('.ep-btn');
@@ -188,6 +204,7 @@ export function episodesEl(opts: {
         const inside = grid.contains(document.activeElement);
         fill();
         if (!inside) reveal(grid);
+        arrive();
         if (mode === 'open') enter();
       });
   }
