@@ -5,7 +5,6 @@ import { flying } from '../nav';
 import { h } from './dom';
 
 const FLIGHT = 400;
-const START = 60; // the same in styles.css (.returning)
 
 const posterOf = (el: Element | null) => el?.querySelector<HTMLImageElement>('.poster img, .upd-poster img') || null;
 const ready = (img: HTMLImageElement | null | undefined): img is HTMLImageElement => !!img?.complete && !!img.naturalWidth;
@@ -22,19 +21,31 @@ function flyBack(s: Screen): boolean {
   const [from, to] = [poster.getBoundingClientRect(), img.getBoundingClientRect()];
   if (!seen(from) || !seen(to)) return false;
   const fly = h('img', { class: 'fly', alt: '', src: poster.currentSrc || poster.src });
-  s.el.classList.add('returning');
+  s.el.classList.add('returning', 'held');
   s.el.prepend(h('div', { class: 'veil' }));
   s.el.append(fly);
   const at = fly.getBoundingClientRect();
-  fly.animate([{ transform: placed(from, at) }, { transform: placed(to, at) }], {
-    // the screen under it has just been shown and is drawn first
-    duration: FLIGHT, delay: START, fill: 'both', easing: 'cubic-bezier(.35,0,.1,1)',
+  const flight = fly.animate([{ transform: placed(from, at) }, { transform: placed(to, at) }], {
+    duration: FLIGHT, fill: 'both', easing: 'cubic-bezier(.35,0,.1,1)',
   });
+  flight.pause();
   img.style.visibility = 'hidden';
-  setTimeout(() => {
+  const end = () => {
+    clearTimeout(late);
     img.style.visibility = '';
     s.el.remove();
-  }, START + FLIGHT);
+  };
+  // The screen under it has just been shown: nothing moves until it is drawn. The browser
+  // gives the third frame only when the first one is ready.
+  let frames = 3;
+  const wait = () => {
+    if (--frames) return void requestAnimationFrame(wait);
+    s.el.classList.remove('held');
+    flight.onfinish = end;
+    flight.play();
+  };
+  requestAnimationFrame(wait);
+  const late = setTimeout(end, FLIGHT + 1500); // no frames come in a hidden window
   return true;
 }
 
