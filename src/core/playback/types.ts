@@ -33,7 +33,10 @@ export interface PlayerLoading {
   requestStats?(id: number): void;
   /** The next episode is on offer and this one is fully buffered: the network is free. */
   prepareNext?(): void;
-  update(ready: boolean, percent: number): void;
+  /** the loading screen fades away before the first picture of the video (Windows) */
+  smooth?: boolean;
+  /** other: the built-in player is missing and another opened in a window of its own, so the page stays in use */
+  update(ready: boolean, percent: number, other?: boolean): void;
 }
 
 /** A session ends when the player replies, or immediately for players without feedback. */

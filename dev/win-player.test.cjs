@@ -210,6 +210,17 @@ async function test() {
     close();
   `);
   assert.equal((await next.done).position, 9000);
+  // «Off» chosen above is remembered for the series
+  points.length = 0;
+  const off = await play('/stream', { series: 42, smooth: true });
+  const offUI = win.getChildWindows()[0].getChildWindows()[0];
+  for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
+  await sleep(450);
+  assert(['no', false].includes(await offUI.webContents.executeJavaScript('p.sid')));
+  // …and this time the picture came out of the dark: nothing may stay over it
+  assert.equal(await offUI.webContents.executeJavaScript("getComputedStyle(document.body, '::before').visibility"), 'hidden');
+  await offUI.webContents.executeJavaScript('close()');
+  await off.done;
   points.length = 0;
   const fresh = await play('/stream', {}, 0);
   const overlay = win.getChildWindows()[0].getChildWindows()[0];

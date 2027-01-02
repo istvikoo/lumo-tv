@@ -23,6 +23,7 @@ import { episodeInPack, mainFilm, withoutClips, withoutSamples } from '../pickfi
 import { chooseFile, type FileItem } from './files';
 import { t } from '../i18n';
 import { buffering, embeddedPlayer, landscape } from '../ui/buffering';
+import { flying } from '../nav';
 import { openTorrents } from './torrents';
 import { askChoice } from '../ui/modal';
 import { player, type PlayerLoading } from '../player';
@@ -295,10 +296,13 @@ async function playItem(s: Screen, r: Ready, x: FileItem): Promise<void> {
       }
     },
     signal: controller.signal,
-    update(ready, percent) {
+    smooth: flying(),
+    update(ready, percent, other) {
       if (closed) return;
-      if (ready) fade = window.setTimeout(() => preview?.curtain() || dismiss(), 400);
-      else preview?.percent(percent);
+      if (ready) {
+        if (!other) preview?.dim();
+        fade = window.setTimeout(() => (!other && preview?.curtain()) || dismiss(), 400);
+      } else preview?.percent(percent);
     },
   };
   const url = ts.streamUrl(torrent.hash, x.file);

@@ -26,7 +26,7 @@ export interface DesktopBridge {
   filmScreen?(on: boolean): Promise<boolean>;
   updateEpisodes?(id: number, episodes: EpisodeMenu): void;
   warmIndex?: PlayerAdapter['warmIndex'];
-  openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | EpisodeMenu | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
+  openPlayer(url: string, title: string, player: string, from?: number, tracks?: Record<string, string | number | boolean | EpisodeMenu | undefined>): Promise<{ ok: boolean; error?: string; used?: string; embedded?: boolean; watch?: number }>;
   /** what the players tell: the place while they play, one result at the end (null = it can't be known) */
   onPlay?(cb: (msg: { id: number; requestStats?: boolean; loading?: { ready: boolean; percent: number }; progress?: Place; state?: PlayerState; result?: (Partial<Place> & { code: number; endBy?: string; episodeName?: string; journal?: string }) | null }) => void): void;
   players(): Promise<{ id: string; name: string; installed: boolean }[]>;

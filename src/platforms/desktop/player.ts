@@ -59,7 +59,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     seeks: t('Перемотки · остання'), seconds: t('с'), speedUnit: t('МБ/с'),
     rateUnit: t('Мбіт/с'), mb: t('МБ'),
     series, trackLanguage: settings().pickLang === 'any' ? '' : settings().pickLang, // the language of releases is the language of their tracks too
-    locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
+    smooth: loading?.smooth, locale: locale(), audio: t('Аудіодоріжки'), subs: t('Субтитри'), off: t('Вимкнено'),
     empty: t('Немає доріжок'), delay: t('Затримка'), ms: t('{0} мс', '').trim(), size: t('Розмір'),
     color: t('Колір'), background: t('Фон'), white: t('Білий'), yellow: t('Жовтий'),
   } : undefined;
@@ -69,7 +69,7 @@ export const play: PlayExternal = async (url, title, from, progress, loading, se
     throw new Error(r.error);
   }
   if (!r.embedded) {
-    loading?.update(true, -1);
+    loading?.update(true, -1, true);
     toast(t('Відкриваю в ') + (r.used || t('плеєрі')) + '…', 2500);
   }
   const id = r.watch;

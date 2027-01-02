@@ -40,7 +40,7 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   const props = {};
   // The controls receive a snapshot on load, then only changed mpv properties.
   let changes = {}, sendTracks = true;
-  let ended = false, shown = false, loaded = false, ready = false, webReady = false, awake, last, drag;
+  let ended = false, shown = false, readyAt = 0, loaded = false, ready = false, webReady = false, awake, last, drag;
   let menuOpened = false, prepareNext = false, visible = false, hdr = 'auto';
   let metrics = missing, expires = 0, asked = 0, useful = -1, received = 0;
   let firstMs = 0, stalls = 0, stallMs = 0, stallAt = 0, seeks = 0, lastSeekMs = 0, seekAt = 0;
@@ -238,13 +238,19 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     const now = Date.now();
     if (ready && webReady && !shown) {
       if (props['track-list'] && !props['track-list'].some(t => t.type === 'video' && !t.albumart)) return fail();
-      shown = true;
-      firstMs = now - started;
-      align();
-      host.showInactive();
-      ui.show();
-      loading({ ready: true, percent: 100 });
-    } else if (!shown) loading({ ready: false, percent: props['cache-buffering-state'] ?? -1 });
+      if (!readyAt) {
+        readyAt = now;
+        firstMs = now - started;
+        loading({ ready: true, percent: 100 });
+      }
+      // The loading screen goes dark first (buffering.ts), then the picture comes out of the dark (win-controls.css).
+      if (!tracks.smooth || now - readyAt >= 140) {
+        shown = true;
+        align();
+        host.showInactive();
+        ui.show();
+      }
+    } else if (!shown && !readyAt) loading({ ready: false, percent: props['cache-buffering-state'] ?? -1 });
     const waiting = !ready || !!seekAt || !!props.seeking || !!props['paused-for-cache'];
     const playing = shown && !waiting && !props.pause && !props['eof-reached'];
     // mpv can report playback-restart before the final seeking=false snapshot.
@@ -300,15 +306,15 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
     local?.reserve(limit * MIB, 0);
     prefs.apply(set);
     set('speed', speed);
+    // The first track read is then already the one of Settings (win-preferences.cjs).
+    const languages = { en: 'eng,en,ukr,uk', ru: 'rus,ru,ukr,uk', hu: 'hun,hu,ukr,uk' }[tracks.trackLanguage];
+    if (languages) engine.command('set_property', 'alang', languages);
     load(from);
   }
   const engine = mpv.start(host, start, event, fail);
   const timer = setInterval(tick, 150);
   active = stop;
   ui.on('closed', stop);
-    // The first track read is then already the one of Settings (win-preferences.cjs).
-    const languages = { en: 'eng,en,ukr,uk', ru: 'rus,ru,ukr,uk', hu: 'hun,hu,ukr,uk' }[tracks.trackLanguage];
-    if (languages) engine.command('set_property', 'alang', languages);
   host.on('closed', stop);
   ui.webContents.on('render-process-gone', fail);
   ipcMain.on('player:action', action);

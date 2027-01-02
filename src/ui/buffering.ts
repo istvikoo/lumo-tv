@@ -16,8 +16,8 @@ export const embeddedPlayer = player.embedded;
 
 let playing = false;
 let closedAt = -Infinity;
-/** The Mac's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. Not on Windows. */
-const darkWindow = () => isDesktop && !isWindows && flying();
+/** A computer's window grows and shrinks dark: macOS stretches what is in it, and the page is laid out anew on the way. */
+const darkWindow = () => isDesktop && flying();
 /** The page waits for the end of the video under a dark curtain. */
 const curtained = () => darkWindow() || (isAndroid && flying());
 const DARK = 220;
@@ -63,7 +63,8 @@ const fadeParts = (el: HTMLElement, to: number, duration: number, from?: number)
     x.animate([{ opacity: from ?? getComputedStyle(x).opacity }, { opacity: to }], { duration, easing: 'ease-in-out', fill: 'both' }));
 
 export function buffering(s: Screen, card: Card, text: string, cancel: () => void) {
-  const art = h('div', { class: 'buffer-art' });
+  const art = h('div', { class: 'buffer-pic' });
+  const back = h('div', { class: 'buffer-art' }, art); // fades with the whole screen, the picture in it also by itself
   const existing = s.el.querySelector<HTMLElement>('.backdrop')?.style.backgroundImage;
   // The Android player continues with this picture: have it there in time.
   const artwork = () => art.style.backgroundImage.match(/^url\(["']?(.+?)["']?\)$/)?.[1] || '';
@@ -76,7 +77,17 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
       let path = null;
       if (card.id) path = (await details(card.type, card.id).catch(() => null))?.backdrop_path;
       const url = img(path || card.poster, path ? 'w1280' : 'w500');
-      if (url && art.isConnected) art.style.backgroundImage = 'url(' + JSON.stringify(await imageUrl(url)) + ')';
+      if (url && art.isConnected) {
+        const src = await imageUrl(url);
+        if (isDesktop && flying()) { // it comes late: not at once. On Android the player goes on with it
+          const fade = art.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-in-out', fill: 'backwards' });
+          fade.pause();
+          const picture = new Image();
+          picture.src = src;
+          void picture.decode().catch(() => {}).then(() => fade.play());
+        }
+        art.style.backgroundImage = 'url(' + JSON.stringify(src) + ')';
+      }
       if (artwork()) await player.prepareArtwork?.(artwork());
     };
     // After the caller has put the screen on the page.
@@ -93,7 +104,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
   const copy = h('div', { class: 'buffer-copy' },
     h('div', { class: 'buffer-title' }, card.title), line,
     h('div', { class: 'buffer-track' }, fill), status, stats);
-  const el = h('div', { class: 'overlay buffer-screen' }, art,
+  const el = h('div', { class: 'overlay buffer-screen' }, back,
     h('button', { class: 'buffer-back', title: t('Назад (Esc)'), onclick: cancel }, '←'), copy);
   let shown = Promise.resolve();
   if (gliding() && performance.now() - closedAt > 1000) { // not between two episodes: the page is not to be seen there
@@ -102,7 +113,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
     const appear = (x: HTMLElement, delay: number, duration: number) =>
       x.animate([{ opacity: 0 }, { opacity: 1 }], { delay, duration, easing: 'ease-in-out', fill: 'backwards' });
     appear(el, 0, 600);
-    for (const x of [art, copy]) appear(x, 500, 500);
+    for (const x of [back, copy]) appear(x, 500, 500);
     shown = new Promise((r) => setTimeout(r, 1000));
   }
   if (darkWindow() && performance.now() - closedAt > 1000) {
@@ -119,6 +130,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
   } else landscape();
   let timer: number | undefined;
   let generation = 0;
+  let played = false;
   function showStats(tor: TsTorrent) {
     const speed = tor.download_speed;
     const peers = tor.active_peers;
@@ -158,9 +170,16 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
       fill.classList.toggle('measured', known);
       status.textContent = known ? t('Буферизація · {0}%', n) : t('Буферизація…');
     },
+    /** Windows: the video comes out of the dark (win-player.cjs), which another window cannot do over this picture. */
+    dim() {
+      if (!isWindows || !darkWindow()) return;
+      el.classList.add('curtain');
+      fadeParts(el, 0, 150);
+    },
     /** The player is on the screen: this one becomes a dark curtain over the page for the way back. false = remove it. */
     curtain() {
       if (!curtained()) return false;
+      played = true;
       generation++;
       clearTimeout(timer);
       el.replaceChildren();
@@ -183,7 +202,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
           darkAt = performance.now() + DARK;
           fadeParts(el, 0, DARK);
         }
-        landscape(false).then((moved) => (moved ? emerge() : fade(0, 200)));
+        landscape(false).then((moved) => (moved || played ? emerge() : fade(0, 200)));
       } else if (isTouch()) {
         el.classList.add('lifting'); // the phone turns under it
         landscape(false).then(upright).then(emerge);

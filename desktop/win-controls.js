@@ -736,6 +736,7 @@ window.player.onState(next => {
       $(id).setAttribute('aria-label', title);
     }
     document.documentElement.lang = t.locale;
+    document.body.classList.add(t.smooth ? 'appearing' : 'on');
   }
 });
 setInterval(tick, 100);

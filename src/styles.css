@@ -1144,7 +1144,8 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 
 /* Playback preparation stays underneath the native surface until the first frame. */
 .buffer-screen { background: #0c0e14; isolation: isolate; overflow: hidden; z-index: 100; }
-.buffer-art { position: absolute; inset: -12px; z-index: -2; background: center / cover no-repeat; filter: blur(5px); }
+.buffer-art { position: absolute; inset: -12px; z-index: -2; filter: blur(5px); }
+.buffer-pic { height: 100%; background: center / cover no-repeat; }
 .buffer-screen::after { content: ''; position: absolute; inset: 0; z-index: -1;
   background: radial-gradient(ellipse at 50% 42%, #070b126b, #06090fd9), linear-gradient(transparent, #090b12a6); }
 .buffer-back { position: absolute; left: 24px; top: 42px; width: 46px; height: 46px; border-radius: 50%;
@@ -1154,9 +1155,9 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 .buffer-title { font-size: clamp(34px, 4.5vw, 80px); line-height: 1.1; letter-spacing: -.035em; font-weight: 800;
   color: white; text-shadow: 0 3px 24px #0007; text-wrap: balance; overflow-wrap: anywhere; }
 /* The window moves dark (ui/buffering.ts): the color of the window itself, or its new part would be seen. */
-.p-macos .buffer-screen { background: var(--bg); }
-.p-macos .buffer-screen::after { transition: opacity .4s ease-in-out; }
-.p-macos .buffer-screen.curtain::after { opacity: 0; transition-duration: .22s; }
+.p-desktop .buffer-screen { background: var(--bg); }
+.p-desktop .buffer-screen::after { transition: opacity .4s ease-in-out; }
+.p-desktop .buffer-screen.curtain::after { opacity: 0; transition-duration: .22s; }
 .p-desktop .buffer-line { margin-top: 12px; color: #ffffffc4; }
 .buffer-track { margin: 42px auto 18px; width: min(32vw, 420px); height: 4px; background: #ffffff38; border-radius: 4px; overflow: hidden; }
 .buffer-track i { display: block; height: 100%; width: 36%; background: var(--accent); border-radius: inherit; animation: buffering 1.35s ease-in-out infinite alternate; }

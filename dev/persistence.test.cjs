@@ -23,7 +23,7 @@ app.whenReady().then(async () => {
 
       const tick = () => new Promise(resolve => setTimeout(resolve, 5));
       async function until(f) {
-        for (let i = 0; i < 200; i++) {
+        for (let i = 0; i < 800; i++) { // the first sync waits until the rows of Home have risen (lifecycle.ts)
           if (f()) return;
           await tick();
         }

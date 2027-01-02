@@ -22,6 +22,10 @@ body {
   background: rgba(0,0,0,.01);
 }
 body.idle { cursor: none }
+/* Dark over the video until the first state, then the picture comes out of it. */
+body:not(.on)::before { content: ''; position: fixed; inset: 0; z-index: 9; background: #0f1115; pointer-events: none }
+body.appearing::before { animation: appear .3s ease-in-out both }
+@keyframes appear { to { opacity: 0; visibility: hidden } }
 button {
   background: transparent;
   border: none;
@@ -136,6 +140,20 @@ nav > div:last-child { justify-content: flex-end }
   pointer-events: none;
 }
 #waiting { top: calc(50% + 60px) }
+#waiting::before {
+  content: '';
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 12px;
+  vertical-align: -2px;
+  border: 2px solid #fff4;
+  border-top-color: white;
+  border-radius: 50%;
+  animation: turn .9s linear infinite;
+}
+@keyframes turn { to { transform: rotate(1turn) } }
+@media (prefers-reduced-motion: reduce) { #waiting::before { animation: none } }
 #panels {
   position: absolute;
   bottom: 116px;

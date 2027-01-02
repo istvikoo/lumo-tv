@@ -1,6 +1,6 @@
 import { App } from '@capacitor/app';
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { isAndroid } from '.';
+import { isAndroid, isDesktop } from '.';
 
 export function exitApp() {
   if (Capacitor.isNativePlatform()) App.exitApp();
@@ -12,12 +12,15 @@ export function onAppEvents(back: () => void, resume: () => void) {
   App.addListener('resume', resume);
 }
 
-/** Android: the logo stays until Home is drawn under it with its posters, so that only ready pictures move then. */
+/** What may build Home again (sync) and the updates wait until its rows have risen.
+ * Android: the logo stays until Home is drawn under it with its posters, so that only ready pictures move then. */
 export function afterFirstRender(background: () => void) {
-  if (!isAndroid) return background();
-  const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
   const root = document.documentElement;
   const economy = root.classList.contains('economy'); // nothing moves there, nothing to wait for
+  const risen = economy ? 0 : 1600;
+  if (isDesktop) return void setTimeout(background, risen);
+  if (!isAndroid) return background();
+  const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
   const until = Date.now() + 4000; // no network: MainActivity hides the logo itself after 6 s
   const loading = () => [...document.querySelectorAll('.poster.pending')].some((el) => {
     const r = el.getBoundingClientRect();
@@ -28,7 +31,7 @@ export function afterFirstRender(background: () => void) {
     setTimeout(() => {
       root.classList.remove('starting'); // the rows begin to rise (styles.css)
       void launch.rendered().catch(() => {});
-      setTimeout(background, economy ? 0 : 1600);
+      setTimeout(background, risen);
     }, economy ? 0 : 300); // to draw them
   };
   requestAnimationFrame(check);
