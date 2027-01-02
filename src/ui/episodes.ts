@@ -57,6 +57,8 @@ export function episodesEl(opts: {
   more?: { seasons: number[]; start: number; load: (season: number, mode: LoadMode) => Loaded | Promise<Loaded> };
   /** the focused element is gone and there is no other one here */
   onFocusLost: () => void;
+  /** the episodes that were searched for when the page opened are there */
+  onFound: () => void;
 }): {
   el: HTMLElement;
   /** all the seasons there are buttons for */
@@ -206,6 +208,7 @@ export function episodesEl(opts: {
         if (!inside) reveal(grid);
         arrive();
         if (mode === 'open') enter();
+        if (mode === 'auto') opts.onFound();
       });
   }
 

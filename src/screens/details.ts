@@ -166,7 +166,13 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
     eps?.refresh();
   };
   // showInfo is null for anime: only the episodes of the user's own torrent there
-  const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen);
+  const eps = film ? null : episodesBlock(s, card, prog, d, showInfo(d), tick, seen, () => toEpisode());
+  /** A show not started yet: the focus goes to its first episode, unless the user has already moved it. */
+  const toEpisode = () => {
+    if (prog || !eps || isTouch() || current() !== s || s.touched) return;
+    const x = eps.el.querySelector<HTMLElement>('.ep-btn.active') || eps.el.querySelector<HTMLElement>('.ep-btn');
+    if (x) focusEl(x);
+  };
   // its second list of seasons is needed only for those without episode buttons; else «Інша роздача» opens the season chosen
   const bySeason = !!eps && airedSeasons(d).every((n) => eps.seasons.includes(n));
   const tv = film || bySeason ? null : tvInfo(d, card, anime, prog?.label);
@@ -406,6 +412,7 @@ async function load(s: Screen, c: Card, resume = false, landing?: Promise<string
   );
   eps?.reveal();
   contentReady(s);
+  toEpisode();
   // back from an episode → stay on its button
   const same = keep && current() === s ? s.el.querySelector<HTMLElement>(`[data-ep="${keep}"]`) : null;
   if (same) focusEl(same);
@@ -570,6 +577,7 @@ function episodesBlock(
   show: ShowInfo | null,
   tick: (label: string) => void,
   seen: () => string[],
+  onFound: () => void,
 ) {
   const auto = !!show && autoPickOn();
   const own = Array.from(new Set(prog?.eps || []));
@@ -629,6 +637,7 @@ function episodesBlock(
   };
 
   const block = episodesEl({
+    onFound,
     labels: own.filter((x) => !seasons.includes(parseEp(x)?.s || 0)),
     watched: seen,
     part: (label) => {
