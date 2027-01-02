@@ -26,6 +26,8 @@ const RETRY = 3000;
 const ROW = 20;
 /** …and how many of them are there at once: a TV screen shows 7. */
 const SEEN = 8;
+/** A row left shorter than this without the repeats asks for more at once. */
+const FULL = 10;
 
 type Hold = (c: Card, el: HTMLElement) => void;
 
@@ -162,8 +164,12 @@ function allTile(open: () => void): HTMLElement {
  * Horizontal carousel. If `row.load` is given, more pages load as focus nears the end.
  * `all`: the row's title opens it whole, and so does the tile «Всі» at its end; the row shows
  * only a few pages itself — the rest is on the screen it opens.
+ * `seen`: filled with what the row shows; `taken`: shown by another row, left out here.
  */
-export function rowEl(title: string, initial: Card[], row?: Row, all?: () => void, limit = 0): HTMLElement {
+export function rowEl(
+  title: string, initial: Card[], row?: Row, all?: () => void, limit = 0,
+  seen = new Set<string>(), taken: (key: string) => boolean = () => false,
+): HTMLElement {
   const track = h('div', { class: 'row-track' });
   const tile = all ? allTile(all) : null;
   const maxPage = 10;
@@ -172,51 +178,62 @@ export function rowEl(title: string, initial: Card[], row?: Row, all?: () => voi
   let loading = false;
   let done = false;
   let failedAt = 0;
-  const seen = new Set<string>();
+  const full = () => limit > 0 && seen.size >= limit;
 
-  const add = (list: Card[]) => {
-    const fresh = list.filter((c) => {
+  /** At once for the whole list, before its posters are drawn: the next row must know what is taken. */
+  const pick = (list: Card[]) =>
+    list.filter((c) => {
       const k = c.type + c.id;
-      if ((limit > 0 && seen.size >= limit) || seen.has(k)) return false;
+      if (full() || seen.has(k) || taken(k)) return false;
       seen.add(k);
       return true;
     });
-    const els = fresh.map((c) => cardEl(c, row?.hold));
+  const add = (list: Card[]) => {
+    const els = list.map((c) => cardEl(c, row?.hold));
     if (tile) els.forEach((el) => track.insertBefore(el, tile));
     else append(track, els);
-    return fresh.length;
+  };
+  // a whole row at once held up the movement on the TV (67–117 ms): a few per frame
+  const drip = (list: Card[]) => {
+    loading = list.length > 0; // no next page before these
+    if (!loading) return;
+    add(list.slice(0, 3));
+    requestAnimationFrame(() => drip(list.slice(3)));
   };
   if (tile) track.appendChild(tile);
-  if (all) {
-    // a whole row at once held up the movement on the TV (67–117 ms): the rest comes a few per frame
-    add(initial.slice(0, SEEN));
-    let at = SEEN;
-    const rest = () => {
-      add(initial.slice(at, (at += 3)));
-      loading = at < initial.length;
-      if (loading) requestAnimationFrame(rest);
-    };
-    if (at < initial.length) {
-      loading = true; // no next page before these
-      requestAnimationFrame(rest);
-    }
-  } else add(initial);
+  const first = pick(initial);
+  const repeats = initial.some((c) => taken(c.type + c.id));
 
   const scroller = h('div', { class: 'row-scroll' }, track);
 
   const loadMore = async () => {
-    if ((limit > 0 && seen.size >= limit) || !row || loading || done || Date.now() - failedAt < RETRY) return;
+    if (full() || !row || loading || done || Date.now() - failedAt < RETRY) return;
     loading = true;
+    const fresh: Card[] = [];
     try {
-      const more = await row.load(++page);
-      if (!add(more) || page >= maxPage) done = true;
+      // a page may bring only what other rows show: go on to the next one, but not for long
+      for (let n = 0; n < 3 && !done && !full() && (!fresh.length || (repeats && seen.size < FULL)); n++) {
+        const more = await row.load(++page);
+        fresh.push(...pick(more));
+        if (!more.length || page >= maxPage) done = true;
+      }
+      if (!fresh.length) done = true;
     } catch {
       // one lost request must not end the row: the next move or scroll near its end asks again
       page--;
       failedAt = Date.now();
     }
-    loading = false;
+    drip(fresh);
   };
+
+  const short = repeats && seen.size < FULL && !full();
+  const now = all && !short ? SEEN : first.length;
+  add(first.slice(0, now));
+  if (first.length > now) {
+    loading = true;
+    requestAnimationFrame(() => drip(first.slice(now)));
+  }
+  if (short) loadMore();
 
   if (row) {
     let pendingPage = 0;

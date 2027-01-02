@@ -572,6 +572,22 @@ app.whenReady().then(async () => {
         await tick();
         const errors = current().el.querySelectorAll('.rows .error').length;
 
+        // A title stands in one row of a section; a row left short goes on to its next pages.
+        const at = (from, n) => cards.slice(from, from + n);
+        movieRows.splice(0, movieRows.length,
+          { title: 'A', load: async page => page > 1 ? [] : at(0, 20) },
+          { title: 'B', load: async page => page > 3 ? [] : page === 3 ? at(30, 12) : at(page === 2 ? 2 : 0, 18) },
+          { title: 'C', own: true, load: async page => page > 1 ? [] : at(0, 2) },
+        );
+        openSection('movies');
+        await new Promise(resolve => setTimeout(resolve, 2500)); // the third row waits until two have risen
+        const names = [...current().el.querySelectorAll('.rows .row')].map(row =>
+          [...row.querySelectorAll('.card:not(.card-all) .card-title')].map(el => Number(el.textContent.slice(5))));
+        current().el.querySelectorAll('.row-all')[1].click();
+        await tick();
+        const whole = [...current().el.querySelectorAll('.grid .card-title')].slice(0, 3).map(el => el.textContent);
+        back();
+
         // Replace lazy posters on the same screen, including after the queue empties.
         saveProxy({ ...proxyConfig(), enabled: true, catalog: true });
         const observed = new Set();
@@ -589,7 +605,7 @@ app.whenReady().then(async () => {
           await tick();
           pending.push(observed.size);
         }
-        return { results, subscribed, listeners, pages, later, recovered, errors, pending };
+        return { results, subscribed, listeners, pages, later, recovered, errors, pending, names, whole };
       };
     ` },
   }).outputFiles[0].text;
@@ -615,6 +631,9 @@ app.whenReady().then(async () => {
   assert.deepEqual(report.recovered, ['Film 1', 'Film 5']);
   assert.equal(report.errors, 1);
   assert.deepEqual(report.pending, [1, 1, 0, 1, 0]);
+  const run1 = (from, n) => Array.from({ length: n }, (_, i) => from + i);
+  assert.deepEqual(report.names, [run1(1, 20), run1(31, 12), [1, 2]], 'no repeats between rows');
+  assert.deepEqual(report.whole, ['Film 1', 'Film 2', 'Film 3'], '«Всі» keeps the whole list');
 
   // Reload the modules after setting the preload OS, as in a fresh desktop window.
   const run = script => page.executeJavaScript(script);

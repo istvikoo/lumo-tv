@@ -59,6 +59,9 @@ const eq = (name: string, got: unknown, exp: unknown) => {
   eq('reset to maximum quality', settings().performanceMode, 'quality');
   const custom = layout('popular,history,popular,missing|cinema');
   eq('stable custom order', custom.ids.slice(0, 2), ['popular', 'history']);
+  eq('«Для вас» in an order saved before it: after the history', custom.ids.slice(0, 3), ['popular', 'history', 'forYou']);
+  eq('«Для вас» stays where it was put', layout('popular,forYou,history').ids.slice(0, 3), ['popular', 'forYou', 'history']);
+  eq('standard order', layout('').ids, homeIds);
   eq('complete unique rows', custom.ids.length, homeIds.length);
   eq('hidden row', custom.off.has('cinema'), true);
   eq('one catalog row always visible', layout('|' + catalogIds.join(',')).off.size, catalogIds.length - 1);

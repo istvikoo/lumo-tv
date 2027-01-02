@@ -5,7 +5,7 @@ import { withMenu } from '../ui/layout';
 import { rowEl, gridEl } from '../ui/card';
 import { homeRows, movieRows, tvRows, cartoonRows, tmdbReady, type Row } from '../api/tmdb';
 import { animeRows, isAni } from '../api/anilist';
-import { recommendations } from '../api/title';
+import { forYou, recommendations } from '../api/title';
 import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
 import { reset, contentReady, current, type Screen } from '../router';
 import { epName } from '../episodes';
@@ -47,7 +47,7 @@ function make(id: Section): Screen {
         if (off.has(key)) continue;
         if (key === 'similar') rows.push(...similarRows(false));
         else {
-          const row = key === 'updates' ? updatesRow() : key === 'history' ? historyRow() : homeRows[catalogIds.indexOf(key)];
+          const row = key === 'updates' ? updatesRow() : key === 'history' ? historyRow() : key === 'forYou' ? forYouRow() : homeRows[catalogIds.indexOf(key)];
           if (row) rows.push(row);
         }
       }
@@ -81,6 +81,7 @@ function updatesRow(): Row | null {
   const kept = list.map(({ f, st }) => ({ ...f.card, note: updateNote(st), ...newMark(st) }));
   return {
     title: t('Оновлення'),
+    own: true,
     kept,
     all: () => openSection('updates'),
     load: async (page = 1) => (page > 1 ? [] : fetchTitles(kept).then(() => localized(kept))),
@@ -118,6 +119,7 @@ function historyRow(): Row | null {
   if (!kept.length) return null;
   return {
     title: t('Історія'),
+    own: true,
     kept,
     all: () => openSection('history'),
     hold: (c, el) => askRemove(c, el, () => el.closest('.row')?.remove()),
@@ -135,6 +137,19 @@ function historyCards(): Card[] {
   });
 }
 
+/** «Для вас» — what the latest watched titles and bookmarks lead to together; nothing already known. */
+function forYouRow(): Row | null {
+  const films = (list: Card[]) => list.filter((c) => !isAni(c)); // AniList allows few requests
+  const key = (c: Card) => c.type + c.id;
+  const watched = [...progressList().map((p) => p.card), ...history()];
+  const known = new Set([...watched, ...favorites()].map(key));
+  const seeds = new Map(films(watched).map((c) => [key(c), c]));
+  const marked = films(favorites()).filter((c) => !seeds.has(key(c)));
+  const from = [...[...seeds.values()].slice(0, 6), ...marked.slice(0, 4)];
+  if (from.length < 2) return null; // for one title there is «Схожі на: …»
+  return { title: t('Для вас'), load: (page = 1) => forYou(from, known, page) };
+}
+
 /** «Схожі на: …» — recommendations for the 2 latest played titles; anime has its own in its section. */
 function similarRows(anime: boolean): Row[] {
   const seen = new Set<string>();
@@ -149,6 +164,7 @@ function similarRows(anime: boolean): Row[] {
   return localized(seeds.slice(0, 2)).map((seed) => {
     const row: Row = {
       title: t('Схожі на: {0}', seed.title),
+      own: true,
       load: async (page = 1) => {
         // the name must not hold the row for long
         const name = Promise.race([fetchTitles([seed]), new Promise((r) => setTimeout(r, 4000))]);
@@ -229,7 +245,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [2, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV
   // screens left below: a fast trackpad flick outruns the network (not anime: few requests allowed)
   const EDGE = isDesktop && active !== 'anime' ? 2.5 : 0.75;
-  const catalog = active === 'home' ? homeRows.map((r) => r.title) : [];
+  const catalog = active === 'home' ? [t('Для вас'), ...homeRows.map((r) => r.title)] : [];
   let started = 0;
   let pending = 0;
   let shown = 0;
@@ -240,6 +256,9 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   const lists: (Card[] | undefined)[] = rows.map(() => undefined);
   const errors: unknown[] = rows.map(() => undefined);
   const placed = rows.map(() => false);
+  // A title stands in one row of a section. Not anime: filling the rows up again costs AniList requests.
+  const claims = rows.map(() => new Set<string>());
+  const unique = (i: number) => active !== 'anime' && !rows[i].own;
   let settled = false;
   let wait = true; // …but one slow row doesn't hold back the others for long
   let timer = 0;
@@ -247,7 +266,9 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   const draw = (i: number, list: Card[]) => {
     const r = rows[i];
     const limit = active === 'home' ? Number(settings().homeLimit) : 0;
-    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit);
+    claims[i] = new Set(); // drawn again: not against its own old posters
+    const taken = (k: string) => unique(i) && claims.some((has, j) => j !== i && unique(j) && has.has(k));
+    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit, claims[i], taken);
     slots[i].replaceWith(el);
     slots[i] = el;
     return el;

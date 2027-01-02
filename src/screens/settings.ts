@@ -189,7 +189,7 @@ export function settingsScreen(): Screen {
 
   function home(): HTMLElement[] {
     const { ids, off } = layout(settings().homeLayout);
-    const labels: Record<string, string> = { updates: t('Оновлення'), history: t('Історія'), similar: t('Рекомендації') };
+    const labels: Record<string, string> = { updates: t('Оновлення'), history: t('Історія'), forYou: t('Для вас'), similar: t('Рекомендації') };
     catalogIds.forEach((key, i) => labels[key] = homeRows[i].title);
     return [
       choiceRow(t('Постерів у ряді'), 'homeLimit', [

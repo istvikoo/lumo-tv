@@ -5,6 +5,7 @@ import { searchOne, testSource, type Source } from '../src/api/parser';
 import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
 import { settings } from '../src/store';
+import { forYou, rank } from '../src/api/title';
 import { cards, related, tmdb, searchRow } from '../src/api/tmdb';
 
 let bad = 0;
@@ -302,7 +303,23 @@ async function relatedShows() {
   eq('related shows: without the search — still the spin-off', await ids(10), ['tv11']);
 }
 
-requests().then(animeListCache).then(relatedFilms).then(relatedShows).then(() => {
+async function forYouRow() {
+  const c = (id: number) => ({ type: 'movie' as const, id, title: 'F' + id, original: '', year: '', poster: null, vote: 0 });
+  eq('for you: common first, then the place in the list', rank([[c(1), c(2), c(3)], [c(4), c(3)], []]).map((x) => x.id), [3, 1, 4, 2]);
+  const answer = (url: string) => {
+    const seed = Number(url.match(/movie\/(\d+)/)![1]);
+    if (seed === 903) return { status: 500, text: '{}' };
+    const results = (seed === 901 ? [1, 2, 3] : [3, 4]).map((id) => ({ id, title: 'F' + id, release_date: '2001-01-01' }));
+    return { status: 200, text: JSON.stringify({ results }) };
+  };
+  (globalThis as any).window = { lumo: { fetch: async (url: string) => answer(url) } };
+  const ids = async (seeds: number[], page?: number) => (await forYou(seeds.map(c), new Set(['movie1']), page)).map((x) => x.id);
+  eq('for you: without the known ones, one failed seed is not the end', await ids([901, 902, 903]), [3, 2, 4]);
+  eq('for you: no second page of a short list', await ids([901, 902], 2), []);
+  eq('for you: all failed', await ids([903]).then(() => 'ok', () => 'error'), 'error');
+}
+
+requests().then(animeListCache).then(forYouRow).then(relatedFilms).then(relatedShows).then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 });

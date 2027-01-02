@@ -108,6 +108,8 @@ export interface Row {
   load: (page?: number) => Promise<Card[]>;
   /** shown at once, until load() answers */
   kept?: Card[];
+  /** personal: may repeat titles of other rows, and they may repeat its */
+  own?: true;
   /** «Всі» in a section: false = none (one page only), a function = opens something else */
   all?: false | (() => void);
 }
@@ -167,7 +169,7 @@ const watchedNow = {
   cartoonSeries: trending('tv', 5, (x) => hasGenre(x, 16) && !ASIAN.includes(x.original_language)),
 };
 
-// Home order: (Оновлення) → these → (Схожі на: …)
+// Home order: (Оновлення, Історія, Для вас) → these → (Схожі на: …)
 export const homeRows: Row[] = [
   { title: t('У тренді'), load: list('/trending/all/week') },
   { title: t('Зараз у кіно'), load: list('/movie/now_playing', 'movie') },
@@ -239,19 +241,28 @@ export function cartoonRows(): Row[] {
   ];
 }
 
+const FRESH = -5 * 365; // days: older titles would fill every list sorted by popularity
+
+const filmGenre = (title: string, id: number): Row => ({
+  title,
+  load: list('/discover/movie', 'movie', {
+    with_genres: id, sort_by: 'popularity.desc', 'primary_release_date.gte': day(FRESH), 'vote_count.gte': 100,
+  }),
+});
+
 export const movieRows: Row[] = [
   { title: t('Зараз дивляться'), load: watchedNow.films },
-  { title: t('Популярні'), load: list('/movie/popular', 'movie') },
+  // above «Популярні»: a title stands in one row only, and the popular ones would leave it just the unknown
   { title: t('Зараз у кіно'), load: list('/movie/now_playing', 'movie') },
+  { title: t('Популярні'), load: list('/movie/popular', 'movie') },
   { title: t('Найкращі'), load: list('/movie/top_rated', 'movie') },
-  { title: t('Бойовики'), load: list('/discover/movie', 'movie', { with_genres: 28, sort_by: 'popularity.desc' }) },
-  { title: t('Комедії'), load: list('/discover/movie', 'movie', { with_genres: 35, sort_by: 'popularity.desc' }) },
-  { title: t('Жахи'), load: list('/discover/movie', 'movie', { with_genres: 27, sort_by: 'popularity.desc' }) },
-  { title: t('Фантастика'), load: list('/discover/movie', 'movie', { with_genres: 878, sort_by: 'popularity.desc' }) },
-  { title: t('Мультфільми'), load: list('/discover/movie', 'movie', { with_genres: 16, sort_by: 'popularity.desc' }) },
+  filmGenre(t('Бойовики'), 28),
+  filmGenre(t('Комедії'), 35),
+  filmGenre(t('Жахи'), 27),
+  filmGenre(t('Фантастика'), 878),
+  filmGenre(t('Мультфільми'), 16),
 ];
 
-const FRESH = -5 * 365; // days: older shows would fill every list sorted by popularity
 const HALF_YEAR = -180;
 
 /** /tv/popular and /tv/on_the_air are not used: mostly decades-old series, soaps and daily shows. */

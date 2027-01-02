@@ -438,6 +438,7 @@ export const EN: Record<string, string> = {
   'Стежу: ': 'Following: ',
   'Стерти': 'Erase',
   'Студія: ': 'Studio: ',
+  'Для вас': 'For you',
   'Схожі на: {0}': 'Like: {0}',
   'Сіди': 'Seeders',
   'ТБ': 'TB',

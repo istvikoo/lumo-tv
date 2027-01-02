@@ -48,7 +48,7 @@ app.whenReady().then(async () => {
         contents: 'export function openTorrent(){ window.plays++ } export function openRelease(){} export function playOffer(){ window.plays++ }'
       }));
       b.onLoad({ filter: /api[\\/]title\.ts$/ }, () => ({
-        contents: 'export async function details(type,id){ window.calls.push(id); return {} } export function recommendations(){}'
+        contents: 'export async function details(type,id){ window.calls.push(id); return {} } export function recommendations(){} export function forYou(){}'
       }));
     } }],
   });
