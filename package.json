@@ -28,7 +28,7 @@
     "test:catalog": "esbuild dev/catalog.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/catalog.test.cjs && node node_modules/.cache/catalog.test.cjs",
     "test:next": "esbuild dev/next.test.ts --bundle --platform=node --log-level=error --outfile=node_modules/.cache/next.test.cjs && node node_modules/.cache/next.test.cjs",
     "test:quality": "esbuild dev/quality.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/quality.test.cjs && node node_modules/.cache/quality.test.cjs",
-    "test:tint": "esbuild dev/tint.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/tint.test.cjs && node node_modules/.cache/tint.test.cjs",
+    "test:tint": "esbuild dev/tint.test.ts --bundle --define:import.meta.env={} --define:window={} --platform=node --log-level=error --outfile=node_modules/.cache/tint.test.cjs && node node_modules/.cache/tint.test.cjs",
     "test:titles": "esbuild dev/titles.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/titles.test.cjs && node node_modules/.cache/titles.test.cjs",
     "test:store": "esbuild dev/store.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/store.test.cjs && node node_modules/.cache/store.test.cjs",
     "test:resume": "esbuild dev/resume.test.ts --bundle --define:import.meta.env={} --platform=node --log-level=error --outfile=node_modules/.cache/resume.test.cjs && node node_modules/.cache/resume.test.cjs",
