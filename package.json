@@ -48,7 +48,8 @@
     "test:search": "electron dev/searchFallback.test.cjs",
     "test:update": "node dev/release-check.test.cjs && node dev/swap.test.cjs && electron dev/download.test.cjs && electron dev/updatePrompt.test.cjs",
     "test:proxy": "node dev/proxy.test.cjs",
-    "test:replay": "node dev/replay.test.cjs"
+    "test:replay": "node dev/replay.test.cjs",
+    "test:tracks": "node dev/win-preferences.test.cjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.0",

@@ -20,7 +20,7 @@ let active, continuation;
 async function open(url, title, from = 0, progress, win, loading = () => {}, tracks = {}, requestStats = () => {}) {
   active?.();
   const started = Date.now(), journal = newJournal();
-  const prefs = preferences(app.getPath('userData'), tracks.series);
+  const prefs = preferences(app.getPath('userData'), tracks.series, tracks.trackLanguage);
   let speed = continuation && continuation.series === tracks.series ? continuation.speed : 1;
   continuation = undefined;
   let local;
@@ -306,6 +306,9 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
   const timer = setInterval(tick, 150);
   active = stop;
   ui.on('closed', stop);
+    // The first track read is then already the one of Settings (win-preferences.cjs).
+    const languages = { en: 'eng,en,ukr,uk', ru: 'rus,ru,ukr,uk', hu: 'hun,hu,ukr,uk' }[tracks.trackLanguage];
+    if (languages) engine.command('set_property', 'alang', languages);
   host.on('closed', stop);
   ui.webContents.on('render-process-gone', fail);
   ipcMain.on('player:action', action);

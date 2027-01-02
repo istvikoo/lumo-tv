@@ -276,7 +276,6 @@ export const EN: Record<string, string> = {
   'Меню': 'Menu',
   'Меха': 'Mecha',
   'Мова': 'Language',
-  'Мова (обов’язково)': 'Language (required)',
   'Мова роздачі й озвучки': 'Release and audio language',
   'Lumo Player вмикає озвучку цією мовою, а з субтитрів — лише форсовані (написи й фрази іншою мовою). Вибір у плеєрі для серіалу важливіший.':
     'Lumo Player plays the audio in this language, and of the subtitles only forced ones (signs and phrases in another language). A choice made in the player for a series comes first.',

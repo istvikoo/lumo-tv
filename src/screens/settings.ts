@@ -12,7 +12,7 @@ import { knownTrackers, loadTrackers, testSource } from '../api/parser';
 import { echo, isLocal, startLocal } from '../api/torrserver';
 import { refreshRemote, remoteUpdatedAt } from '../remote';
 import { playerSettings } from '../ui/playerSettings';
-import { isAndroid, isDesktop, isWindows, applyInputMode, canLocalTs, localTs, type LocalTsStatus } from '../platform';
+import { isAndroid, isDesktop, applyInputMode, canLocalTs, localTs, type LocalTsStatus } from '../platform';
 import { focusables, focusEl } from '../nav';
 import type { Screen } from '../router';
 import { openSection } from './sections';
@@ -292,9 +292,8 @@ export function settingsScreen(): Screen {
       ),
     );
     out.push(sub(t('Автопідбір роздачі')));
-    const spoken = !isWindows; // the player there does not use it
-    if (spoken || settings().autoPick === '1') out.push(
-      choiceRow(spoken ? t('Мова роздачі й озвучки') : t('Мова (обов’язково)'), 'pickLang', [
+    out.push(
+      choiceRow(t('Мова роздачі й озвучки'), 'pickLang', [
         { id: 'any', label: t('Будь-який') },
         { id: 'uk', label: t('Українська') },
         { id: 'en', label: t('Англійська') },
@@ -302,7 +301,7 @@ export function settingsScreen(): Screen {
         { id: 'hu', label: t('Угорська') },
       ]),
     );
-    if (spoken) out.push(note(t('Lumo Player вмикає озвучку цією мовою, а з субтитрів — лише форсовані (написи й фрази іншою мовою). Вибір у плеєрі для серіалу важливіший.')));
+    out.push(note(t('Lumo Player вмикає озвучку цією мовою, а з субтитрів — лише форсовані (написи й фрази іншою мовою). Вибір у плеєрі для серіалу важливіший.')));
     out.push(toggleRow(t('Шукати роздачу одразу'), 'autoPick'));
     if (settings().autoPick === '1') {
       out.push(
