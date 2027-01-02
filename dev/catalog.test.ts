@@ -332,7 +332,7 @@ async function genresAndPicks() {
     await rows.find((r) => r.tiles).tiles.find((r: any) => r.title === title).load(1);
     return ['with_genres', 'without_genres', 'with_type', 'vote_count.gte', 'primary_release_date.gte'].map((k) => urls[0].searchParams.get(k));
   };
-  eq('genre tile: films of all years', await asked(movieRows, 'Вестерни'), ['37', null, null, '100', null]);
+  eq('genre tile: films of all years', await asked(movieRows, 'Жахи'), ['27', null, null, '100', null]);
   eq('genre tile: cartoon series do not leave themselves out', await asked(tvRows(), 'Анімація'), ['16', null, null, '20', null]);
   eq('genre tile: documentary series are not scripted', await asked(tvRows(), 'Документальні'), ['99', null, null, '20', null]);
 }
