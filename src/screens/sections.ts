@@ -233,6 +233,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   let started = 0;
   let pending = 0;
   let shown = 0;
+  let nextRise = 0; // s: when the next row may begin to rise on a computer
 
   // Rows load at the same time but appear from top to bottom: the focus goes to the first one
   // that is there, and it must not be «Містика» at the very end. undefined = still loading.
@@ -257,18 +258,25 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     // nothing at all came: one message for the whole section (below), not one per row
     const any = shown > 0 || lists.some((l, i) => !!l && l.length > 0 && may(i));
     let added = -1; // the topmost row that came now
-    // s: rows that come together rise one after another, and all that gathered under the logo start together
-    let after = 0.1 + (document.documentElement.classList.contains('starting') ? shown * 0.25 : 0);
+    // s: rows that come together rise one after another (on a computer also those that come one by one),
+    // and all that gathered under the logo start together
+    const now = performance.now() / 1000;
+    let after = document.documentElement.classList.contains('starting') ? 0.1 + shown * 0.25 : Math.max(0.1, nextRise - now);
     rows.forEach((_, i) => {
       const list = lists[i];
       if (placed[i] || !list || !may(i)) return;
       if (list.length) {
+        spin.remove();
         const el = draw(i, list);
-        el.classList.add('arriving');
-        el.style.animationDelay = after + 's';
-        after += 0.25;
-        // a screen that was hidden would play it again
-        el.addEventListener('animationend', (e) => e.target === el && el.classList.remove('arriving'));
+        // on a computer one below the window must be there already when a quick flick gets to it
+        if (!isDesktop || el.getBoundingClientRect().top < innerHeight) {
+          el.classList.add('arriving');
+          el.style.animationDelay = after + 's';
+          after += 0.25;
+          if (isDesktop) nextRise = now + after;
+          // a screen that was hidden would play it again
+          el.addEventListener('animationend', (e) => e.target === el && el.classList.remove('arriving'));
+        }
         shown++;
       } else if (errors[i] && any) {
         const el = failedRow(rows[i].title, () => retry(i));
@@ -278,7 +286,6 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
       placed[i] = true;
       if (added < 0) added = i;
     });
-    if (shown) spin.remove();
     tail.replaceChildren(...(shown && pending ? [loader()] : []));
     if (added < 0 && pending) return;
     // a row came in above the focus; one below must not move the page (touch: it is scrolled away from the focus)
