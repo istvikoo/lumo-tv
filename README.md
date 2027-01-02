@@ -66,10 +66,10 @@ Keep **Fallback to older releases** on, because some releases have no Android fi
 
 ## What you need
 
-Lumo does not host or download any content itself. You need:
+Lumo does not host or download any content itself. You need two free, open-source components:
 
-- **TorrServer** — on the same device (default `http://127.0.0.1:8090`) or on your server / NAS
-- **A torrent source** — Prowlarr or Jackett (optional second source)
+- **[TorrServer](https://github.com/YouROK/TorrServer)** — on the same device (default `http://127.0.0.1:8090`) or on your server / NAS
+- **A torrent source** — [Prowlarr](https://github.com/Prowlarr/Prowlarr) or [Jackett](https://github.com/Jackett/Jackett); one is enough, the other can be added as a second source
 
 The public build comes with catalog access built in; everything else is set in **Settings → Servers and keys**.
 
