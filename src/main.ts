@@ -205,6 +205,7 @@ if (isLocal()) startLocal().catch(() => {});
     wait.remove();
   }
   uiShown = true;
+  if (isAndroid) document.documentElement.classList.add('starting'); // until afterFirstRender
   // after a change of language Lumo starts again where the user was (Settings)
   const back = sessionStorage.getItem('lumo-open');
   sessionStorage.removeItem('lumo-open');

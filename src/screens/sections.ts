@@ -257,7 +257,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     // nothing at all came: one message for the whole section (below), not one per row
     const any = shown > 0 || lists.some((l, i) => !!l && l.length > 0 && may(i));
     let added = -1; // the topmost row that came now
-    let after = 0.1; // s: rows that come together rise one after another
+    // s: rows that come together rise one after another, and all that gathered under the logo start together
+    let after = 0.1 + (document.documentElement.classList.contains('starting') ? shown * 0.25 : 0);
     rows.forEach((_, i) => {
       const list = lists[i];
       if (placed[i] || !list || !may(i)) return;
@@ -399,8 +400,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   content.addEventListener('scroll', scheduleNear, { passive: true });
   content.addEventListener('focusin', scheduleNear);
   more(FIRST);
-  // The next two are below the screen and wait until these have risen: all four at once kept the logo on the TV 0.3 s longer.
-  if (active !== 'anime') setTimeout(() => s.el.isConnected && more(4 - started), 1700);
+  // The next two are below the screen and wait until these have risen: a hitch on the TV otherwise. Under the logo nothing moves yet.
+  if (active !== 'anime') setTimeout(() => s.el.isConnected && more(4 - started), document.documentElement.classList.contains('starting') ? 0 : 1700);
   return s;
 }
 

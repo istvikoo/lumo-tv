@@ -12,14 +12,26 @@ export function onAppEvents(back: () => void, resume: () => void) {
   App.addListener('resume', resume);
 }
 
+/** Android: the logo stays until Home is drawn under it with its posters, so that only ready pictures move then. */
 export function afterFirstRender(background: () => void) {
-  if (isAndroid) {
-    const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
-    requestAnimationFrame(() => {
+  if (!isAndroid) return background();
+  const launch = registerPlugin<{ rendered(): Promise<void> }>('Launch');
+  const root = document.documentElement;
+  const economy = root.classList.contains('economy'); // nothing moves there, nothing to wait for
+  const until = Date.now() + 4000; // no network: MainActivity hides the logo itself after 6 s
+  const loading = () => [...document.querySelectorAll('.poster.pending')].some((el) => {
+    const r = el.getBoundingClientRect();
+    return r.top < innerHeight && r.left < innerWidth;
+  });
+  const check = () => {
+    if (!economy && loading() && Date.now() < until) return void setTimeout(check, 50);
+    setTimeout(() => {
+      root.classList.remove('starting'); // the rows begin to rise (styles.css)
       void launch.rendered().catch(() => {});
-      setTimeout(background, 0);
-    });
-  } else background();
+      setTimeout(background, economy ? 0 : 1600);
+    }, economy ? 0 : 300); // to draw them
+  };
+  requestAnimationFrame(check);
 }
 
 export function onAppUrl(receive: (url: string) => void) {

@@ -119,11 +119,14 @@ app.whenReady().then(async () => {
     nav.move(root, 'up');
     settled();
     rows[3].classList.add('arriving');
+    document.documentElement.classList.add('starting'); // under the logo of a cold start it waits
+    const held = !rows[3].getAnimations().some(a => a.animationName === 'rise');
+    document.documentElement.classList.remove('starting');
     const low = rows[3].getAnimations().some(a => a.animationName === 'rise');
     nav.move(root, 'down');
     settled();
     rows[3].classList.remove('arriving');
-    third.push(low && middle(3));
+    third.push(held && low && middle(3));
     // in a hurry: the focus stays on the screen
     for (let i = 0; i < 3; i++) nav.move(root, 'down');
     const r = document.activeElement.getBoundingClientRect(), near = r.bottom > 0 && r.top < innerHeight;
