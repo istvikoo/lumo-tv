@@ -33,7 +33,7 @@ export const EN: Record<string, string> = {
   'Зняти позначку перегляду': 'Mark as unwatched',
   'Максимальна якість': 'Maximum quality',
   'Менші постери, без анімацій, кольорового фону й попереднього завантаження.': 'Smaller posters with no animated transitions, background tint or preloading.',
-  'Повна якість постерів. «Авто» зменшує навантаження на слабких пристроях.': 'Full-quality posters. Auto reduces the load on less powerful devices.',
+  'Повна якість постерів. «Авто» вмикає економний режим на слабких пристроях (пам’яті 1,5 ГБ або менше).': 'Full-quality posters. Auto turns on Low power on less powerful devices (1.5 GB of memory or less).',
   'Позначити переглянутим': 'Mark as watched',
   'Показати': 'Show',
   'Постерів у ряді': 'Posters per row',

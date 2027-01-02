@@ -11,6 +11,7 @@ export function layout(raw: string) {
   return { ids, off };
 }
 
+/** `memory` in GB. A device sold with 2 GB reports 1.7–1.95 and is not a weak one: a Mi TV runs the full quality. */
 export function lowPower(mode: string, memory?: number, cores?: number) {
-  return mode === 'eco' || (mode !== 'quality' && ((!!memory && memory <= 2) || (!!cores && cores <= 2)));
+  return mode === 'eco' || (mode !== 'quality' && ((!!memory && memory <= 1.5) || (!!cores && cores <= 2)));
 }

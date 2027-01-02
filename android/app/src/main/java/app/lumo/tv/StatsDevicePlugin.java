@@ -1,6 +1,7 @@
 package app.lumo.tv;
 
 import android.annotation.SuppressLint;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
@@ -15,6 +16,15 @@ import java.util.UUID;
 
 @CapacitorPlugin(name = "StatsDevice")
 public class StatsDevicePlugin extends Plugin {
+    @PluginMethod
+    public void memory(PluginCall call) {
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(info);
+        JSObject result = new JSObject();
+        result.put("gb", info.totalMem / (double) (1 << 30));
+        call.resolve(result);
+    }
+
     @SuppressLint("HardwareIds")
     @PluginMethod
     public void code(PluginCall call) {

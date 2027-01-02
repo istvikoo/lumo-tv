@@ -129,8 +129,9 @@ document.addEventListener('keyup', (e) => {
 // Focus highlight via a class (works even when the window itself is not focused)
 document.addEventListener('focusin', (e) => mark(e.target as HTMLElement));
 document.addEventListener('touchstart', () => usingKeys(false), { passive: true });
-import { applyPerformance } from './performance';
+import { applyPerformance, measureRam } from './performance';
 applyPerformance();
+void measureRam();
 installTint();
 
 // Scrolling a row under a stationary mouse must not steal keyboard focus.
