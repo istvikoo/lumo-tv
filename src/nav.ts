@@ -744,9 +744,10 @@ export function ensureVisible(el: HTMLElement, smooth = false, restoring = false
       const row = inner && smooth && !still() ? el.closest('.rows-in > .row, .grid-in > .grid > .f') : null; // in a grid any poster stands for its row
       if (row) {
         const box = row.getBoundingClientRect();
+        const rising = row.matches('.arriving') ? new DOMMatrix(getComputedStyle(row).transform).m42 : 0; // it is still on its way up
         const end = inner!.getBoundingClientRect().bottom + parseFloat(st.paddingBottom) - pr.bottom; // how far it is to the end
         const at = p.scrollTop - off;
-        lift(p, inner!, 'scrollTop', Math.max(0, Math.min(at + end, at + box.top - pr.top - (pr.height - box.height) / 2)), off);
+        lift(p, inner!, 'scrollTop', Math.max(0, Math.min(at + end, at + box.top - rising - pr.top - (pr.height - box.height) / 2)), off);
         continue;
       }
       // a TV has all the episodes of a season on the first screen: no need to move it for a wide margin

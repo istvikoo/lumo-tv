@@ -226,7 +226,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   append(inner, [spin, ...slots, tail]);
 
   // AniList answers up to 6 rows in one request and allows few requests: take whole batches there
-  const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [4, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV
+  const [FIRST, STEP, AHEAD, BUSY] = active === 'anime' ? [6, 6, 2, 0] : [2, 1, 3, 2]; // one by one: two rows in one frame are a hitch on the TV
   // screens left below: a fast trackpad flick outruns the network (not anime: few requests allowed)
   const EDGE = isDesktop && active !== 'anime' ? 2.5 : 0.75;
   const catalog = active === 'home' ? homeRows.map((r) => r.title) : [];
@@ -249,6 +249,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit);
     slots[i].replaceWith(el);
     slots[i] = el;
+    return el;
   };
   const place = () => {
     const ready = lists.indexOf(undefined) < 0 ? rows.length : lists.indexOf(undefined);
@@ -256,11 +257,17 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     // nothing at all came: one message for the whole section (below), not one per row
     const any = shown > 0 || lists.some((l, i) => !!l && l.length > 0 && may(i));
     let added = -1; // the topmost row that came now
+    let after = 0.1; // s: rows that come together rise one after another
     rows.forEach((_, i) => {
       const list = lists[i];
       if (placed[i] || !list || !may(i)) return;
       if (list.length) {
-        draw(i, list);
+        const el = draw(i, list);
+        el.classList.add('arriving');
+        el.style.animationDelay = after + 's';
+        after += 0.25;
+        // a screen that was hidden would play it again
+        el.addEventListener('animationend', (e) => e.target === el && el.classList.remove('arriving'));
         shown++;
       } else if (errors[i] && any) {
         const el = failedRow(rows[i].title, () => retry(i));
@@ -392,6 +399,8 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
   content.addEventListener('scroll', scheduleNear, { passive: true });
   content.addEventListener('focusin', scheduleNear);
   more(FIRST);
+  // The next two are below the screen and wait until these have risen: all four at once kept the logo on the TV 0.3 s longer.
+  if (active !== 'anime') setTimeout(() => s.el.isConnected && more(4 - started), 1700);
   return s;
 }
 

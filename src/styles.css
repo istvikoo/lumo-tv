@@ -870,6 +870,11 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .p-android.m-remote:not(.economy) .rows-in > .row { will-change: opacity; }
 .m-remote:not(.economy) .rows-in > .row { transition: opacity 0.3s ease; }
 .m-remote:not(.economy) .rows-in.dim > .row:not(.lit) { opacity: 0.3; }
+/* Rows that came rise like those of a title's page, from top to bottom (sections.ts sets the delays). */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.economy) .rows-in > .arriving { animation: rise 1.3s cubic-bezier(.4,0,.3,1) 0.1s both; }
+  html:not(.economy) .rows-in > .arriving .poster img { transition-duration: .8s; }
+}
 /* A page of posters («Всі», Закладки, Історія) the same way. Its rows are not elements: each poster is dimmed itself, and only
    those near the focus are layers, made and dropped while nothing moves (nav.ts). Hundreds of others never are. */
 .p-android.m-remote .grid-page { will-change: scroll-position; }

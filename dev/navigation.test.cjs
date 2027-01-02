@@ -115,6 +115,15 @@ app.whenReady().then(async () => {
     const turn = Math.abs(seen() - way) < 40; // a new target on the way: no jump
     settled();
     const third = [middle(3), lit()];
+    // a row that is still rising gets to the middle too
+    nav.move(root, 'up');
+    settled();
+    rows[3].classList.add('arriving');
+    const low = rows[3].getAnimations().some(a => a.animationName === 'rise');
+    nav.move(root, 'down');
+    settled();
+    rows[3].classList.remove('arriving');
+    third.push(low && middle(3));
     // in a hurry: the focus stays on the screen
     for (let i = 0; i < 3; i++) nav.move(root, 'down');
     const r = document.activeElement.getBoundingClientRect(), near = r.bottom > 0 && r.top < innerHeight;
@@ -126,7 +135,7 @@ app.whenReady().then(async () => {
     const behind = rows.every(r => getComputedStyle(r).opacity === '0.3');
     nav.move(root, 'right');
     return [jump, turn, near, third, end, behind, document.activeElement.matches('.card') && lit()];
-  })()`), [true, true, true, [true, '3'], [0, '7'], true, '7']);
+  })()`), [true, true, true, [true, '3', true], [0, '7'], true, '7']);
   // A page of posters («Всі», Закладки, Історія) moves the same way: a row in the middle, the others dimmed, layers only around it.
   assert.deepEqual(await page.executeJavaScript(`(async () => {
     document.documentElement.className = 'p-android m-remote';
