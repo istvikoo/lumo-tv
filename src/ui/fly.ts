@@ -80,3 +80,19 @@ export function pushFlying(s: Screen): Promise<string> {
     }, FLIGHT),
   );
 }
+
+/** Those of `items` seen in `box` appear one after another, there may be hundreds of others.
+ *  Seconds: the first one begins after `delay`, returns when the next one would.
+ *  Not CSS: a page hidden meanwhile would play it again when it is back. */
+export function oneByOne(items: Iterable<HTMLElement>, box: DOMRect, step: number, delay = 0) {
+  if (!flying()) return delay;
+  const seen = Array.from(items).filter((x) => {
+    const r = x.getBoundingClientRect();
+    return r.right > box.left && r.left < box.right && r.bottom > box.top && r.top < box.bottom;
+  });
+  for (const x of seen) {
+    x.animate([{ opacity: 0 }, { opacity: 1 }], { delay: delay * 1000, duration: 600, easing: 'ease', fill: 'backwards' });
+    delay += step;
+  }
+  return delay;
+}

@@ -2,7 +2,7 @@ import { h, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
 import { promptText } from '../ui/modal';
 import { keyboardEl } from '../ui/keyboard';
-import { gridEl, rowEl } from '../ui/card';
+import { arriveCards, gridEl, rowEl } from '../ui/card';
 import { homeRows, searchRow, tmdbReady } from '../api/tmdb';
 import { aniSearch } from '../api/anilist';
 import { read, settings, write, type Card } from '../store';
@@ -48,6 +48,7 @@ export function searchScreen(): Screen {
     return s;
   }
 
+  let typing = false; // the results on the screen took the place of others
   let runId = 0; // bumps on every search; older responses are ignored
   let timer = 0;
   let search: AbortController | undefined;
@@ -98,10 +99,12 @@ export function searchScreen(): Screen {
   /** Replace what is on the right; the focus must not get lost with it. */
   const draw = (fill: () => void, jump = false) => {
     const inside = right.contains(document.activeElement);
+    typing = !jump && !!results.querySelector('.row .card'); // found posters give way to others: no blinking at every letter
     hints.innerHTML = '';
     results.innerHTML = '';
     right.scrollTop = 0;
     fill();
+    if (!typing) arriveCards(results.querySelectorAll<HTMLElement>('.card'));
     if (jump || inside) focusResult();
     contentReady(s);
   };
@@ -142,7 +145,9 @@ export function searchScreen(): Screen {
       if (my !== runId) return;
       results.innerHTML = '';
       results.appendChild(h('h2', null, homeRows[0].title));
-      results.appendChild(gridEl(list));
+      const grid = gridEl(list);
+      results.appendChild(grid);
+      arriveCards(grid.querySelectorAll<HTMLElement>('.card'));
       contentReady(s);
     } catch {
       /* only a suggestion */
@@ -211,8 +216,11 @@ export function searchScreen(): Screen {
     }
     if (my !== runId) return;
     if (!other) results.innerHTML = '';
-    if (list.length) results.appendChild(rowEl(t('Аніме'), list));
-    else if (!other) results.appendChild(h('p', { class: 'muted' }, text));
+    if (list.length) {
+      const row = rowEl(t('Аніме'), list);
+      results.appendChild(row);
+      if (!typing) arriveCards(row.querySelectorAll<HTMLElement>('.card'));
+    } else if (!other) results.appendChild(h('p', { class: 'muted' }, text));
     if (jump && !other && list.length) focusResult();
     contentReady(s);
   }

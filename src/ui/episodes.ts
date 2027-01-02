@@ -3,6 +3,7 @@
 import { isDesktop } from '../platforms';
 import { isRemote, isTouch } from '../platforms/detect';
 import { h } from './dom';
+import { oneByOne } from './fly';
 import { installDesktopRow } from './desktopRow';
 import { chips } from './field';
 import { askChoice } from './modal';
@@ -155,20 +156,10 @@ export function episodesEl(opts: {
     }
   };
 
-  /** The episodes that were found appear one after another, only those on the screen: a season may have hundreds. */
+  /** The episodes that were found appear one after another. */
   const arrive = () => {
     const strip = grid.parentElement?.getBoundingClientRect();
-    if (!strip) return;
-    let delay = 0;
-    for (const x of Array.from(grid.querySelectorAll<HTMLElement>('.ep-btn'))) {
-      const r = x.getBoundingClientRect();
-      if (r.right <= strip.left || r.left >= strip.right) continue;
-      x.classList.add('found');
-      x.style.animationDelay = delay + 's';
-      delay += 0.05;
-      // a page that was hidden would play it again
-      x.addEventListener('animationend', () => x.classList.remove('found'), { once: true });
-    }
+    if (strip) oneByOne(grid.querySelectorAll<HTMLElement>('.ep-btn'), strip, 0.05);
   };
 
   /** A TV has the seasons beside the episodes: a season that was chosen leads to them, not past all the other seasons. */

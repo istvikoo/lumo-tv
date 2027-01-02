@@ -3,6 +3,7 @@ import { isDesktop } from '../platforms';
 import { installDesktopRow } from './desktopRow';
 import { setPoster } from '../proxyImages';
 import { h, append, toast } from './dom';
+import { oneByOne } from './fly';
 import { img, type Row } from '../api/tmdb';
 import { filmPart, isFavorite, toggleFavorite, getProgress, history, removeHistory, type Card } from '../store';
 import { openDetails } from '../screens/details';
@@ -96,6 +97,16 @@ function prefetch(c: Card, el: HTMLElement) {
   }, 600);
 }
 
+/** On a computer light runs over the empty frames that are on the screen, never over hundreds of others. */
+const light = isDesktop && typeof IntersectionObserver !== 'undefined'
+  ? new IntersectionObserver((list) => list.forEach((e) => e.target.classList.toggle('light', e.isIntersecting)))
+  : undefined;
+
+/** On a computer the posters of a grid or a search that are on the screen appear one after another.
+ *  `delay`, the result: see oneByOne. Nothing on a TV and a phone: not measured there. */
+export const arriveCards = (cards: Iterable<HTMLElement>, delay = 0) =>
+  isDesktop ? oneByOne(cards, new DOMRect(0, 0, innerWidth, innerHeight), 0.03, delay) : delay;
+
 export function cardEl(c: Card, hold?: Hold): HTMLElement {
   const picture = c.poster ? h('img', { loading: 'lazy', decoding: 'async', alt: '' }) : null;
   const poster = h(
@@ -108,9 +119,14 @@ export function cardEl(c: Card, hold?: Hold): HTMLElement {
   );
   if (picture) {
     poster.classList.add('pending');
-    picture.onload = () => poster.classList.remove('pending');
-    picture.onerror = () => {
+    light?.observe(poster);
+    const arrived = () => {
       poster.classList.remove('pending');
+      light?.unobserve(poster);
+    };
+    picture.onload = arrived;
+    picture.onerror = () => {
+      arrived();
       picture.replaceWith(h('div', { class: 'noposter' }, c.title));
     };
     setPoster(picture, img(c.poster, economy() ? 'w185' : 'w342'));

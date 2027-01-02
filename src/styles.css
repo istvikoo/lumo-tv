@@ -718,9 +718,6 @@ body:has(.buffer-screen) > .back-btn.back-btn.show { display: none; }
 .ep-part { position: absolute; left: 0.8rem; right: 0.8rem; bottom: 0.5rem; height: 0.3rem; border-radius: 0.2rem; background: rgba(128,128,128,0.45); overflow: hidden; }
 .ep-part i { display: block; height: 100%; background: var(--accent); }
 .ep-btn.focused .ep-part i { background: var(--bg); }
-@media (prefers-reduced-motion: no-preference) {
-  html:not(.economy) .ep-btn.found { animation: arrive 0.6s ease both; } /* no rise: the strip would cut them off below */
-}
 .ep-btn.other:not(.focused) { border: 0.15rem dashed var(--accent); }
 
 /* A series on a TV and a computer: seasons | episodes in one row across the whole screen, each part turns like a row of posters (16:9). */
@@ -1124,6 +1121,9 @@ html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 /* One loading screen, no perpetual animations on offscreen lazy images. */
 .catalog-skeleton .poster.pending::before {
   animation: poster-light 1.65s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.economy) .poster.pending.light::before { animation: poster-light 1.65s ease-in-out .2s infinite backwards; }
 }
 @keyframes poster-light { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 .poster img { transition: opacity .24s ease-out; }

@@ -1,5 +1,5 @@
 import { h, loader, errorBox } from '../ui/dom';
-import { cardEl } from '../ui/card';
+import { arriveCards, cardEl } from '../ui/card';
 import { isDesktop } from '../platforms';
 import { isAni } from '../api/anilist';
 import { relight } from '../nav';
@@ -26,6 +26,7 @@ export function openAll(row: Row, first: Card[] = []) {
   let page = 0;
   let loading = false;
   let done = false;
+  let next = 0; // s: when the next poster may appear, also of a page that comes meanwhile
 
   const add = (list: Card[]) => {
     let n = 0;
@@ -40,6 +41,12 @@ export function openAll(row: Row, first: Card[] = []) {
     return n;
   };
 
+  /** the last n posters */
+  const arrive = (n: number) => {
+    const now = performance.now() / 1000;
+    next = now + arriveCards((Array.from(grid.children) as HTMLElement[]).slice(-n), Math.max(0, next - now));
+  };
+
   const loadMore = async () => {
     if (closed || loading || done) return;
     loading = true;
@@ -51,6 +58,7 @@ export function openAll(row: Row, first: Card[] = []) {
         const list = await row.load(++page);
         if (closed) return;
         fresh = add(list);
+        if (fresh) arrive(fresh);
         if (!list.length || page >= MAX_PAGES) done = true;
       }
       more.replaceChildren();
@@ -85,7 +93,8 @@ export function openAll(row: Row, first: Card[] = []) {
     { passive: true },
   );
 
-  add(first);
+  const own = add(first);
   push(s);
+  if (own) arrive(own);
   loadMore();
 }
