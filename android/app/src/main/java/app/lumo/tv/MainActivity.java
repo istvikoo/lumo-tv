@@ -17,6 +17,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 
 public class MainActivity extends BridgeActivity {
     private SplashScreenViewProvider splash;
+    private View icon;
     private ObjectAnimator pulse;
     private boolean ready;
     private final Runnable timeout = this::hideSplash;
@@ -32,16 +33,16 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         launch.setOnExitAnimationListener(provider -> {
             splash = provider;
+            // Android 12+ can hand off an iconless splash. AndroidX 1.0.1
+            // asserts a non-null icon, so read the nullable platform view directly.
+            View view = provider.getView();
+            icon = Build.VERSION.SDK_INT >= 31
+                ? ((android.window.SplashScreenView) view).getIconView()
+                : provider.getIconView();
             if (ready) {
                 hideSplash();
                 return;
             }
-            // Android 12+ can hand off an iconless splash. AndroidX 1.0.1
-            // asserts a non-null icon, so read the nullable platform view directly.
-            View view = provider.getView();
-            View icon = Build.VERSION.SDK_INT >= 31
-                ? ((android.window.SplashScreenView) view).getIconView()
-                : provider.getIconView();
             if (icon != null) {
                 pulse = ObjectAnimator.ofFloat(icon, View.ALPHA, 1f, 0.72f);
                 pulse.setDuration(600);
@@ -64,7 +65,10 @@ public class MainActivity extends BridgeActivity {
         }
         SplashScreenViewProvider provider = splash;
         splash = null;
-        provider.getView().animate().alpha(0f).setDuration(150).withEndAction(provider::remove);
+        // The logo grows and melts away while the rows of Home rise under it.
+        if (icon != null) icon.animate().scaleX(1.5f).scaleY(1.5f).setDuration(750);
+        icon = null;
+        provider.getView().animate().alpha(0f).setDuration(750).withEndAction(provider::remove);
     }
 
     @Override
