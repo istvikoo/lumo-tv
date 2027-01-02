@@ -242,9 +242,15 @@ async function open(url, title, from = 0, progress, win, loading = () => {}, tra
         readyAt = now;
         firstMs = now - started;
         loading({ ready: true, percent: 100 });
+        // Windows opens a window with an animation of its own. The controls, dark until the first state, finish it
+        // while the loading screen goes dark (buffering.ts): with the picture already under them it flashed.
+        if (tracks.smooth) {
+          align();
+          ui.showInactive();
+        }
       }
-      // The loading screen goes dark first (buffering.ts), then the picture comes out of the dark (win-controls.css).
-      if (!tracks.smooth || now - readyAt >= 140) {
+      // Then the picture comes out of the dark (win-controls.css).
+      if (!tracks.smooth || now - readyAt >= 280) {
         shown = true;
         align();
         host.showInactive();

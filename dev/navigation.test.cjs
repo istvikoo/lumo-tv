@@ -383,6 +383,28 @@ app.whenReady().then(async () => {
     window.flight = open;
     return [await open('p-android m-remote'), await open('p-android m-remote economy'), await open('p-desktop p-windows'), await open('p-desktop p-windows economy'), await open('p-desktop p-macos')];
   })()`), [[true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false], [false, false, true, 'none', false, false, '', false], [true, true, true, 'none', true, true, '', false]]);
+  // A film given up while it loads: the shade over the picture goes together with it, not before it.
+  const loadingScreen = buildSync({
+    stdin: { contents: "export { buffering } from './src/ui/buffering';", resolveDir: process.cwd(), loader: 'ts' },
+    bundle: true, globalName: 'loadingScreen', write: false, define: { 'import.meta.env': '{}' },
+  }).outputFiles[0].text;
+  assert.deepEqual(await page.executeJavaScript(`(async () => {
+    window.lumo = { os: 'win32', filmScreen: async () => false };
+    ${loadingScreen}
+    document.documentElement.className = 'p-desktop p-windows';
+    document.body.innerHTML = '<div class="details"></div>';
+    const s = { el: document.querySelector('.details') };
+    const screen = loadingScreen.buffering(s, { id: 0, type: 'movie', title: 'Film', poster: null }, '', () => {});
+    s.el.append(screen.el);
+    const shade = () => +getComputedStyle(screen.el, '::after').opacity;
+    const until = async f => { for (let i = 0; i < 300 && !f(); i++) await new Promise(r => setTimeout(r, 10)); return f(); };
+    const shown = await until(() => !screen.el.matches('.curtain') && shade() === 1);
+    screen.lift();
+    const kept = shade() > 0.9;
+    const gone = await until(() => !screen.el.isConnected);
+    delete window.lumo;
+    return [shown, kept, gone];
+  })()`), [true, true, true]);
   // …with a finger: the poster has another place on a phone, on its side and on a tablet.
   const flies = [true, true, true, 'none', true, true, '', false];
   const resize = async (width, height) => {

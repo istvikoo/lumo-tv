@@ -197,6 +197,7 @@ export function buffering(s: Screen, card: Card, text: string, cancel: () => voi
         landscape();
       };
       if (darkWindow()) {
+        void getComputedStyle(el, '::after').opacity; // it was moved: without a style to go from the shade was gone at once, before the picture
         el.classList.add('lifting', 'curtain'); // holds the window no more
         if (el.firstChild) { // stopped while loading
           darkAt = performance.now() + DARK;

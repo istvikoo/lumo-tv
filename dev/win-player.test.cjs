@@ -213,7 +213,15 @@ async function test() {
   // «Off» chosen above is remembered for the series
   points.length = 0;
   const off = await play('/stream', { series: 42, smooth: true });
-  const offUI = win.getChildWindows()[0].getChildWindows()[0];
+  const offHost = win.getChildWindows()[0], offUI = offHost.getChildWindows()[0];
+  // Windows animates a window that opens: the dark one must be there whole before there is a picture under it
+  let dark = 0, picture = 0;
+  for (let i = 0; i < 1000 && !picture; i++) {
+    if (!dark && offUI.isVisible()) dark = Date.now();
+    if (offHost.isVisible()) picture = Date.now();
+    await sleep(5);
+  }
+  assert(dark && picture - dark >= 200, 'dark for ' + (picture - dark) + ' ms before the picture');
   for (let i = 0; i < 50 && !points.length; i++) await sleep(100);
   await sleep(450);
   assert(['no', false].includes(await offUI.webContents.executeJavaScript('p.sid')));
