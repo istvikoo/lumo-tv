@@ -70,7 +70,7 @@ export function installDesktopRow(section: HTMLElement, scroller: HTMLElement, t
     next.hidden = scroller.scrollLeft >= max() - 1;
   }
   function layout() {
-    const poster = track.querySelector<HTMLElement>('.poster, .ep-btn');
+    const poster = track.querySelector<HTMLElement>('.poster, .ep-btn, .genre');
     if (poster) {
       const top = scroller.offsetTop + track.offsetTop + poster.offsetTop;
       prev.style.top = next.style.top = top + 'px';

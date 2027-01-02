@@ -2,8 +2,8 @@ import { isDesktop } from '../platforms';
 import { isTouch } from '../platforms/detect';
 import { h, append, loader, errorBox } from '../ui/dom';
 import { withMenu } from '../ui/layout';
-import { rowEl, gridEl } from '../ui/card';
-import { homeRows, movieRows, tvRows, cartoonRows, tmdbReady, type Row } from '../api/tmdb';
+import { rowEl, gridEl, tilesEl } from '../ui/card';
+import { homeRows, movieRows, filmPicks, tvRows, seriesPicks, cartoonRows, tmdbReady, type Row } from '../api/tmdb';
 import { animeRows, isAni } from '../api/anilist';
 import { forYou, recommendations } from '../api/title';
 import { settings, favorites, history, removeHistory, progressList, type Card } from '../store';
@@ -54,9 +54,9 @@ function make(id: Section): Screen {
       return rowsScreen(id, rows);
     }
     case 'movies':
-      return rowsScreen(id, movieRows);
+      return rowsScreen(id, [...movieRows, ...filmPicks()]);
     case 'tv':
-      return rowsScreen(id, tvRows());
+      return rowsScreen(id, [...tvRows(), ...seriesPicks()]);
     case 'cartoons':
       return rowsScreen(id, cartoonRows());
     case 'anime':
@@ -268,7 +268,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     const limit = active === 'home' ? Number(settings().homeLimit) : 0;
     claims[i] = new Set(); // drawn again: not against its own old posters
     const taken = (k: string) => unique(i) && claims.some((has, j) => j !== i && unique(j) && has.has(k));
-    const el = rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit, claims[i], taken);
+    const el = r.tiles ? tilesEl(r.title, r.tiles, openAll) : rowEl(r.title, list, r, r.all === false ? undefined : r.all || (() => openAll(r, list)), limit, claims[i], taken);
     slots[i].replaceWith(el);
     slots[i] = el;
     return el;
@@ -286,7 +286,7 @@ function rowsScreen(active: Section, rows: Row[]): Screen {
     rows.forEach((_, i) => {
       const list = lists[i];
       if (placed[i] || !list || !may(i)) return;
-      if (list.length) {
+      if (list.length || (rows[i].tiles && any)) { // tiles alone are not a catalog: the error has to be seen
         spin.remove();
         const el = draw(i, list);
         // on a computer one below the window must be there already when a quick flick gets to it

@@ -108,6 +108,8 @@ export interface Row {
   load: (page?: number) => Promise<Card[]>;
   /** shown at once, until load() answers */
   kept?: Card[];
+  /** a row of colored tiles instead of posters, each opens its whole list */
+  tiles?: Row[];
   /** personal: may repeat titles of other rows, and they may repeat its */
   own?: true;
   /** «Всі» in a section: false = none (one page only), a function = opens something else */
@@ -243,36 +245,87 @@ export function cartoonRows(): Row[] {
 
 const FRESH = -5 * 365; // days: older titles would fill every list sorted by popularity
 
+const popular = { sort_by: 'popularity.desc' };
+
+/** Opens the whole genre, of all years: the sections' own rows have what is new. */
 const filmGenre = (title: string, id: number): Row => ({
   title,
-  load: list('/discover/movie', 'movie', {
-    with_genres: id, sort_by: 'popularity.desc', 'primary_release_date.gte': day(FRESH), 'vote_count.gte': 100,
-  }),
+  load: list('/discover/movie', 'movie', { ...popular, with_genres: id, 'vote_count.gte': 100 }),
 });
+
+const genres = (tiles: Row[]): Row => ({ title: t('Жанри'), tiles, load: async () => [] });
 
 export const movieRows: Row[] = [
   { title: t('Зараз дивляться'), load: watchedNow.films },
   // above «Популярні»: a title stands in one row only, and the popular ones would leave it just the unknown
   { title: t('Зараз у кіно'), load: list('/movie/now_playing', 'movie') },
+  genres([
+    filmGenre(t('Бойовики'), 28),
+    filmGenre(t('Комедії'), 35),
+    filmGenre(t('Трилери'), 53),
+    filmGenre(t('Жахи'), 27),
+    filmGenre(t('Фантастика'), 878),
+    filmGenre(t('Драми'), 18),
+    filmGenre(t('Детективи'), 9648),
+    filmGenre(t('Фентезі'), 14),
+    filmGenre(t('Пригоди'), 12),
+    filmGenre(t('Кримінал'), 80),
+    filmGenre(t('Романтика'), 10749),
+    filmGenre(t('Сімейні'), 10751),
+    filmGenre(t('Мультфільми'), 16),
+    filmGenre(t('Історичні'), 36),
+    filmGenre(t('Воєнні'), 10752),
+    filmGenre(t('Вестерни'), 37),
+    filmGenre(t('Музичні'), 10402),
+    filmGenre(t('Документальні'), 99),
+  ]),
   { title: t('Популярні'), load: list('/movie/popular', 'movie') },
   { title: t('Найкращі'), load: list('/movie/top_rated', 'movie') },
-  filmGenre(t('Бойовики'), 28),
-  filmGenre(t('Комедії'), 35),
-  filmGenre(t('Жахи'), 27),
-  filmGenre(t('Фантастика'), 878),
-  filmGenre(t('Мультфільми'), 16),
 ];
+
+/** `n` of the list for today, other ones tomorrow; the same on every device. */
+export function daily<T>(all: T[], n: number, now = new Date()): T[] {
+  const today = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000); // the user's date
+  return Array.from({ length: Math.min(n, all.length) }, (_, i) => all[(today * n + i) % all.length]);
+}
+
+// The neighbours here stand on the screen together. No lists by length: TMDB's with_runtime also finds films
+// of which only some other cut is that long.
+const decade = (from: number) => ({ 'primary_release_date.gte': `${from}-01-01`, 'primary_release_date.lte': `${from + 9}-12-31` });
+/** What is new has few votes only because it is new. */
+const SETTLED = -2 * 365;
+
+export function filmPicks(): Row[] {
+  const row = (title: string, extra: Record<string, string | number>): Row => ({
+    title, load: list('/discover/movie', 'movie', { ...popular, ...extra }),
+  });
+  return daily([
+    row(t('Хіти 90-х'), { ...decade(1990), sort_by: 'vote_count.desc' }),
+    row(t('Корейські трилери'), { with_original_language: 'ko', with_genres: 53, 'vote_count.gte': 100 }),
+    row(t('Недооцінені фільми'), {
+      'vote_average.gte': 7.3, 'vote_count.gte': 200, 'vote_count.lte': 1500,
+      'primary_release_date.lte': day(SETTLED), without_genres: '16,99,10402',
+    }),
+    row(t('На реальних подіях'), { with_keywords: 9672, 'vote_count.gte': 500 }),
+    row(t('Українське кіно'), { with_original_language: 'uk', 'vote_count.gte': 5 }),
+    row(t('Фільми про пограбування'), { with_keywords: 10051, 'vote_count.gte': 300 }),
+    row(t('Хіти 80-х'), { ...decade(1980), sort_by: 'vote_count.desc' }),
+    row(t('Подорожі в часі'), { with_keywords: 4379, 'vote_count.gte': 300 }),
+    row(t('Французьке кіно'), { with_original_language: 'fr', 'vote_count.gte': 300 }),
+    row(t('Постапокаліпсис'), { with_keywords: 4458, 'vote_count.gte': 300 }),
+  ], 2);
+}
 
 const HALF_YEAR = -180;
 
+// 2 = miniseries, 4 = scripted
+const series = { ...popular, with_type: '2|4', without_genres: NOT_SERIES.join(',') };
+
 /** /tv/popular and /tv/on_the_air are not used: mostly decades-old series, soaps and daily shows. */
 export function tvRows(): Row[] {
-  const popular = { sort_by: 'popularity.desc' };
-  // 2 = miniseries, 4 = scripted
-  const series = { ...popular, with_type: '2|4', without_genres: NOT_SERIES.join(',') };
-  const genre = (title: string, id: number): Row => ({
+  const genre = (title: string, id: number, kind: Record<string, string | number> = series): Row => ({
     title,
-    load: seriesList('/discover/tv', { ...series, with_genres: id, 'first_air_date.gte': day(FRESH), 'vote_count.gte': 20 }),
+    load: seriesList('/discover/tv', { ...kind, with_genres: id, 'vote_count.gte': 20 }),
   });
   return [
     { title: t('Зараз дивляться'), load: watchedNow.series },
@@ -285,6 +338,19 @@ export function tvRows(): Row[] {
         'first_air_date.gte': day(FRESH),
       }),
     },
+    genres([
+      genre(t('Драми'), 18),
+      genre(t('Комедії'), 35),
+      genre(t('Кримінал'), 80),
+      genre(t('Детективи'), 9648),
+      genre(t('Фантастика й фентезі'), 10765),
+      genre(t('Бойовики й пригоди'), 10759),
+      genre(t('Війна й політика'), 10768),
+      genre(t('Вестерни'), 37),
+      genre(t('Сімейні'), 10751),
+      genre(t('Анімація'), 16, popular),
+      genre(t('Документальні'), 99, popular), // not scripted
+    ]),
     {
       title: t('Нові серіали'),
       load: seriesList('/discover/tv', { ...series, 'first_air_date.gte': day(HALF_YEAR), 'first_air_date.lte': day(0) }),
@@ -299,14 +365,25 @@ export function tvRows(): Row[] {
       }),
     },
     { title: t('Найкращі за весь час'), load: seriesList('/tv/top_rated') },
-    genre(t('Драми'), 18),
-    genre(t('Кримінал'), 80),
-    genre(t('Фантастика'), 10765),
-    {
-      title: t('Анімація'),
-      load: seriesList('/discover/tv', { ...popular, with_genres: 16, 'first_air_date.gte': day(FRESH) }),
-    },
   ];
+}
+
+export function seriesPicks(): Row[] {
+  const row = (title: string, extra: Record<string, string | number>): Row => ({
+    title, load: seriesList('/discover/tv', { ...series, ...extra }),
+  });
+  return daily([
+    row(t('Мінісеріали'), { with_type: 2, 'vote_count.gte': 200 }),
+    row(t('Скандинавські детективи'), { with_original_language: 'sv|da|no|is|fi', with_genres: '80|9648', 'vote_count.gte': 20 }),
+    row(t('Недооцінені серіали'), {
+      'vote_average.gte': 7.8, 'vote_count.gte': 100, 'vote_count.lte': 600, 'first_air_date.lte': day(SETTLED),
+    }),
+    row(t('Українські серіали'), { with_original_language: 'uk' }),
+    row(t('Короткі серії'), { 'with_runtime.gte': 15, 'with_runtime.lte': 30, 'vote_count.gte': 200 }),
+    row(t('Британські детективи'), { with_origin_country: 'GB', with_genres: 9648, 'vote_count.gte': 50 }),
+    row(t('Хіти 2000-х'), { 'first_air_date.gte': '2000-01-01', 'first_air_date.lte': '2009-12-31', sort_by: 'vote_count.desc' }),
+    row(t('Іспанські серіали'), { with_original_language: 'es', 'vote_count.gte': 100 }),
+  ], 2);
 }
 
 /** "Because you watched X" */

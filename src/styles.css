@@ -957,6 +957,14 @@ html:not(.p-windows):not(.m-touch):not(.economy) .card.focused { will-change: tr
 html:not(.m-touch) .row-all:not(.focused):hover { background: var(--bg3); }
 /* the remote: as clear as a focused button (the grey one was not seen on the projector) */
 .row-all.focused { color: var(--bg); background: var(--focus); box-shadow: 0 0 0 0.25rem var(--accent); }
+.card-genre { width: 17rem; }
+.genre {
+  display: flex; align-items: flex-end; height: 9rem; padding: 1rem 1.2rem;
+  border: 0.25rem solid transparent; border-radius: 0.8rem;
+  background: hsl(var(--hue), 42%, 30%);
+  color: #fff; font-size: 1.5rem; font-weight: 700; line-height: 1.2;
+}
+.card-genre.focused .genre { border-color: var(--focus); box-shadow: 0 0.4rem 1rem rgba(0,0,0,0.6); }
 .card-all .poster { background: var(--bg2, var(--bg3)); }
 .all-label {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;

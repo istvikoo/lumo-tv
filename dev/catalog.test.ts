@@ -6,7 +6,7 @@ import { request } from '../src/api/http';
 // Run: npm run test:catalog — films that are not out yet never get into the catalog
 import { settings } from '../src/store';
 import { forYou, rank } from '../src/api/title';
-import { cards, related, tmdb, searchRow } from '../src/api/tmdb';
+import { cards, daily, movieRows, tvRows, related, tmdb, searchRow } from '../src/api/tmdb';
 
 let bad = 0;
 const eq = (name: string, got: unknown, exp: unknown) => {
@@ -319,7 +319,25 @@ async function forYouRow() {
   eq('for you: all failed', await ids([903]).then(() => 'ok', () => 'error'), 'error');
 }
 
-requests().then(animeListCache).then(forYouRow).then(relatedFilms).then(relatedShows).then(() => {
+async function genresAndPicks() {
+  const all = ['a', 'b', 'c', 'd', 'e', 'f'];
+  const on = (d: number, hour = 12) => daily(all, 2, new Date(2027, 0, d, hour)).join('');
+  eq('picks: the same all day', on(5, 0), on(5, 23));
+  eq('picks: everything in turn, nothing twice', [on(5), on(6), on(7)].join('').split('').sort().join(''), 'abcdef');
+  eq('picks: no more than there are', daily(['a'], 2, new Date(2027, 0, 5)), ['a']);
+  const urls: URL[] = [];
+  (globalThis as any).window = { lumo: { fetch: async (url: string) => (urls.push(new URL(url)), { status: 200, text: '{"results":[]}' }) } };
+  const asked = async (rows: any[], title: string) => {
+    urls.length = 0;
+    await rows.find((r) => r.tiles).tiles.find((r: any) => r.title === title).load(1);
+    return ['with_genres', 'without_genres', 'with_type', 'vote_count.gte', 'primary_release_date.gte'].map((k) => urls[0].searchParams.get(k));
+  };
+  eq('genre tile: films of all years', await asked(movieRows, 'Вестерни'), ['37', null, null, '100', null]);
+  eq('genre tile: cartoon series do not leave themselves out', await asked(tvRows(), 'Анімація'), ['16', null, null, '20', null]);
+  eq('genre tile: documentary series are not scripted', await asked(tvRows(), 'Документальні'), ['99', null, null, '20', null]);
+}
+
+requests().then(animeListCache).then(genresAndPicks).then(forYouRow).then(relatedFilms).then(relatedShows).then(() => {
   console.log(bad ? `${bad} FAILED` : 'ALL PASSED');
   process.exit(bad ? 1 : 0);
 });

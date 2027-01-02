@@ -273,6 +273,17 @@ export function rowEl(
   return section;
 }
 
+/** A row of colored tiles without posters. Not .poster inside: on Windows that is always 2:3. */
+export function tilesEl(title: string, tiles: Row[], open: (row: Row) => void): HTMLElement {
+  const track = h('div', { class: 'row-track' }, tiles.map((r, i) =>
+    h('div', { f: true, class: 'card card-genre', style: `--hue:${(i * 47 + 210) % 360}`, onclick: () => open(r) },
+      h('div', { class: 'genre' }, r.title))));
+  const scroller = h('div', { class: 'row-scroll' }, track);
+  const section = h('section', { class: 'row' }, h('h2', null, title), scroller);
+  if (isDesktop) installDesktopRow(section, scroller, track);
+  return section;
+}
+
 export function gridEl(list: Card[], hold?: Hold): HTMLElement {
   return h('div', { class: 'grid' }, list.map((c) => cardEl(c, hold)));
 }

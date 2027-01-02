@@ -588,6 +588,35 @@ app.whenReady().then(async () => {
         const whole = [...current().el.querySelectorAll('.grid .card-title')].slice(0, 3).map(el => el.textContent);
         back();
 
+        // Genre tiles: a row like the others for the remote, OK opens the whole list, Back returns to the tile.
+        let genrePage = 0;
+        movieRows.splice(0, movieRows.length,
+          { title: 'A', load: async page => page > 1 ? [] : at(0, 20) },
+          { title: 'Genres', load: async () => [], tiles: ['X', 'Y', 'Z'].map(title => ({
+            title, load: async () => { if (!genrePage++) throw new Error('offline'); return genrePage > 2 ? [] : at(50, 5); },
+          })) },
+          { title: 'B', load: async page => page > 1 ? [] : at(20, 20) },
+        );
+        openSection('movies');
+        await new Promise(resolve => setTimeout(resolve, 2500));
+        const where = () => document.activeElement.textContent.trim();
+        const go = dir => { move(current().el, dir); return where(); };
+        focusEl(current().el.querySelector('.rows .card:not(.card-all)'));
+        const tiles = [go('down'), go('right'), go('down').startsWith('Film'), go('up'), go('up').startsWith('Film')];
+        focusEl(current().el.querySelector('.card-genre'));
+        move(current().el, 'left');
+        tiles.push(!!document.activeElement.closest('.menu'));
+        const tile = current().el.querySelectorAll('.card-genre')[1];
+        focusEl(tile);
+        tile.click();
+        await tick();
+        tiles.push(!!current().el.querySelector('.error button'));
+        current().el.querySelector('.error button').click();
+        await tick();
+        tiles.push(current().el.querySelectorAll('.grid .card').length);
+        back();
+        tiles.push(document.activeElement === tile);
+
         // Replace lazy posters on the same screen, including after the queue empties.
         saveProxy({ ...proxyConfig(), enabled: true, catalog: true });
         const observed = new Set();
@@ -605,7 +634,7 @@ app.whenReady().then(async () => {
           await tick();
           pending.push(observed.size);
         }
-        return { results, subscribed, listeners, pages, later, recovered, errors, pending, names, whole };
+        return { results, subscribed, listeners, pages, later, recovered, errors, pending, names, whole, tiles };
       };
     ` },
   }).outputFiles[0].text;
@@ -634,6 +663,8 @@ app.whenReady().then(async () => {
   const run1 = (from, n) => Array.from({ length: n }, (_, i) => from + i);
   assert.deepEqual(report.names, [run1(1, 20), run1(31, 12), [1, 2]], 'no repeats between rows');
   assert.deepEqual(report.whole, ['Film 1', 'Film 2', 'Film 3'], '«Всі» keeps the whole list');
+
+  assert.deepEqual(report.tiles, ['X', 'Y', true, 'Y', true, true, true, 5, true], 'genre tiles');
 
   // Reload the modules after setting the preload OS, as in a fresh desktop window.
   const run = script => page.executeJavaScript(script);
